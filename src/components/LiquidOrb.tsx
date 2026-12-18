@@ -23,7 +23,7 @@ const HINT: Record<VoiceStatus, string> = {
 
 // Har holat uchun: [asosiy, ikkinchi, chuqur rang] va aylanish tezligi
 const LOOK: Record<VoiceStatus, { c: [string, string, string]; speed: string }> = {
-  idle: { c: ['#27a877', '#e9c46a', '#0b3d2e'], speed: '14s' },
+  idle: { c: ['#17c486', '#46e3ad', '#05603f'], speed: '16s' }, // sof zumrad shisha
   connecting: { c: ['#35c193', '#d9efe4', '#12523e'], speed: '3s' },
   listening: { c: ['#f0714f', '#f6c56a', '#a8361f'], speed: '5s' },
   transcribing: { c: ['#35c193', '#d9efe4', '#12523e'], speed: '3s' },
@@ -33,7 +33,7 @@ const LOOK: Record<VoiceStatus, { c: [string, string, string]; speed: string }> 
 
 export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: VoiceStatus; live?: boolean; onClick(): void; size?: 'lg' | 'sm' }) {
   const big = size === 'lg';
-  const px = big ? 172 : 56;
+  const px = big ? 184 : 56;
   const { c, speed } = LOOK[status];
   const listening = status === 'listening';
   const busy = status === 'thinking' || status === 'transcribing' || status === 'connecting';
