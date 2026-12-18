@@ -16,7 +16,8 @@ import { APP_URL, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
 const KEEP_TURNS = 8;
-export const BOT_LIMITS = { free: { text: 15, voice: 5 }, pro: { text: 200, voice: 60 } };
+// Kunlik limit: bepul tarifda 5 ta yozma va 3 ta ovozli savol
+export const BOT_LIMITS = { free: { text: 5, voice: 3 }, pro: { text: 150, voice: 30 } };
 const MAX_VOICE_SEC = 90;
 
 interface ChatState {
@@ -140,7 +141,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
 }
 
 const limitText = (kind: 'text' | 'voice') =>
-  `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan cheklov deyarli yo'q.`;
+  `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan kuniga ${BOT_LIMITS.pro[kind]} tagacha so'rashingiz mumkin.`;
 const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }]] };
 
 export async function chatText(chatId: number, tgId: number, text: string) {

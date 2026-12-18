@@ -17,6 +17,8 @@ import { WorkspacePanel } from './components/Workspace';
 import type { Workspace } from './store';
 import { toggleTheme, useTheme } from './theme';
 import { LANG_LABEL, nextLang, UI, useLang } from './lang';
+import { Onboarding } from './components/Onboarding';
+import { getRole, isOnboarded, saveRole } from './role';
 
 function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -40,6 +42,7 @@ export default function App() {
   const theme = useTheme();
   const lang = useLang();
   const T = UI[lang];
+  const [intro, setIntro] = useState(() => !isOnboarded()); // birinchi kirishda til, tanishtiruv va toifa
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
   useEffect(() => {
     track('visit');
@@ -132,7 +135,7 @@ export default function App() {
         <main className="mx-auto w-full max-w-md flex-1 px-4 pt-3 pb-2">
           {tab === 'calculators' && <Calculators onOpen={open} />}
           {tab === 'documents' && <Documents draft={state.history.find((item) => item.kind === 'document')} onOpen={open} />}
-          {tab === 'profile' && <Profile onLogout={signOut} />}
+          {tab === 'profile' && <Profile onLogout={signOut} onIntro={() => setIntro(true)} />}
         </main>
       )}
 
@@ -216,6 +219,15 @@ export default function App() {
       {/* Suhbat ochilgach mikrofon va yozish maydoni pastda turadi */}
       {session && <Dock status={state.status} live={state.live?.left} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
 
+      {intro && (
+        <Onboarding
+          initialRole={getRole()}
+          onDone={(role) => {
+            saveRole(role);
+            setIntro(false);
+          }}
+        />
+      )}
       <LimitSheet tier={state.paywall} onClose={() => dispatch({ t: 'paywall' })} />
       <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />
     </div>

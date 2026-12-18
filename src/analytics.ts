@@ -19,7 +19,7 @@ export function api(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(path, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'X-Davo-Uid': uid() } });
 }
 
-export type ClientEvent = 'visit' | 'message_text' | 'message_voice' | 'tool_open' | 'doc_download' | 'doc_print' | 'service_open' | 'lawyer_request';
+export type ClientEvent = 'visit' | 'message_text' | 'message_voice' | 'tool_open' | 'doc_download' | 'doc_print' | 'service_open' | 'lawyer_request' | 'onboard';
 
 export function track(type: ClientEvent, detail?: string) {
   let session: string | undefined;

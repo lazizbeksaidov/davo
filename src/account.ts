@@ -1,4 +1,5 @@
 // Telegram orqali kirgan foydalanuvchi (brauzerda saqlanadi) va kirish funksiyalari.
+import { setupMiniApp } from './miniapp';
 import { useSyncExternalStore } from 'react';
 import { api, uid } from './analytics';
 
@@ -73,11 +74,7 @@ export async function loginFromMiniApp(): Promise<Account | null> {
   const s = document.createElement('script');
   s.src = 'https://telegram.org/js/telegram-web-app.js';
   s.async = true;
-  s.onload = () => {
-    const wa = (window as unknown as { Telegram?: { WebApp?: { ready(): void; expand(): void } } }).Telegram?.WebApp;
-    wa?.ready();
-    wa?.expand();
-  };
+  s.onload = setupMiniApp;
   document.head.appendChild(s);
   try {
     return await login({ initData });

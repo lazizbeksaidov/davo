@@ -12,7 +12,7 @@ export function Dock({ status, live, reply, onReplyTap, onMic, onSend }: { statu
     setText('');
   };
   return (
-    <div className="sticky bottom-0 z-30 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2">
+    <div className="safe-bottom sticky bottom-0 z-30 px-3 pt-2">
       {reply && reply !== hidden && (
         <div className="glass glass-blur mx-auto mb-2 flex w-full max-w-4xl items-start gap-2 rounded-3xl py-2 pl-3 pr-1.5 lg:hidden">
           <button type="button" onClick={onReplyTap} className="flex min-w-0 flex-1 items-start gap-2.5 text-left">

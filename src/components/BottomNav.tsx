@@ -13,7 +13,7 @@ export type Tab = (typeof tabs)[number]['id'];
 export function BottomNav({ active, onSelect }: { active: Tab; onSelect(tab: Tab): void }) {
   const T = UI[useLang()];
   return (
-    <nav aria-label="Asosiy menyu" className="sticky bottom-0 z-30 mx-auto w-full max-w-md px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+    <nav aria-label="Asosiy menyu" className="sticky bottom-0 z-30 mx-auto w-full max-w-md safe-bottom px-3 pt-2">
       <div className="glass glass-blur grid grid-cols-4 rounded-[2rem] p-1.5">
         {tabs.map(({ id, icon: Icon, label }) => (
           <button

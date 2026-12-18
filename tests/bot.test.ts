@@ -21,6 +21,7 @@ vi.mock('../src/server/telegram.js', () => ({
 }));
 const chat = { text: [] as string[], voice: [] as string[], reset: 0 };
 vi.mock('../src/server/bot-chat.js', () => ({
+  BOT_LIMITS: { free: { text: 5, voice: 3 }, pro: { text: 150, voice: 30 } },
   chatText: vi.fn(async (_c: number, _u: number, t: string) => void chat.text.push(t)),
   chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
   resetChat: vi.fn(async () => void chat.reset++),

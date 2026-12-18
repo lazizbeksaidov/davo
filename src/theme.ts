@@ -1,4 +1,5 @@
 // Tun/kun rejimi. Tanlov brauzerda saqlanadi; tanlanmagan bo'lsa qurilma sozlamasiga ergashadi.
+import { paintMiniApp } from './miniapp';
 import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark';
@@ -15,6 +16,7 @@ export function currentTheme(): Theme {
 function apply(t: Theme) {
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#08120f' : '#f8f4ec');
+  paintMiniApp();
   listeners.forEach((l) => l());
 }
 

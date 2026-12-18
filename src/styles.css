@@ -105,6 +105,17 @@ select:focus-visible {
   overflow-x: clip;
 }
 
+/* Telegram to'liq ekranida tepada soat va "Yopish" tugmalari turadi: kontent ularning ostidan boshlanadi */
+.grain,
+.tg-top {
+  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+}
+
+/* Pastki panel: telefon chizig'i (brauzerda env, Telegram to'liq ekranida --tg o'zgaruvchisi) ustida tursin */
+.safe-bottom {
+  padding-bottom: max(12px, env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
+}
+
 /* Orqa fon: yumshoq zumrad va oltin dog'lar. Telefonda harakatsiz (yengil bo'lishi uchun). */
 .aurora {
   position: fixed;

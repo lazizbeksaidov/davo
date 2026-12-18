@@ -3,7 +3,7 @@ import { computeGrant, computeRefund } from '../src/server/voice-quota';
 import { buildLiveSetup } from '../src/server/live';
 import { base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat } from '../src/voice/live';
 
-const Q = { guestSec: 180, userSec: 300, proDailySec: 1800, sessionMaxSec: 240, minGrantSec: 15, globalDailySec: 5400 };
+const Q = { guestSec: 180, userSec: 300, proPeriodSec: 1800, sessionMaxSec: 240, minGrantSec: 15, globalDailySec: 5400 };
 
 describe('ovoz vaqti limiti', () => {
   it('mehmon: 3 daqiqa to\'liq beriladi', () => expect(computeGrant(180, 0, 0, Q)).toEqual({ granted: 180 }));

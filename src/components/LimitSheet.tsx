@@ -29,11 +29,11 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
               </button>
             </div>
 
-            {tier === 'busy' && <p className="text-lg text-ink/80">Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring — yozish doim bepul va cheklanmagan.</p>}
+            {tier === 'busy' && <p className="text-lg text-ink/80">Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.</p>}
 
             {tier === 'guest' && (
               <>
-                <p className="text-lg text-ink/80">Telegram orqali kirsangiz, yana 5 daqiqa jonli suhbat bepul. Yozib so'rash esa doim bepul.</p>
+                <p className="text-lg text-ink/80">Telegram orqali kirsangiz, yana 5 daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -50,7 +50,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
             {(tier === 'user' || tier === 'pro') && (
               <>
                 <p className="text-lg text-ink/80">
-                  Davo obunasi — oyiga {PRICE}: har kuni 30 daqiqagacha jonli suhbat. Yozib so'rash, kalkulyatorlar va arizalar bepul qoladi.
+                  Davo obunasi — oyiga {PRICE}: 30 daqiqa jonli suhbat. Kalkulyatorlar va arizalar bepul qoladi.
                 </p>
                 <a
                   href={`https://t.me/${BOT_USERNAME}?start=sub`}
