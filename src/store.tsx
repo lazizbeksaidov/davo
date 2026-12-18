@@ -89,7 +89,7 @@ function reducer(s: State, a: Act): State {
       const same = s.workspace && s.workspace.kind === a.ws.kind && s.workspace.id === a.ws.id;
       const stack = a.ws.kind === 'document' ? s.history.filter((item) => !item.closed) : s.history;
       const history = s.workspace && !same
-        ? [s.workspace, ...stack.filter((h) => !(h.kind === s.workspace!.kind && h.id === s.workspace!.id))].slice(0, 5)
+        ? [s.workspace, ...stack.filter((h) => !(h.kind === s.workspace!.kind && h.id === s.workspace!.id))].filter((h) => !(h.kind === a.ws.kind && h.id === a.ws.id)).slice(0, 5)
         : stack;
       return { ...s, workspace: same ? { ...s.workspace!, ...a.ws, values: { ...s.workspace!.values, ...a.ws.values } } : a.ws, history };
     }

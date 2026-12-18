@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   if (!EVENT_TYPES.includes(type) || !CLIENT_EVENTS.has(type)) return new Response(null, { status: 400 });
   const uid = typeof body.uid === 'string' ? body.uid : undefined;
   const raw = typeof body.detail === 'string' ? body.detail.slice(0, 40) : undefined;
-  const detail = raw && DETAILS.has(raw) ? raw : undefined;
+  const norm = raw?.trim().toLowerCase().replace(/[‘’ʻ`]/g, "'");
+  const detail = norm && DETAILS.has(norm) ? norm : raw && DETAILS.has(raw) ? raw : type === 'lawyer_request' ? 'boshqa' : undefined;
   try {
     if (type === 'visit' && uid) await touchUser(uid);
     await recordEvent(type, { uid, detail });

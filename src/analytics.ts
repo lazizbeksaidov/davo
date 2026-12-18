@@ -1,17 +1,19 @@
 // Anonim statistika: har bir brauzerga tasodifiy ID (ism, telefon, matn yuborilmaydi).
 const KEY = 'davo_uid';
 let memoryUid: string | undefined;
+/** Tasodifiy ID. Eski brauzerlarda (iOS 15.3 gacha) crypto.randomUUID yo'q */
+const randomId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export function uid(): string {
   try {
     let id = localStorage.getItem(KEY);
     if (!id) {
-      id = crypto.randomUUID();
+      id = randomId();
       localStorage.setItem(KEY, id);
     }
     return id;
   } catch {
-    return (memoryUid ??= crypto.randomUUID()); // saqlab bo'lmasa — shu sahifa uchun tasodifiy ID
+    return (memoryUid ??= randomId()); // saqlab bo'lmasa — shu sahifa uchun tasodifiy ID
   }
 }
 

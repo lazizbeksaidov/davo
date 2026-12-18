@@ -47,7 +47,12 @@ export default function App() {
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
   useEffect(() => {
     track('visit');
-    loginFromMiniApp().then(() => refreshAccount());
+    loginFromMiniApp().then((acc) => {
+      refreshAccount();
+      // Toifa kirishdan oldin tanlangan bo'lsa, hisobga endi yoziladi
+      const role = getRole();
+      if (acc && role) track('onboard', role);
+    });
     const onFocus = () => document.visibilityState === 'visible' && refreshAccount();
     document.addEventListener('visibilitychange', onFocus);
     const onLogin = (e: Event) => setLogin({ open: true, reason: (e as CustomEvent<string>).detail });
@@ -109,7 +114,7 @@ export default function App() {
     }
     pushed.current = level;
     setMiniAppBack(level > 0);
-  }, [level]);
+  }); // har chizilganda: "orqaga"dan keyin daraja o'zgarmasa ham (vosita → oldingi vosita) tarix yozuvi tiklanadi
   useEffect(() => {
     const onPop = () => {
       if (skipPop.current > 0) return void skipPop.current--;
@@ -117,6 +122,8 @@ export default function App() {
       pushed.current--;
       stepBackRef.current();
     };
+    // Sahifa qayta yuklangan bo'lsa, tarixdagi eski belgi olib tashlanadi (aks holda birinchi "orqaga" hech narsa qilmaydi)
+    if (history.state?.davo) history.replaceState(null, '');
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);

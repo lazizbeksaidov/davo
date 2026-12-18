@@ -35,6 +35,7 @@ vi.mock('../src/server/billing.js', async (orig) => {
     ...real,
     adminIds: async () => db.admins,
     getAccount: async (id: number) => db.accounts.get(id),
+    setPendingFile: async (id: number, f: unknown) => void db.accounts.set(id, { ...db.accounts.get(id), pendingFile: f }),
     setAwaiting: async (id: number, on: boolean) => void db.accounts.set(id, { ...db.accounts.get(id), awaitingReceipt: on ? Date.now() : null }),
     claimAdmin: async (code: string, id: number) => (code === 'a'.repeat(24) ? (db.admins.push(id), true) : false),
     createPayment: async (p: any) => {
@@ -174,6 +175,16 @@ describe('bot oqimi', () => {
     expect(db.payments.size).toBe(0);
   });
 
+  it("to'lov kutilayotganda kelgan fayl: so'raladi, 'hujjat' tanlansa chek bo'lmaydi", async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'D1', file_unique_id: 'UD1' }] }));
+    expect(JSON.stringify([...sent].reverse().find((s) => s.method === 'sendMessage')!.body.reply_markup)).toContain('file:doc');
+    expect(db.payments.size).toBe(0);
+    await handleUpdate(cb('file:doc'));
+    expect(chat.docs).toEqual(['D1']);
+    expect(db.payments.size).toBe(0);
+  });
+
   it('advokat toifasi: ro\'yxatga yozilish taklifi va rozilik saqlanadi', async () => {
     await handleUpdate(cb('role:lawyer'));
     expect(sent.some((s) => JSON.stringify(s.body.reply_markup || '').includes('lawyer:join'))).toBe(true);
@@ -184,6 +195,7 @@ describe('bot oqimi', () => {
   it('chek → adminga tugmalar bilan boradi → tasdiqlansa obuna yoqiladi', async () => {
     await handleUpdate(cb('sub'));
     await handleUpdate(msg({ photo: [{ file_id: 'small', file_unique_id: 'Us' }, { file_id: 'F1', file_unique_id: 'U1' }] }));
+    await handleUpdate(cb('file:pay'));
     const toAdmin = sent.find((s) => s.method === 'sendPhoto')!;
     expect(toAdmin.body.chat_id).toBe(900);
     expect(toAdmin.body.photo).toBe('F1'); // eng katta o'lcham
@@ -201,9 +213,11 @@ describe('bot oqimi', () => {
   it('bir xil chek ikkinchi marta qabul qilinmaydi (boshqa odam yuborsa ham)', async () => {
     await handleUpdate(cb('sub'));
     await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    await handleUpdate(cb('file:pay'));
     const other = { id: 202, first_name: 'Boshqa', username: 'b' };
     await handleUpdate(cb('sub', other));
     await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1-forwarded' }] }, other)); // ID boshqa, tarkib bir xil
+    await handleUpdate(cb('file:pay', other));
     expect(lastText()).toContain('oldin yuborilgan');
     expect(db.payments.size).toBe(1);
   });
@@ -211,6 +225,7 @@ describe('bot oqimi', () => {
   it("admin bo'lmagan odam to'lovni tasdiqlay olmaydi", async () => {
     await handleUpdate(cb('sub'));
     await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    await handleUpdate(cb('file:pay'));
     const id = [...db.payments.keys()][0];
     sent.length = 0;
     await handleUpdate(cb(`pay:ok:${id}`)); // foydalanuvchining o'zi bosmoqchi
@@ -221,6 +236,7 @@ describe('bot oqimi', () => {
   it('rad etilsa foydalanuvchiga xabar boradi, ikkinchi bosish hech narsani o\'zgartirmaydi', async () => {
     await handleUpdate(cb('sub'));
     await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    await handleUpdate(cb('file:pay'));
     const id = [...db.payments.keys()][0];
     const admin = { id: 900, first_name: 'Admin' };
     await handleUpdate(cb(`pay:no:${id}`, admin));

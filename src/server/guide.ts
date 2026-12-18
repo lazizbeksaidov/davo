@@ -36,7 +36,7 @@ async function resolve(url: string): Promise<string> {
   }
 }
 
-const OFFICIAL = /(^|\.)(lex\.uz|gov\.uz|sud\.uz|adliya\.uz|advice\.uz|minjust\.uz|norma\.uz)$/;
+const OFFICIAL = /(^|\.)(lex\.uz|gov\.uz|sud\.uz|adliya\.uz|advice\.uz|minjust\.uz|norma\.uz|mehnat\.uz|egov\.uz|e-notarius\.uz|huquqiyportal\.uz|cbu\.uz|soliq\.uz)$/;
 const host = (u: string) => {
   try {
     return new URL(u).hostname.replace(/^www\./, '');
@@ -65,7 +65,7 @@ const NUDGE = "\n\n(Javob yozishdan oldin albatta Google qidiruvi bilan lex.uz d
 async function attempt(model: string, key: string, question: string, lang: Lang, today: string): Promise<Guide | null> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
-    signal: AbortSignal.timeout(25_000), // ikki urinish ham 60 soniyalik funksiya chegarasiga sig'ishi kerak
+    signal: AbortSignal.timeout(22_000), // ikki urinish ham 60 soniyalik funksiya chegarasiga sig'ishi kerak
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instruction(lang, today) }] },
@@ -87,7 +87,7 @@ async function attempt(model: string, key: string, question: string, lang: Lang,
  * Savolga qo'llanma. Xato yoki yaroqsiz javobda null.
  * Model qidiruvsiz (xotiradan) javob bergan bo'lsa, bir marta qayta so'raladi: manbasiz qo'llanma faqat oxirgi chora.
  */
-export async function researchGuide(question: string, lang: Lang): Promise<Guide | null> {
+export async function researchGuide(question: string, lang: Lang, opts: { retry?: boolean } = {}): Promise<Guide | null> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
@@ -98,6 +98,8 @@ export async function researchGuide(question: string, lang: Lang): Promise<Guide
     for (const q of [question, question + NUDGE]) {
       // Funksiya 60 soniyada to'xtatiladi: yangi urinishga 25 soniya qolmagan bo'lsa, bor natija qaytariladi
       if (Date.now() - t0 > 28_000) return unsourced;
+      // Manbasiz javob bor: qayta so'rash faqat birinchi urinish tez tugagan bo'lsa (va bot uchun umuman emas)
+      if (unsourced && (opts.retry === false || Date.now() - t0 > 14_000)) return unsourced;
       try {
         const guide = await attempt(model, key, q, lang, today);
         if (guide?.sources.length) return guide;

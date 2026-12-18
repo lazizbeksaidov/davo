@@ -107,9 +107,10 @@ function spoken(type: string, v: unknown): string {
 }
 
 /** Hozir yozilgan (yangi yoki o'zgargan) maydonlarni qaytarib aytadi: "to'lanmagan summa — 5 500 000 so'm" */
-export function readBack(fields: { key: string; label: string; type: string }[], prev: CalcValues | undefined, next: CalcValues): string {
+export function readBack(fields: { key: string; label: string; type: string; options?: { value: string; label: string }[] }[], prev: CalcValues | undefined, next: CalcValues): string {
   const changed = fields.filter((f) => next[f.key] !== undefined && String(next[f.key]) !== String(prev?.[f.key] ?? ''));
-  return changed.slice(0, 3).map((f) => `${lower(f.label)} — ${spoken(f.type, next[f.key])}`).join('; ');
+  const shown = (f: (typeof fields)[number]) => f.options?.find((o) => o.value === String(next[f.key]))?.label.toLowerCase() ?? spoken(f.type, next[f.key]);
+  return changed.slice(0, 3).map((f) => `${lower(f.label)} — ${shown(f)}`).join('; ');
 }
 
 const GUIDE_SAY: Record<Lang, string> = {
@@ -131,7 +132,8 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const calc = CALCULATORS[id];
       if (!calc) return { result: { error: "Bunday kalkulyator yo'q" } };
       const values = clean(args.values);
-      const r = calc.compute(values);
+      // Model faqat yangi maydonni yuborishi mumkin: hisob ekrandagi oldingi qiymatlar bilan birga qilinadi
+      const r = calc.compute(opts.openId === id ? { ...clean(opts.prev), ...values } : values);
       if ('missing' in r) {
         const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
         return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `${noted(readBack(calc.fields, opts.prev, values))} Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
@@ -147,7 +149,8 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const doc = DOCUMENTS[id];
       if (!doc) return { result: { error: "Bunday hujjat yo'q" } };
       const values = clean(args.values);
-      const missing = doc.fields.filter((f) => !f.optional && values[f.key] === undefined).map((f) => f.label);
+      const all = opts.openId === id ? { ...clean(opts.prev), ...values } : values;
+      const missing = doc.fields.filter((f) => !f.optional && all[f.key] === undefined).map((f) => f.label);
       return {
         action: { type: 'draft_document', id, values },
         result: { ochildi: doc.title, yetishmayapti: missing },

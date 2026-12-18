@@ -84,7 +84,7 @@ export function fallbackAgent(text: string, last = text, ws?: FallbackWorkspace)
   }
   if (/ta'til|otpusk/.test(s)) {
     const r = run('open_calculator', { id: 'tatil', values: {} });
-    return { reply: "Ta'til puli kalkulyatorini ochdim. So'nggi 12 oyda jami qancha ish haqi olgansiz?", actions: [r.action!] };
+    return { reply: "Ta'til kalkulyatorini ochdim. O'rtacha oylik ish haqingiz qancha?", actions: [r.action!] };
   }
   if (/boj|poshlina/.test(s)) {
     const r = run('open_calculator', { id: 'davlat_boji', values: { amount: money, claim: money ? 'mulkiy' : undefined } });

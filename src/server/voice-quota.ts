@@ -1,7 +1,7 @@
 // Jonli ovozli suhbat vaqti hisobi (soniyalarda).
-// Mehmon: 3 daqiqa. Telegram orqali kirgan: yana 5 daqiqa. Obunachi (plan: 'pro'): kuniga 30 daqiqa.
+// Mehmon: 3 daqiqa. Telegram orqali kirgan: yana 5 daqiqa. Obunachi (plan: 'pro'): to'langan 30 kunlik davrga 30 daqiqa.
 // Vaqt token berilganda band qilinadi, suhbat tugaganda ishlatilmagan qismi qaytariladi.
-// Token muddati band qilingan vaqtga teng — limitni brauzer tomonda aylanib o'tib bo'lmaydi.
+// Token berilgach uni bekor qilib bo'lmaydi, shuning uchun kunlik boshlash soni ham cheklangan (startsPerDay).
 import { randomUUID } from 'node:crypto';
 import { getDb, toshkentDay } from './store.js';
 
@@ -9,14 +9,14 @@ export const QUOTA = {
   guestSec: 180,
   userSec: 300,
   proPeriodSec: 1800, // obuna davri (30 kun) uchun jami
-  sessionMaxSec: 240, // bitta suhbat uzunligi (keyin qaytadan boshlash mumkin)
+  sessionMaxSec: 480, // bitta suhbat uzunligi (keyin qaytadan boshlash mumkin)
   minGrantSec: 15,
   globalDailySec: Number(process.env.LIVE_DAILY_CAP_SEC || 14_400), // umumiy kunlik chegara: API balansini himoya qiladi
   // Token berilgach uni bekor qilib bo'lmaydi: "boshladi — darhol tugatdi — vaqt qaytdi" usuli bilan cheksiz gaplashilmasin
   startsPerDay: { guest: 12, user: 16, pro: 40 },
   // Mehmon brauzer ID'sini o'zi tanlaydi, shuning uchun IP bo'yicha ham chegara bor (bitta Wi-Fi'da ko'p odam bo'lishi mumkin)
-  ipGuestSec: 1800,
-  ipGuestStarts: 60,
+  ipGuestSec: Number(process.env.LIVE_IP_GUEST_SEC || 10_800), // bitta Wi-Fi'dagi zal (hakaton) uchun keng
+  ipGuestStarts: 400,
   // Mehmonlar umumiy vaqtning shu qismidan oshira olmaydi — qolgani ro'yxatdan o'tganlar va obunachilar uchun
   guestPoolShare: 0.6,
 };
@@ -57,7 +57,7 @@ export function computeRefund(granted: number, issuedAtMs: number, nowMs: number
   return granted - used;
 }
 
-export type Reservation = { ok: true; sid: string; granted: number; left: number } | { ok: false; reason: 'limit' | 'busy' | 'starts'; left: number };
+export type Reservation = { ok: true; sid: string; granted: number; left: number } | { ok: false; reason: 'limit' | 'busy' | 'starts' | 'guest'; left: number };
 
 /**
  * Suhbat uchun vaqt ajratadi. `ipKey` — mehmonning IP manzili xeshi (IP o'zi saqlanmaydi).
@@ -79,8 +79,8 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
     if (starts >= QUOTA.startsPerDay[id.tier]) return { ok: false as const, reason: 'starts' as const, left };
     const globalUsed = (g.get('voiceSec') as number) || 0;
     if (id.tier === 'guest') {
-      if (globalUsed >= QUOTA.globalDailySec * QUOTA.guestPoolShare) return { ok: false as const, reason: 'busy' as const, left };
-      if (ip && (((ip.get('used') as number) || 0) >= QUOTA.ipGuestSec || ((ip.get('starts') as number) || 0) >= QUOTA.ipGuestStarts)) return { ok: false as const, reason: 'busy' as const, left };
+      if (globalUsed >= QUOTA.globalDailySec * QUOTA.guestPoolShare) return { ok: false as const, reason: 'guest' as const, left };
+      if (ip && (((ip.get('used') as number) || 0) >= QUOTA.ipGuestSec || ((ip.get('starts') as number) || 0) >= QUOTA.ipGuestStarts)) return { ok: false as const, reason: 'guest' as const, left };
     }
     const { granted, reason } = computeGrant(id.limit, used, globalUsed);
     if (!granted) return { ok: false as const, reason: reason!, left };

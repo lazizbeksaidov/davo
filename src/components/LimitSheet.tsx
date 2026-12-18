@@ -22,7 +22,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
           <motion.div role="dialog" aria-label="Jonli suhbat vaqti" className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
-                {tier === 'busy' ? 'Jonli suhbat hozir band' : tier === 'guest' ? 'Bepul 3 daqiqa tugadi' : 'Bepul vaqtingiz tugadi'}
+                {tier === 'busy' ? 'Jonli suhbat hozir band' : tier === 'guest' ? 'Mehmonlar uchun bepul vaqt tugadi' : tier === 'pro' ? 'Obunadagi 30 daqiqa tugadi' : 'Bepul vaqtingiz tugadi'}
               </h2>
               <button type="button" onClick={onClose} aria-label="Yopish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />

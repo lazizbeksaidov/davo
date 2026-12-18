@@ -42,6 +42,8 @@ export const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+const NUMERIC = new Set<FieldType>(['money', 'int', 'percent']);
+
 export function missingOf(fields: CalcField[], v: CalcValues): string[] {
-  return fields.filter((f) => !f.optional && (!f.showIf || f.showIf(v)) && (v[f.key] === undefined || v[f.key] === '')).map((f) => f.key);
+  return fields.filter((f) => !f.optional && (!f.showIf || f.showIf(v)) && (v[f.key] === undefined || v[f.key] === '' || (NUMERIC.has(f.type) && num(v[f.key]) === undefined))).map((f) => f.key);
 }

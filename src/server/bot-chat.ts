@@ -144,7 +144,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   const ask = out.actions.find((a) => a.type === 'show_guide');
   if (ask?.type === 'show_guide') {
     tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-    const guide = await researchGuide(ask.question, lang);
+    const guide = await researchGuide(ask.question, lang, { retry: false }); // bitta webhook chaqiruvi 60 soniyaga sig'ishi kerak
     await tg('sendMessage', { chat_id: chatId, text: guide ? `${guideToText(ask.title, guide, lang)}\n\n${GUIDE_LABELS[lang].notice}` : GUIDE_LABELS[lang].failed, disable_web_page_preview: true });
     recordEvent(guide ? 'guide' : 'guide_fail').catch(() => {});
   }
@@ -167,13 +167,15 @@ async function takeQuota(tgId: number, kind: 'text' | 'voice', pro: boolean): Pr
   return n === null || n <= BOT_LIMITS[pro ? 'pro' : 'free'][kind];
 }
 
-const limitText = (kind: 'text' | 'voice') =>
-  `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan kuniga ${BOT_LIMITS.pro[kind]} tagacha so'rashingiz mumkin.`;
+const limitText = (kind: 'text' | 'voice', pro = false) =>
+  pro
+    ? `Bugungi ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} limiti tugadi (kuniga ${BOT_LIMITS.pro[kind]} ta). Ertaga yana ochiladi.`
+    : `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan kuniga ${BOT_LIMITS.pro[kind]} tagacha so'rashingiz mumkin.`;
 const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }]] };
 
 export async function chatText(chatId: number, tgId: number, text: string) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
-  if (quotaLeft(s, 'text', isPro(acc)) <= 0 || !(await takeQuota(tgId, 'text', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text'), reply_markup: limitKeyboard }));
+  if (quotaLeft(s, 'text', isPro(acc)) <= 0 || !(await takeQuota(tgId, 'text', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text', isPro(acc)), reply_markup: limitKeyboard }));
   s.text++;
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   await respond(chatId, tgId, s, text.slice(0, 1500), false);
@@ -181,11 +183,11 @@ export async function chatText(chatId: number, tgId: number, text: string) {
 
 export async function chatVoice(chatId: number, tgId: number, voice: { file_id: string; duration?: number; mime_type?: string }) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
-  if (quotaLeft(s, 'voice', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice'), reply_markup: limitKeyboard }));
+  if (quotaLeft(s, 'voice', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', isPro(acc)), reply_markup: limitKeyboard }));
   if ((voice.duration ?? 0) > MAX_VOICE_SEC) return void (await tg('sendMessage', { chat_id: chatId, text: `Ovozli xabar ${MAX_VOICE_SEC} soniyadan qisqa bo'lsin. Asosiy gapni qisqa qilib ayting.` }));
   tg('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
   // Tanib bo'lmagan ovoz ham hisobga kiradi: aks holda shovqin yuborib tanish xizmatini cheksiz ishlatish mumkin edi
-  if (!(await takeQuota(tgId, 'voice', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice'), reply_markup: limitKeyboard }));
+  if (!(await takeQuota(tgId, 'voice', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', isPro(acc)), reply_markup: limitKeyboard }));
   const bytes = await tgDownload(voice.file_id);
   const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg') : { error: 'download' };
   if ('error' in heard || !heard.text) {

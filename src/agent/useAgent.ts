@@ -190,7 +190,8 @@ export function useAgent() {
         dispatch({ t: 'live_done' });
         dispatch({ t: 'live', left: null });
         dispatch({ t: 'status', status: 'idle' });
-        if (reason === 'limit') dispatch({ t: 'paywall', tier: getAccount() ? 'user' : 'guest' });
+        if (reason === 'limit') dispatch({ t: 'paywall', tier: getAccount()?.pro ? 'pro' : getAccount() ? 'user' : 'guest' });
+        if (reason === 'pause') dispatch({ t: 'error', error: "Bitta suhbat vaqti tugadi. Davom etish uchun sferani qayta bosing." });
         if (reason === 'error') dispatch({ t: 'error', error: "Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring." });
       },
     });

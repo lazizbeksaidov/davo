@@ -45,9 +45,21 @@ export const formatSum = (n: number) => `${Math.round(n).toLocaleString('ru-RU')
 
 // ---------- Firestore ----------
 
-export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string } | undefined> {
+export interface PendingFile {
+  fileId: string;
+  uniqueId: string;
+  isPhoto: boolean;
+}
+
+export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null } | undefined> {
   const d = await getDb();
   return d ? ((await d.doc(`accounts/${tgId}`).get()).data() as never) : undefined;
+}
+
+/** To'lov kutilayotgan paytda kelgan fayl: chekmi yoki tekshiriladigan hujjatmi — foydalanuvchi tanlaguncha saqlanadi */
+export async function setPendingFile(tgId: number, f: PendingFile | null) {
+  const d = await getDb();
+  if (d) await d.doc(`accounts/${tgId}`).set({ pendingFile: f }, { merge: true });
 }
 
 export async function setAwaiting(tgId: number, on: boolean) {

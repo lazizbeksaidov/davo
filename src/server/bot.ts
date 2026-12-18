@@ -1,7 +1,7 @@
 // Telegram bot mantiqi. Bot — kirish eshigi va to'lov kanali:
 //   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
-import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
+import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, setPendingFile, type Payment, type PendingFile } from './billing.js';
 import { BOT_LIMITS, chatText, chatVoice, resetChat } from './bot-chat.js';
 import { chatDocument } from './bot-docs.js';
 import { countAccounts, getDb, markLawyerLead, recordEvent, setAccountRole, upsertAccount } from './store.js';
@@ -96,6 +96,11 @@ const LAWYER: Record<Lang, { offer: string; join: string; thanks: string }> = {
   ru: { offer: 'Пользователи Davo в сложных делах просят адвоката. Хотите получать такие обращения? Сообщим первым, когда откроем список.', join: '✅ Да, добавьте меня', thanks: 'Спасибо! Вы в списке адвокатов. Когда запустим, напишем сюда.' },
   en: { offer: 'Davo users ask for a lawyer in complex cases. Would you like to receive such requests? We will tell you first when the list opens.', join: '✅ Yes, add me', thanks: 'Thank you! You are on the lawyers list. We will message you here when it launches.' },
 };
+const FILE_ASK: Record<Lang, { q: string; pay: string; doc: string; again: string }> = {
+  uz: { q: 'Bu nima?', pay: "💳 To'lov cheki", doc: '📄 Hujjat — tekshirib bering', again: 'Faylni qayta yuboring.' },
+  ru: { q: 'Что это?', pay: '💳 Чек об оплате', doc: '📄 Документ — проверьте', again: 'Отправьте файл ещё раз.' },
+  en: { q: 'What is this?', pay: '💳 Payment receipt', doc: '📄 A document to check', again: 'Please send the file again.' },
+};
 const DOC_HINT: Record<Lang, string> = { uz: 'Hujjatni rasm yoki PDF ko‘rinishida yuboring.', ru: 'Отправьте документ как фото или PDF.', en: 'Send the document as a photo or PDF.' };
 
 /** Salom ostidagi tugmalar: ilova, uchta tayyor savol va obuna */
@@ -177,21 +182,16 @@ async function showSubscription(chatId: number, user: TgUser) {
   return say(chatId, subscriptionText(PAY_CARD(), PAY_OWNER()));
 }
 
-async function onReceipt(msg: TgMessage, user: TgUser) {
-  const acc = await getAccount(user.id);
-  if (!awaiting(acc?.awaitingReceipt ?? undefined)) return say(msg.chat.id, "Chek yuborish uchun avval «⭐ Obuna» tugmasini bosing.", { reply_markup: mainKeyboard });
-  const photo = msg.photo?.[msg.photo.length - 1];
-  const file = photo ?? msg.document!;
-  if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return say(msg.chat.id, 'Chekni rasm yoki PDF ko\'rinishida yuboring.');
-  const bytes = await tgDownload(file.file_id);
-  const keys = [fileKey(file.file_unique_id), ...(bytes ? [contentKey(bytes)] : [])];
-  const r = await createPayment({ tgId: user.id, name: fullName(user), username: user.username ?? null, fileId: file.file_id, isPhoto: !!photo, keys });
+async function onReceipt(chatId: number, user: TgUser, f: PendingFile) {
+  const bytes = await tgDownload(f.fileId);
+  const keys = [fileKey(f.uniqueId), ...(bytes ? [contentKey(bytes)] : [])];
+  const r = await createPayment({ tgId: user.id, name: fullName(user), username: user.username ?? null, fileId: f.fileId, isPhoto: f.isPhoto, keys });
   if (!r.ok) {
-    return say(msg.chat.id, r.reason === 'pending' ? "Oldingi chekingiz hali tekshirilyapti. Natijasini shu yerga yozamiz — yana yuborish shart emas." : r.reason === 'duplicate' ? "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring." : "Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.");
+    return say(chatId, r.reason === 'pending' ? "Oldingi chekingiz hali tekshirilyapti. Natijasini shu yerga yozamiz — yana yuborish shart emas." : r.reason === 'duplicate' ? "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring." : "Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.");
   }
   const sent = await sendReceiptToAdmins(r.payment);
   if (!sent) console.error('bot: admin sozlanmagan, to\'lov kutmoqda', r.payment.id);
-  return say(msg.chat.id, `Chek qabul qilindi ✅ (№${r.payment.id})\nTekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida. Natijasini shu yerga yozamiz.`);
+  return say(chatId, `Chek qabul qilindi ✅ (№${r.payment.id})\nTekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida. Natijasini shu yerga yozamiz.`);
 }
 
 // ---------- admin oqimi ----------
@@ -264,6 +264,13 @@ export async function handleUpdate(u: Update): Promise<void> {
       await recordEvent('lawyer_lead');
       return void (await say(chatId, LAWYER[lang].thanks));
     }
+    if (cb.data === 'file:pay' || cb.data === 'file:doc') {
+      const f = (await getAccount(cb.from.id))?.pendingFile;
+      if (!f) return void (await say(chatId, FILE_ASK[lang].again));
+      await setPendingFile(cb.from.id, null);
+      if (cb.message) await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      return void (cb.data === 'file:pay' ? await onReceipt(chatId, cb.from, f) : await chatDocument(chatId, cb.from.id, f.fileId, lang));
+    }
     if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from));
     if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
     if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
@@ -289,7 +296,7 @@ export async function handleUpdate(u: Update): Promise<void> {
     const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg?v=${BUILD_TAG}`, ...hello })) as { ok: boolean };
     if (!withPhoto.ok) await say(msg.chat.id, hello.caption, { reply_markup: hello.reply_markup });
     // Kimligi hali noma'lum bo'lsa — bitta bosishda so'raymiz (advokat va fuqarolarni ajratish uchun)
-    const known = ((await getAccount(user.id)) as { role?: string } | undefined)?.role;
+    const known = (await getAccount(user.id))?.role;
     if (!known) await say(msg.chat.id, `<b>${START[lang].who}</b>`, { reply_markup: roleKeyboard(lang) });
     return;
   }
@@ -304,11 +311,16 @@ export async function handleUpdate(u: Update): Promise<void> {
     return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
   }
   if (msg.photo?.length || msg.document) {
-    // To'lov cheki kutilayotgan bo'lsa — bu chek; aks holda tahlil uchun yuborilgan hujjat
+    const lang = langOf(user);
+    if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return void (await say(msg.chat.id, DOC_HINT[lang]));
+    const photo = msg.photo?.[msg.photo.length - 1];
+    const file = photo ?? msg.document!;
     const acc = await getAccount(user.id);
-    if (awaiting(acc?.awaitingReceipt ?? undefined)) return void (await onReceipt(msg, user));
-    if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return void (await say(msg.chat.id, DOC_HINT[langOf(user)]));
-    return void (await chatDocument(msg.chat.id, user.id, (msg.photo?.[msg.photo.length - 1] ?? msg.document!).file_id, langOf(user)));
+    // Obuna bosilmagan: bu tahlil uchun hujjat
+    if (!awaiting(acc?.awaitingReceipt ?? undefined)) return void (await chatDocument(msg.chat.id, user.id, file.file_id, lang));
+    // To'lov kutilyapti: fayl chek ham, hujjat ham bo'lishi mumkin — adashmaslik uchun so'raymiz
+    await setPendingFile(user.id, { fileId: file.file_id, uniqueId: file.file_unique_id, isPhoto: !!photo });
+    return void (await say(msg.chat.id, FILE_ASK[lang].q, { reply_markup: { inline_keyboard: [[{ text: FILE_ASK[lang].pay, callback_data: 'file:pay' }], [{ text: FILE_ASK[lang].doc, callback_data: 'file:doc' }]] } }));
   }
   const voice = msg.voice ?? msg.audio;
   if (voice) return void (await chatVoice(msg.chat.id, user.id, voice));

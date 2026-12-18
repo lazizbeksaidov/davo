@@ -35,7 +35,6 @@ export async function POST(req: Request) {
   if (!id) return json({ error: 'no identity' }, 400);
 
   if (body.action === 'end') {
-    if (!(await allow(req, [{ name: 'live-end-10m', max: 30, windowSec: 600, shared: false }]))) return tooMany();
     if (typeof body.sid === 'string') await releaseVoice(body.sid, id.who).catch((e) => console.error('live end', String(e).slice(0, 200)));
     return new Response(null, { status: 204 });
   }
@@ -51,6 +50,8 @@ export async function POST(req: Request) {
     return json({ error: 'unavailable' }, 503);
   }
   if (!r.ok && r.reason === 'starts') return tooMany();
+  // Mehmonlar uchun umumiy ulush yoki IP chegarasi: kirgan foydalanuvchiga taalluqli emas — kirishni taklif qilamiz
+  if (!r.ok && r.reason === 'guest') return json({ error: 'limit', tier: 'guest', left: r.left }, 402);
   if (!r.ok) {
     recordEvent('live_limit', { uid, detail: `${id.tier}_${r.reason}` }).catch(() => {});
     return json({ error: r.reason, tier: id.tier, left: r.left }, 402);
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
     const [token, tts] = await Promise.all([createLiveToken(r.granted, asLang(body.lang)), createSpeakerToken()]);
     recordEvent('live_start', { uid, detail: id.tier }).catch(() => {});
     if (tgId) touchAccount(tgId).catch(() => {});
-    return json({ token, model: LIVE_MODEL, sid: r.sid, seconds: r.granted, tier: id.tier, tts });
+    return json({ token, model: LIVE_MODEL, sid: r.sid, seconds: r.granted, remaining: Math.max(0, r.left - r.granted), tier: id.tier, tts });
   } catch (e) {
     console.error(String(e).slice(0, 300));
     await releaseVoice(r.sid, id.who, true).catch(() => {});

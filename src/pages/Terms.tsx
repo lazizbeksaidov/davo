@@ -80,7 +80,17 @@ export default function Terms() {
   return (
     <div className="grain tg-top min-h-dvh">
       <main className="mx-auto w-full max-w-2xl px-5 pt-4 pb-12">
-        <a href="/" className="inline-flex min-h-11 items-center gap-2 font-semibold text-leaf">
+        <a
+          href="/"
+          onClick={(e) => {
+            // Ilovadan kelingan bo'lsa — orqaga: Telegram Mini App holati (to'liq ekran, kirish) saqlanadi
+            if (history.length > 1 && document.referrer.startsWith(location.origin)) {
+              e.preventDefault();
+              history.back();
+            }
+          }}
+          className="inline-flex min-h-11 items-center gap-2 font-semibold text-leaf"
+        >
           <ArrowLeft className="size-5" aria-hidden /> Davoga qaytish
         </a>
         <h1 className="mt-3 font-display text-[2rem] leading-tight font-bold tracking-tight">Foydalanish shartlari va maxfiylik</h1>

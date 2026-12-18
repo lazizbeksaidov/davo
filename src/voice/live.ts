@@ -10,7 +10,8 @@ const OUT_RATE = 24_000;
 const CHUNK = 1600; // 100 ms
 
 export type LiveStatus = 'connecting' | 'listening' | 'thinking' | 'speaking';
-export type LiveEnd = 'user' | 'limit' | 'error';
+/** 'pause' — bitta suhbat uzunligi tugadi, lekin vaqt hali bor (qayta boshlasa bo'ladi) */
+export type LiveEnd = 'user' | 'limit' | 'pause' | 'error';
 
 export interface LiveHandlers {
   onStatus(s: LiveStatus): void;
@@ -129,7 +130,7 @@ export class LiveSession {
     const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) });
 
     const [mic, res] = await Promise.allSettled([micP, tokP]);
-    const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; tts?: SpeakerConfig | null }) : null;
+    const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; remaining?: number; tts?: SpeakerConfig | null }) : null;
     if (tok) this.sid = tok.sid;
     // Avval limit tekshiriladi: vaqt tugagan bo'lsa, mikrofon ruxsatidan qat'i nazar shu aytiladi
     if (!tok && res.status === 'fulfilled' && res.value.status === 402) {
@@ -171,7 +172,7 @@ export class LiveSession {
     this.timer = setInterval(() => {
       const left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
       this.h.onTick(left);
-      if (left <= 0) this.stop('limit');
+      if (left <= 0) this.stop((tok.remaining ?? 0) >= 15 ? 'pause' : 'limit');
     }, 1000);
     this.h.onStatus('listening');
   }

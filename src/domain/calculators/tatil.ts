@@ -154,7 +154,9 @@ function comp(v: CalcValues): CalcResult | { missing: string[] } {
       headline: som(amount),
       headlineLabel: 'Kompensatsiya',
       lines: [...lines, { label: "Foydalanilmagan ta'til", value: `${days} kun, shundan ${payable} kunga haq to'lanadi` }],
-      speech: days ? `Foydalanilmagan ${days} kun ta'til uchun taxminan ${som(amount)} kompensatsiya to'lanadi.` : "Shu ish yili uchun tegishli ta'til to'liq olingan, kompensatsiya chiqmaydi.",
+      speech:
+        (days ? `Joriy ish yilida foydalanilmagan ${days} kun ta'til uchun taxminan ${som(amount)} kompensatsiya to'lanadi.` : "Joriy ish yili uchun tegishli ta'til to'liq olingan.") +
+        (w.yearStart !== start ? " Oldingi ish yillarida olinmagan ta'til bo'lsa, uning kompensatsiyasi bunga qo'shiladi." : ''),
       sources: [SRC.mkComp, SRC.vm758],
       notes,
     };
