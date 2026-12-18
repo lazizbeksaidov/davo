@@ -57,10 +57,12 @@ export const CATEGORIES: Category[] = [
     desc: 'Ijara, zakalat, qo\'shnilar',
     icon: House,
     tools: [
+      { kind: 'document', id: 'zakalat_talab' },
+      { kind: 'calculator', id: 'qarz_foiz' },
       { kind: 'service', id: 'notarius' },
       { kind: 'service', id: 'my_gov' },
     ],
-    prompts: ['Uy egasi zakalatni qaytarmayapti', 'Ijara shartnomasini qanday tuzaman?'],
+    prompts: ['Uy egasi 2 million zakalatni qaytarmayapti', 'Ijara shartnomasini qanday tuzaman?'],
   },
   {
     id: 'istemolchi',

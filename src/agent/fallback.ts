@@ -45,7 +45,7 @@ export interface FallbackWorkspace {
 }
 
 const NEXT_DOC: Record<string, string> = { aliment: 'aliment_davo', qarz_foiz: 'qarz_davo' };
-const SUBMIT_TO: Record<string, string> = { aliment_davo: 'e_sud', qarz_davo: 'e_sud', ish_haqi_talab: 'mehnat', istemolchi_pretenziya: 'huquqiy_portal' };
+const SUBMIT_TO: Record<string, string> = { aliment_davo: 'e_sud', qarz_davo: 'e_sud', ish_haqi_talab: 'mehnat', istemolchi_pretenziya: 'huquqiy_portal', zakalat_talab: 'e_sud' };
 
 export function fallbackAgent(text: string, last = text, ws?: FallbackWorkspace): { reply: string; actions: Action[] } {
   const l = last.toLowerCase().replace(/[‘’ʻʼ`]/g, "'");
@@ -69,6 +69,10 @@ export function fallbackAgent(text: string, last = text, ws?: FallbackWorkspace)
     const res = r.result as { natija?: string; izoh?: string; missing?: string[] };
     const reply = res.izoh ? `${res.izoh} Da'vo arizasini tayyorlab beraymi?` : `Aliment kalkulyatorini ochdim. ${res.missing?.[0] ?? ''} qancha?`;
     return { reply, actions: [r.action!] };
+  }
+  if (/zakalat|zalog|garov pul|depozit/.test(s)) {
+    const r = run('draft_document', { id: 'zakalat_talab', values: { deposit: money } });
+    return { reply: "Uy egasiga zakalatni qaytarish talabnomasini ochdim. Uy egasining ism-familiyasi nima?", actions: [r.action!] };
   }
   if (/qarz|qaytarmay|tilxat/.test(s)) {
     const r = run('open_calculator', { id: 'qarz_foiz', values: { debt: money } });

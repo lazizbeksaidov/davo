@@ -98,7 +98,7 @@ export const qarzDavo: DocTemplate = {
       paragraphs: [
         `${s(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${s(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof, 'tilxat')} tasdiqlaydi.`,
         `Belgilangan muddat o'tgan bo'lsa-da, javobgar qarzni qaytarmadi, og'zaki va yozma talablarimga javob bermayapti.`,
-        `Fuqarolik kodeksining 236-moddasiga ko'ra majburiyatlar lozim darajada bajarilishi kerak. 327-moddaga ko'ra, pul mablag'larini qaytarishdan bo'yin tovlaganlik uchun qarz summasiga foiz to'lanadi. Hisob-kitobga ko'ra foiz ${interest} ni tashkil etadi.`,
+        `Fuqarolik kodeksiga ko'ra majburiyatlar lozim darajada va belgilangan muddatda bajarilishi kerak. Kodeksning 327-moddasiga ko'ra, pul mablag'larini qaytarishdan bo'yin tovlaganlik uchun qarz summasiga foiz to'lanadi. Hisob-kitobga ko'ra foiz ${interest} ni tashkil etadi.`,
       ],
       requests: [`Javobgardan mening foydamga ${money(v.debt)} asosiy qarzni undirishni.`, `Fuqarolik kodeksining 327-moddasi asosida ${interest} foizni undirishni.`, "Sud xarajatlari va davlat bojini javobgar zimmasiga yuklashni."],
       attachments: ["Tilxat yoki pul o'tkazilganini tasdiqlovchi hujjat nusxasi", "Talabnoma yuborilganini tasdiqlovchi hujjat (mavjud bo'lsa)", "Davlat boji to'langanligi to'g'risida kvitansiya", "Da'vo arizasining javobgar uchun nusxasi"],
@@ -163,8 +163,42 @@ export const istemolchiPretenziya: DocTemplate = {
   },
 };
 
+export const zakalatTalab: DocTemplate = {
+  id: 'zakalat_talab',
+  title: "Zakalatni (garov pulini) qaytarish to'g'risida talabnoma",
+  short: 'Ijara tugagach uy egasidan zakalatni qaytarib olish',
+  category: 'uy',
+  fields: text([
+    { key: 'landlord', label: 'Uy egasi F.I.Sh.', type: 'select' },
+    { key: 'landlord_address', label: 'Uy egasining manzili', type: 'select', optional: true },
+    ...PERSON,
+    { key: 'property', label: 'Ijaraga olingan uy manzili', type: 'select' },
+    { key: 'lease_start', label: 'Ijara boshlangan sana', type: 'date' },
+    { key: 'lease_end', label: 'Uy topshirilgan (ijara tugagan) sana', type: 'date' },
+    { key: 'deposit', label: 'Zakalat summasi', type: 'money' },
+    { key: 'contract', label: 'Shartnoma bormi?', type: 'select', optional: true, hint: "Masalan: yozma shartnoma, tilxat yoki og'zaki kelishuv" },
+  ]),
+  render(v) {
+    const calc = qarzFoiz.compute({ debt: v.deposit, from: v.lease_end });
+    const interest = 'missing' in calc ? B : calc.headline;
+    return {
+      header: [`${s(v.landlord)} ga`, `Manzil: ${s(v.landlord_address)}`, `${s(v.plaintiff)} dan`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`],
+      title: 'TALABNOMA',
+      subtitle: "zakalat (garov) pulini qaytarish to'g'risida",
+      paragraphs: [
+        `${s(v.lease_start)} dan boshlab men sizdan ${s(v.property)} manzilidagi uyni ijaraga oldim. Ijara boshida sizga ${money(v.deposit)} miqdorida zakalat (garov puli) to'ladim. Buni ${s(v.contract, 'tomonlar kelishuvi')} tasdiqlaydi.`,
+        `${s(v.lease_end)} kuni ijara tugadi va uy sizga topshirildi. Ijara haqi bo'yicha qarzim yo'q. Shunga qaramay, zakalat hozirgacha qaytarilmadi.`,
+        `Zakalat ijara majburiyatlari bajarilishini ta'minlash uchun berilgan pul bo'lib, majburiyat bajarilgach qaytarilishi lozim. Uni asossiz ushlab turish Fuqarolik kodeksiga zid. Kodeksning 327-moddasiga ko'ra, pulni qaytarishdan bo'yin tovlanganda unga foiz hisoblanadi: hozircha taxminan ${interest}.`,
+        "Talabim qondirilmasa, sudga murojaat qilib, zakalatni, foizlarni va sud xarajatlarini undirishni so'rashga majbur bo'laman.",
+      ],
+      requests: [`Talabnoma olingan kundan boshlab 10 kun ichida ${money(v.deposit)} zakalatni menga qaytarishni.`],
+      attachments: ["Ijara shartnomasi yoki tilxat nusxasi (mavjud bo'lsa)", "Zakalat to'langanini tasdiqlovchi hujjat (o'tkazma, tilxat, guvohlar)", "Uy topshirilganini tasdiqlovchi hujjat yoki yozishmalar"],
+    };
+  },
+};
+
 export const DOCUMENTS: Record<string, DocTemplate> = Object.fromEntries(
-  [alimentDavo, qarzDavo, ishHaqiTalab, istemolchiPretenziya].map((d) => [d.id, d]),
+  [alimentDavo, qarzDavo, ishHaqiTalab, istemolchiPretenziya, zakalatTalab].map((d) => [d.id, d]),
 );
 
 export const docDate = today;

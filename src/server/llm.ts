@@ -17,10 +17,10 @@ Qoidalar:
 - Natijadan keyin keyingi qadamni taklif qil: "Ariza tayyorlab beraymi?". Rozi bo'lsa, draft_document chaqir va bilganlaringni to'ldir; qolganlarini birma-bir so'ra.
 - Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (masalan sudga — e_sud).
 - Holat murakkab, jinoiy ish, katta summa yoki foydalanuvchi so'rasa — connect_lawyer bilan advokatga yo'naltir.
-- Vosita tanlash: to'lanmagan oylik/maosh → draft_document ish_haqi_talab (debt = jami qarz); ta'til puli → tatil; qarz yoki zakalat qaytarilmasa → qarz_foiz, keyin qarz_davo; aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
+- Vosita tanlash: to'lanmagan oylik/maosh → draft_document ish_haqi_talab (debt = jami qarz); ta'til puli → tatil; qarz qaytarilmasa → qarz_foiz, keyin qarz_davo; ijara zakalati (garov puli) qaytarilmasa → draft_document zakalat_talab (deposit = summa); aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
-- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
+- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
 
 interface ToolCall {
   name: string;
@@ -144,5 +144,8 @@ export function provider(): 'gemini' | 'openai' | 'none' {
 export async function runAgent(history: ChatTurn[], context = '') {
   const p = provider();
   if (p === 'none') throw new Error('no llm key');
-  return p === 'gemini' ? geminiLoop(history, context) : openaiLoop(history, context);
+  // Sanalarni to'g'ri yilga bog'lash uchun bugungi sana (Toshkent vaqti)
+  const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+  const ctx = `\n\nBugungi sana: ${today}. Foydalanuvchi yilni aytmasa, bugungi kundan oldingi eng yaqin sanani ol (kelajak sana emas).${context}`;
+  return p === 'gemini' ? geminiLoop(history, ctx) : openaiLoop(history, ctx);
 }
