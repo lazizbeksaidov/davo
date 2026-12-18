@@ -1,5 +1,6 @@
 // POST /api/agent — { messages: [{role, text}], workspace?: {kind, id, values} } → { reply, actions, source }
-import { fallbackAgent } from '../src/agent/fallback.js';
+import { fallbackAgent, SUBMIT_TO } from '../src/agent/fallback.js';
+import { executeTool } from '../src/agent/tools.js';
 import { maskPII } from '../src/server/pii.js';
 import { runAgent, type ChatTurn } from '../src/server/llm.js';
 import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
@@ -34,7 +35,13 @@ export async function POST(req: Request) {
     : '';
 
   try {
-    const out = await runAgent(messages, context);
+    const out = await runAgent(messages, context, ws?.id);
+    // Model "qayerga topshiraman" savoliga javob berib, xizmat oynasini ochmagan bo'lsa — kod ochadi
+    const last = messages[messages.length - 1].text.toLowerCase();
+    if (ws?.kind === 'document' && /qayer|topshir/.test(last) && !out.actions.some((a) => a.type === 'open_service')) {
+      const r = executeTool('open_service', { id: SUBMIT_TO[ws.id] ?? 'e_sud' });
+      if (r.action) out.actions.push(r.action);
+    }
     if (!out.reply && !out.actions.length) throw new Error('empty');
     recordEvent('agent_request').catch(() => {});
     return json({ ...out, source: 'llm' });

@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => {
   const fileEnv = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
   // Testlar haqiqiy xizmatlarga (Firestore, AI, Telegram) tegmasligi uchun test rejimida kalitlar yuklanmaydi
   if (mode !== 'test') Object.assign(process.env, loadEnv(mode, process.cwd(), ''), fileEnv);
+  // Mahalliy server haqiqiy bazaga statistika yozmaydi (aks holda sinovlar foydalanuvchi sonini shishiradi)
+  if (mode === 'development') process.env.DAVO_NO_STATS = '1';
   return {
     plugins: [react(), tailwindcss(), devApi()],
     server: { port: 5173 },

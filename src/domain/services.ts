@@ -13,11 +13,11 @@ export interface Service {
 export const SERVICES: Record<string, Service> = {
   e_sud: {
     id: 'e_sud',
-    title: "Sudga onlayn da'vo topshirish",
-    org: "E-SUD — sudlarning elektron tizimi",
-    url: 'https://e-sud.uz',
+    title: "Sudga onlayn murojaat",
+    org: 'my.sud.uz — sudlarning interaktiv xizmatlari',
+    url: 'https://my.sud.uz/',
     when: "Da'vo arizasi tayyor bo'lsa, sudga bormasdan onlayn topshirish uchun",
-    steps: ['OneID orqali kiring', "\"Da'vo arizasi\" bo'limini tanlang", 'Davo tayyorlagan arizani va ilovalarni yuklang', "Davlat bojini to'lang (ozod bo'lsangiz — kerak emas)"],
+    steps: ['OneID orqali kiring', "Murojaat (da'vo arizasi) yuborish bo'limini tanlang", 'Davo tayyorlagan arizani va ilovalarni yuklang', "Davlat bojini to'lang (ozod bo'lsangiz — kerak emas)"],
   },
   my_gov: {
     id: 'my_gov',

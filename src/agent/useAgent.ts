@@ -146,7 +146,8 @@ export function useAgent() {
       onModelText: (text) => dispatch({ t: 'live_text', role: 'assistant', text }),
       onTurnDone: () => dispatch({ t: 'live_done' }),
       onToolCall: (name, args) => {
-        const r = executeTool(name, args);
+        const cur = stateRef.current.workspace;
+        const r = executeTool(name, args, { openId: cur?.id });
         if (r.action) {
           const a = r.action;
           track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);

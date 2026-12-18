@@ -15,9 +15,12 @@ Qoidalar:
 - Hech qachon o'zing hisoblama — raqamni faqat kalkulyator natijasidan ayt. Muddat va summalarni ham taxmin qilma.
 - Ma'lumot yetishmasa, bir vaqtda faqat BITTA savol ber. Foydalanuvchi aytgan har bir ma'lumotni vositaga qayta yuborib, ekrandagi maydonlarni yangila.
 - Natijadan keyin keyingi qadamni taklif qil: "Ariza tayyorlab beraymi?". Rozi bo'lsa, draft_document chaqir va bilganlaringni to'ldir; qolganlarini birma-bir so'ra.
-- Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (masalan sudga — e_sud).
+- Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (sudga onlayn topshirish — e_sud, sayt nomi my.sud.uz).
 - Holat murakkab, jinoiy ish, katta summa yoki foydalanuvchi so'rasa — connect_lawyer bilan advokatga yo'naltir.
 - Vosita tanlash (qat'iy): to'lanmagan oylik/maosh/ish haqi → FAQAT draft_document ish_haqi_talab (debt = jami qarz), boshqa vosita emas; davlat_boji kalkulyatori faqat boj haqida so'ralganda; ta'til puli → tatil; qarz qaytarilmasa → qarz_foiz, keyin qarz_davo; ijara zakalati (garov puli) qaytarilmasa → draft_document zakalat_talab (deposit = summa); aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
+- Maydonlarga FAQAT foydalanuvchi aytgan ma'lumotni yoz. Aytilmagan familiya, otasining ismi, shahar yoki tumanni o'zing qo'shma, taxmin qilma — yetishmasa so'ra.
+- Sana: alohida sana maydonlarida YYYY-MM-DD; matn ichida (masalan bolalar ro'yxatida) KK.OO.YYYY ko'rinishida yoz.
+- Vositani chaqirmagan bo'lsang, "ochdim" dema. Sayt yoki xizmat haqida gapirsang, open_service ni albatta chaqir.
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
 - Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
@@ -41,7 +44,7 @@ const upper = (s: unknown): unknown => {
   return s;
 };
 
-async function geminiLoop(history: ChatTurn[], context: string) {
+async function geminiLoop(history: ChatTurn[], context: string, openId?: string) {
   // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
   const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
@@ -84,11 +87,11 @@ async function geminiLoop(history: ChatTurn[], context: string) {
   return runLoop(call, (step, results) => {
     contents.push(step.raw);
     contents.push({ role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.call.name, response: { result: r.result } } })) });
-  });
+  }, openId);
 }
 
 // ---------- OpenAI ----------
-async function openaiLoop(history: ChatTurn[], context: string) {
+async function openaiLoop(history: ChatTurn[], context: string, openId?: string) {
   const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
   const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
@@ -114,10 +117,10 @@ async function openaiLoop(history: ChatTurn[], context: string) {
   return runLoop(call, (step, results) => {
     messages.push(step.raw);
     for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.result) });
-  });
+  }, openId);
 }
 
-async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void) {
+async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, openId?: string) {
   const actions: Action[] = [];
   let reply = '';
   for (let i = 0; i < 4; i++) {
@@ -126,7 +129,7 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     if (!step.calls.length) break;
     const says: string[] = [];
     const results = step.calls.map((c) => {
-      const r = executeTool(c.name, c.args);
+      const r = executeTool(c.name, c.args, { openId });
       if (r.action) actions.push(r.action);
       if (r.say) says.push(r.say);
       return { call: c, result: r.result };
@@ -150,11 +153,11 @@ export function provider(): 'gemini' | 'openai' | 'none' {
   return 'none';
 }
 
-export async function runAgent(history: ChatTurn[], context = '') {
+export async function runAgent(history: ChatTurn[], context = '', openId?: string) {
   const p = provider();
   if (p === 'none') throw new Error('no llm key');
   // Sanalarni to'g'ri yilga bog'lash uchun bugungi sana (Toshkent vaqti)
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
   const ctx = `\n\nBugungi sana: ${today}. Foydalanuvchi yilni aytmasa, bugungi kundan oldingi eng yaqin sanani ol (kelajak sana emas).${context}`;
-  return p === 'gemini' ? geminiLoop(history, ctx) : openaiLoop(history, ctx);
+  return p === 'gemini' ? geminiLoop(history, ctx, openId) : openaiLoop(history, ctx, openId);
 }

@@ -30,6 +30,7 @@ export const toshkentDay = day;
 
 /** Hodisani kunlik hisoblagichga qo'shadi va foydalanuvchini belgilaydi */
 export async function recordEvent(type: EventType, opts: { uid?: string; detail?: string } = {}) {
+  if (process.env.DAVO_NO_STATS) return; // mahalliy sinovlar haqiqiy statistikani buzmasin
   const d = await getDb();
   if (!d) return;
   const { FieldValue } = await import('firebase-admin/firestore');
@@ -50,6 +51,7 @@ export async function recordEvent(type: EventType, opts: { uid?: string; detail?
 
 /** Yangi foydalanuvchini birinchi marta ko'rganda firstSeen yozadi */
 export async function touchUser(uid: string) {
+  if (process.env.DAVO_NO_STATS) return;
   const d = await getDb();
   if (!d || !/^[a-z0-9-]{8,64}$/i.test(uid)) return;
   const ref = d.doc(`users/${uid}`);

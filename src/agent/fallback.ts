@@ -45,7 +45,7 @@ export interface FallbackWorkspace {
 }
 
 const NEXT_DOC: Record<string, string> = { aliment: 'aliment_davo', qarz_foiz: 'qarz_davo' };
-const SUBMIT_TO: Record<string, string> = { aliment_davo: 'e_sud', qarz_davo: 'e_sud', ish_haqi_talab: 'mehnat', istemolchi_pretenziya: 'huquqiy_portal', zakalat_talab: 'e_sud' };
+export const SUBMIT_TO: Record<string, string> = { aliment_davo: 'e_sud', qarz_davo: 'e_sud', ish_haqi_talab: 'mehnat', istemolchi_pretenziya: 'huquqiy_portal', zakalat_talab: 'e_sud' };
 
 export function fallbackAgent(text: string, last = text, ws?: FallbackWorkspace): { reply: string; actions: Action[] } {
   const l = last.toLowerCase().replace(/[‘’ʻʼ`]/g, "'");

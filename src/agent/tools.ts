@@ -73,7 +73,7 @@ const lower = (t: string) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/\
  * Vositani bajaradi: UI uchun action, model uchun natija va tayyor javob (`say`) qaytaradi.
  * `say` kod bilan tuziladi — raqamlar aynan kalkulyatordan olinadi va AI'ni ikkinchi marta chaqirish shart bo'lmaydi.
  */
-export function executeTool(name: string, args: Record<string, unknown>): { action?: Action; result: unknown; say?: string } {
+export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string } = {}): { action?: Action; result: unknown; say?: string } {
   switch (name) {
     case 'open_calculator': {
       const id = String(args.id);
@@ -83,7 +83,7 @@ export function executeTool(name: string, args: Record<string, unknown>): { acti
       const r = calc.compute(values);
       if ('missing' in r) {
         const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
-        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
+        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `Yozib qo'ydim. Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
       }
       return {
         action: { type: 'open_calculator', id, values },
@@ -100,7 +100,11 @@ export function executeTool(name: string, args: Record<string, unknown>): { acti
       return {
         action: { type: 'draft_document', id, values },
         result: { ochildi: doc.title, yetishmayapti: missing },
-        say: missing.length ? `"${doc.title}" qoralamasini ekranda ochdim. Avval ayting: ${lower(missing[0])}.` : `"${doc.title}" tayyor. Yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.`,
+        say: !missing.length
+          ? `Ariza tayyor. Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.`
+          : opts.openId === id
+            ? `Yozib qo'ydim. Endi ayting: ${lower(missing[0])}.`
+            : `"${doc.title}" qoralamasini ekranda ochdim. Avval ayting: ${lower(missing[0])}.`,
       };
     }
     case 'open_service': {
