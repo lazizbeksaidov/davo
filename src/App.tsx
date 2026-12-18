@@ -246,6 +246,7 @@ export default function App() {
                   onAsk={(t) => send(t)}
                   onOpen={open}
                   onClose={() => dispatch({ t: 'close' })}
+                  onVoice={state.live ? undefined : toggleVoice}
                 />
               </div>
             ) : (

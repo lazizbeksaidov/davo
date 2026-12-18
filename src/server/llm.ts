@@ -37,7 +37,7 @@ ${LANG_RULE[lang]}
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
 - Qo'llanma (show_guide): foydalanuvchi "nima qilay", "qanday qilaman", "qadamlarini ayt", "huquqim bormi", "qayerga boraman" desa, yoki masala quyidagi kalkulyator va hujjatlarga to'g'ri kelmasa (ishdan bo'shatish, meros, qo'shni, jarima, yer, kredit, ajrashish tartibi va h.k.) — show_guide chaqir: question ga vaziyatni to'liq yoz. Qadamlar, modda va muddatlarni o'zing aytma — ularni qo'llanma lex.uz'dan tekshirib beradi; sen faqat qo'llanma tayyorlanayotganini ayt. Mos kalkulyator yoki hujjat bor holatda avval o'sha vositani och; foydalanuvchi keyin "endi nima qilaman" desa — show_guide.
-- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal; boshqa har qanday huquqiy savol uchun — show_guide.`;
+- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal; boshqa har qanday huquqiy savol uchun — show_guide; foydalanuvchining o'z qo'lidagi hujjatni tekshirish uchun — check_document.`;
 
 export const SYSTEM_PROMPT = systemPrompt('uz');
 
@@ -155,7 +155,7 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     // Har bir vosita tayyor javob bergan bo'lsa, AI'ni ikkinchi marta chaqirmaymiz: javob ikki baravar tez chiqadi
     // va raqamlar aynan kalkulyatordan olinadi. Tayyor javoblar o'zbekcha; boshqa tilda faqat qo'llanma javobi tarjima qilingan —
     // qolganini model foydalanuvchi tiliga o'girib aytadi.
-    const ready = lang === 'uz' || step.calls.every((c) => c.name === 'show_guide');
+    const ready = lang === 'uz' || step.calls.every((c) => c.name === 'show_guide' || c.name === 'check_document');
     if (ready && says.length === step.calls.length) {
       reply = [step.text, says[says.length - 1]].filter(Boolean).join(' ');
       break;

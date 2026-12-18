@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronDown, Download, MapPin, Printer, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowDown, ChevronDown, Download, MapPin, Mic, Printer, Send } from 'lucide-react';
 import { DOCUMENTS, docDate, docFileName, renderDocHtml } from '../domain/documents';
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import type { Workspace } from '../store';
@@ -23,9 +23,10 @@ function Txt({ s }: { s: string }) {
   );
 }
 
-export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(t: string): void }) {
+export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(t: string): void; onVoice?(): void }) {
   const doc = DOCUMENTS[ws.id];
   const [open, setOpen] = useState(true);
+  const fillRef = useRef<HTMLDivElement>(null);
   const account = useAccount();
   const [tgState, setTgState] = useState<'idle' | 'sending' | 'sent' | 'need_start' | 'error'>('idle');
   if (!doc) return null;
@@ -56,31 +57,15 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
 
   return (
     <div className="grid gap-5">
-      <div className="rounded-3xl bg-sand/50 p-4">
-        <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left text-lg font-bold">
-          {missing.length ? `Yana ${missing.length} ta ma'lumot kerak` : "Barcha ma'lumotlar to'ldirildi ✓"}
-          <ChevronDown className={`h-5 w-5 transition ${open ? 'rotate-180' : ''}`} />
-        </button>
-        {open && (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {doc.fields.map((f) => (
-              <Field key={f.key} f={f} value={ws.values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
-            ))}
-          </div>
+      {/* Avval qog'oz ko'rinishi; to'ldirish — pastda */}
+      <div className="flex items-center gap-3 rounded-2xl bg-sand/50 px-4 py-3 print:hidden">
+        <p className="flex-1 text-base leading-snug font-semibold">{missing.length ? `Yana ${missing.length} ta ma'lumot kerak` : "Barcha ma'lumotlar to'ldirildi"}</p>
+        {missing.length > 0 && (
+          <button type="button" onClick={() => fillRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="on-deep inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-deep px-4 text-[0.95rem] font-bold">
+            To'ldirish <ArrowDown className="h-4 w-4" aria-hidden />
+          </button>
         )}
       </div>
-
-      {body.assumes?.length ? (
-        <div className="rounded-3xl border-2 border-gold bg-gold-soft/50 p-4 text-base">
-          <p className="font-bold">Arizada sizning nomingizdan shular yozilgan. To'g'riligini tekshiring:</p>
-          <ul className="mt-1.5 list-disc pl-5">
-            {body.assumes.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
-          </ul>
-          <p className="mt-1.5 text-muted">Biror gap sizga to'g'ri kelmasa, uni Word faylda tuzating yoki advokatga murojaat qiling.</p>
-        </div>
-      ) : null}
 
       <article className="print-area paper mx-auto w-full max-w-[720px] rounded-2xl px-5 py-8 shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] sm:px-8 md:px-12 md:py-10">
         <div className="ml-auto w-full max-w-[300px] text-right text-[14px] leading-6">
@@ -119,6 +104,39 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
           </p>
         </div>
       </article>
+
+      {body.assumes?.length ? (
+        <div className="rounded-3xl border-2 border-gold bg-gold-soft/50 p-4 text-base">
+          <p className="font-bold">Arizada sizning nomingizdan shular yozilgan. To'g'riligini tekshiring:</p>
+          <ul className="mt-1.5 list-disc pl-5">
+            {body.assumes.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-muted">Biror gap sizga to'g'ri kelmasa, uni Word faylda tuzating yoki advokatga murojaat qiling.</p>
+        </div>
+      ) : null}
+
+      <div ref={fillRef} className="scroll-mt-4 rounded-3xl bg-sand/50 p-4 print:hidden">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-11 flex-1 items-center justify-between gap-2 text-left text-lg font-bold">
+            {missing.length ? "Ma'lumotlarni to'ldiring" : "Ma'lumotlar to'ldirildi"}
+            <ChevronDown className={`h-5 w-5 shrink-0 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
+          </button>
+        </div>
+        {onVoice && (
+          <button type="button" onClick={onVoice} className="mt-2 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-leaf/40 bg-paper px-4 text-[1.02rem] font-bold transition hover:border-leaf">
+            <Mic className="h-5 w-5 text-leaf" aria-hidden /> Ovoz bilan to'ldirish
+          </button>
+        )}
+        {open && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {doc.fields.map((f) => (
+              <Field key={f.key} f={f} value={ws.values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="flex flex-wrap gap-3">
         <button type="button" onClick={download} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white sm:flex-none">

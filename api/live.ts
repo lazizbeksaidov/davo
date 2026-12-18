@@ -50,6 +50,7 @@ export async function POST(req: Request) {
     console.error('live reserve', String(e).slice(0, 200));
     return json({ error: 'unavailable' }, 503);
   }
+  if (!r.ok && r.reason === 'starts') return tooMany();
   if (!r.ok) {
     recordEvent('live_limit', { uid, detail: `${id.tier}_${r.reason}` }).catch(() => {});
     return json({ error: r.reason, tier: id.tier, left: r.left }, 402);

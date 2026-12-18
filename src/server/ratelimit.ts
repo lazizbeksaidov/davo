@@ -11,6 +11,11 @@ export interface Limit {
 }
 
 export const LIMITS = {
+  // Hujjat tahlili: eng qimmat so'rov
+  analyze: [
+    { name: 'analyze-10m', max: 4, windowSec: 600 },
+    { name: 'analyze-day', max: 12, windowSec: 86_400 },
+  ],
   // Qo'llanma qidiruv bilan ishlaydi va qimmatroq — limiti torroq
   guide: [
     { name: 'guide-10m', max: 8, windowSec: 600 },
@@ -79,7 +84,7 @@ export async function allow(req: Request, limits: Limit[], now = Date.now()): Pr
  * Kunlik umumiy chegara (barcha foydalanuvchilar jami): brauzer ID'sini almashtirib ham, ko'p IP'dan ham
  * to'lovli xizmatlar balansini bir kunda tugatib bo'lmaydi. Hisob Firestore'da; baza ishlamasa ruxsat beriladi.
  */
-export const DAILY_BUDGET = { agent: 6000, guide: 800, tts: 2500, stt: 2500 } as const;
+export const DAILY_BUDGET = { agent: 6000, guide: 800, tts: 2500, stt: 2500, analyze: 600 } as const;
 export async function withinBudget(name: keyof typeof DAILY_BUDGET, now = Date.now()): Promise<boolean> {
   const day = new Date(now + 5 * 3600_000).toISOString().slice(0, 10);
   const n = await incrementWindow(`budget:${name}:${day}`, 86_400).catch(() => null);

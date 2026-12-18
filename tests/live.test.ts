@@ -50,9 +50,9 @@ describe('Live sozlamasi', () => {
     expect(setup).toHaveProperty('inputAudioTranscription');
     expect(setup).toHaveProperty('outputAudioTranscription');
   });
-  it('5 ta vosita, turlari Gemini formatida (katta harf)', () => {
+  it('6 ta vosita, turlari Gemini formatida (katta harf)', () => {
     const decls = setup.tools[0].functionDeclarations as { name: string; parameters: { type: string } }[];
-    expect(decls.map((d) => d.name)).toEqual(['open_calculator', 'draft_document', 'open_service', 'show_guide', 'connect_lawyer']);
+    expect(decls.map((d) => d.name)).toEqual(['open_calculator', 'draft_document', 'open_service', 'show_guide', 'check_document', 'connect_lawyer']);
     expect(decls.every((d) => d.parameters.type === 'OBJECT')).toBe(true);
   });
 

@@ -1,6 +1,8 @@
 // Agent bilan suhbat: matn → /api/agent → ekranda vositalarni ochish va maydonlarni ko'z oldida to'ldirish → ovozli javob.
 import { useCallback, useEffect, useRef } from 'react';
-import { useStore, type WorkspaceKind } from '../store';
+import { useStore, type Workspace, type WorkspaceKind } from '../store';
+import { CALCULATORS } from '../domain/calculators';
+import { DOCUMENTS } from '../domain/documents';
 import { executeTool, type Action } from './tools';
 import { loadGuide } from './guide';
 import { chatLang, type Lang } from '../domain/lang';
@@ -17,11 +19,24 @@ const KIND: Record<Action['type'], WorkspaceKind> = {
   open_service: 'service',
   connect_lawyer: 'lawyer',
   show_guide: 'guide',
+  check_document: 'analysis',
 };
 
 /** Statistikaga: qaysi vosita ochildi */
 const trackAction = (a: Action) =>
-  a.type === 'connect_lawyer' ? track('lawyer_request', a.area) : a.type === 'open_service' ? track('service_open', a.id) : track('tool_open', a.type === 'show_guide' ? 'guide' : a.id);
+  a.type === 'connect_lawyer' ? track('lawyer_request', a.area) : a.type === 'open_service' ? track('service_open', a.id) : track('tool_open', a.type === 'show_guide' ? 'guide' : a.type === 'check_document' ? 'analysis' : a.id);
+
+/** Jonli suhbat boshlanganda ochiq vosita haqida modelga beriladigan qisqa ma'lumot */
+function openToolContext(ws: Workspace | undefined): string | undefined {
+  if (!ws || (ws.kind !== 'calculator' && ws.kind !== 'document')) return undefined;
+  const tool = ws.kind === 'calculator' ? CALCULATORS[ws.id] : DOCUMENTS[ws.id];
+  if (!tool) return undefined;
+  const shown = tool.fields.filter((f) => !('showIf' in f) || !f.showIf || f.showIf(ws.values));
+  const filled = shown.filter((f) => ws.values[f.key] !== undefined && ws.values[f.key] !== '').map((f) => `${f.key}=${ws.values[f.key]}`);
+  const missing = shown.filter((f) => !f.optional && (ws.values[f.key] === undefined || ws.values[f.key] === '')).map((f) => f.label);
+  const fn = ws.kind === 'calculator' ? 'open_calculator' : 'draft_document';
+  return `(Ekranda ochiq: "${tool.title}" — ${fn} id=${ws.id}. To'ldirilgan: ${filled.join(', ') || "yo'q"}. Yetishmayapti: ${missing.join('; ') || "hech narsa"}. Salomlashmasdan, yetishmayotgan birinchi ma'lumotni so'ra; har javobni shu vositaga ${fn} bilan yoz.)`;
+}
 
 export function useAgent() {
   const [state, dispatch] = useStore();
@@ -45,6 +60,8 @@ export function useAgent() {
         }
       } else if (a.type === 'open_service') {
         dispatch({ t: 'open', ws: { kind, id: a.id, values: {} } });
+      } else if (a.type === 'check_document') {
+        dispatch({ t: 'open', ws: { kind, id: 'analysis', values: {} } });
       } else if (a.type === 'show_guide') {
         // Qo'llanma tili: savol qaysi tilda bo'lsa, o'sha tilda (aniqlanmasa — ilova tili)
         const lang: Lang = chatLang([a.question], getLang());
@@ -180,7 +197,7 @@ export function useAgent() {
     liveRef.current = live;
     try {
       const history = stateRef.current.messages.map(({ role, text }) => ({ role, text }));
-      await live.start({ history, lang: getLang(), micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
+      await live.start({ history, lang: getLang(), context: openToolContext(stateRef.current.workspace), micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
       track('message_voice', 'live');
     } catch (e) {
       liveRef.current = null;
@@ -189,7 +206,7 @@ export function useAgent() {
       const code = e instanceof LiveStartError ? e.code : 'unavailable';
       if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
       else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
-      else if (code === 'rate') dispatch({ t: 'error', error: "Juda ko'p urinish bo'ldi. Bir necha daqiqadan keyin qayta bosing yoki yozib yuboring." });
+      else if (code === 'rate') dispatch({ t: 'error', error: "Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring." });
       else if (code === 'mic') dispatch({ t: 'error', error: 'Mikrofonga ruxsat bering yoki yozib yuboring.' });
       else {
         liveBroken.current = true;

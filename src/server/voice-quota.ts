@@ -13,7 +13,7 @@ export const QUOTA = {
   minGrantSec: 15,
   globalDailySec: Number(process.env.LIVE_DAILY_CAP_SEC || 14_400), // umumiy kunlik chegara: API balansini himoya qiladi
   // Token berilgach uni bekor qilib bo'lmaydi: "boshladi — darhol tugatdi — vaqt qaytdi" usuli bilan cheksiz gaplashilmasin
-  startsPerDay: { guest: 8, user: 12, pro: 30 },
+  startsPerDay: { guest: 12, user: 16, pro: 40 },
   // Mehmon brauzer ID'sini o'zi tanlaydi, shuning uchun IP bo'yicha ham chegara bor (bitta Wi-Fi'da ko'p odam bo'lishi mumkin)
   ipGuestSec: 1800,
   ipGuestStarts: 60,
@@ -57,7 +57,7 @@ export function computeRefund(granted: number, issuedAtMs: number, nowMs: number
   return granted - used;
 }
 
-export type Reservation = { ok: true; sid: string; granted: number; left: number } | { ok: false; reason: 'limit' | 'busy'; left: number };
+export type Reservation = { ok: true; sid: string; granted: number; left: number } | { ok: false; reason: 'limit' | 'busy' | 'starts'; left: number };
 
 /**
  * Suhbat uchun vaqt ajratadi. `ipKey` — mehmonning IP manzili xeshi (IP o'zi saqlanmaydi).
@@ -76,7 +76,7 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
     const left = Math.max(0, id.limit - used);
     // Kuniga boshlash soni
     const starts = u.get('startsDay') === today ? (u.get('starts') as number) || 0 : 0;
-    if (starts >= QUOTA.startsPerDay[id.tier]) return { ok: false as const, reason: 'limit' as const, left };
+    if (starts >= QUOTA.startsPerDay[id.tier]) return { ok: false as const, reason: 'starts' as const, left };
     const globalUsed = (g.get('voiceSec') as number) || 0;
     if (id.tier === 'guest') {
       if (globalUsed >= QUOTA.globalDailySec * QUOTA.guestPoolShare) return { ok: false as const, reason: 'busy' as const, left };
@@ -88,7 +88,7 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
     tx.set(userRef, { used: FieldValue.increment(granted), tier: id.tier, updated: Date.now(), startsDay: today, starts: starts + 1 }, { merge: true });
     tx.set(dayRef, { date: today, voiceSec: FieldValue.increment(granted) }, { merge: true });
     if (ipRef) tx.set(ipRef, { used: FieldValue.increment(granted), starts: FieldValue.increment(1), expireAt: new Date(Date.now() + 2 * 86_400_000) }, { merge: true });
-    tx.set(d.doc(`voiceSessions/${sid}`), { who: id.who, granted, issuedAt: Date.now(), ended: false, ip: ipRef ? ipRef.id : null });
+    tx.set(d.doc(`voiceSessions/${sid}`), { who: id.who, granted, issuedAt: Date.now(), ended: false, ip: ipRef ? ipRef.id : null, expireAt: new Date(Date.now() + 7 * 86_400_000) });
     return { ok: true as const, sid, granted, left };
   });
 }

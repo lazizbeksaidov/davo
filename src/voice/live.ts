@@ -110,7 +110,7 @@ export class LiveSession {
   constructor(private h: LiveHandlers) {}
 
   /** Tugma bosilgan zahoti chaqiriladi (brauzer ovozga ruxsat berishi uchun). */
-  async start(opts: { history?: { role: 'user' | 'assistant'; text: string }[]; micStream?: MediaStream; lang?: string } = {}) {
+  async start(opts: { history?: { role: 'user' | 'assistant'; text: string }[]; micStream?: MediaStream; lang?: string; context?: string } = {}) {
     this.h.onStatus('connecting');
     const AC: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     try {
@@ -163,7 +163,7 @@ export class LiveSession {
     }
     if (spk) this.speaker = speaker;
     if (import.meta.env.DEV) (window as unknown as { __davoLive?: unknown }).__davoLive = this.debug = { voice: spk ? 'amaki' : 'gemini', playedSec: 0, chunks: 0 };
-    this.startGreeting(opts.history ?? [], opts.lang);
+    this.startGreeting(opts.history ?? [], opts.lang, opts.context);
     await this.startMic();
 
     const endAt = Date.now() + tok.seconds * 1000;
@@ -177,9 +177,11 @@ export class LiveSession {
   }
 
   /** Oldingi yozishmalarni kontekst sifatida beradi; suhbat yangi bo'lsa — model qisqa salom beradi */
-  private startGreeting(history: { role: 'user' | 'assistant'; text: string }[], lang = 'uz') {
+  private startGreeting(history: { role: 'user' | 'assistant'; text: string }[], lang = 'uz', context?: string) {
     const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
-    if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
+    // Ekranda vosita ochiq: model shuni davom ettiradi va yetishmayotgan birinchi ma'lumotni so'raydi
+    if (context) this.send({ clientContent: { turns: [...turns, { role: 'user', parts: [{ text: context }] }], turnComplete: true } });
+    else if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
     else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: lang === 'ru' ? '(Разговор начался. Поздоровайся одной фразой по-русски и спроси, в чём проблема.)' : lang === 'en' ? '(The conversation has started. Greet in one sentence in English and ask what the problem is.)' : "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
   }
 

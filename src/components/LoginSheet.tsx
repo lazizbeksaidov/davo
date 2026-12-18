@@ -51,7 +51,7 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
             <p className="mt-3 text-base text-ink/75">Kirganingizdan keyin tayyor arizani Telegram'ingizga fayl qilib yubora olamiz.</p>
             <div ref={box} className="mt-5 flex min-h-12 justify-center" />
             {error && <p className="mt-3 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{error}</p>}
-            <p className="mt-4 text-sm text-muted">Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Savollaringiz matni saqlanmaydi.</p>
+            <p className="mt-4 text-sm text-muted">Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi; botdagi suhbat bir sutkadan keyin o'chiriladi.</p>
             <a href={`https://t.me/${BOT_USERNAME}`} target="_blank" rel="noreferrer" className="mt-3 block text-center text-base font-semibold text-leaf underline">
               Tugma ko'rinmasa, botni oching: @{BOT_USERNAME}
             </a>

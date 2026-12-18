@@ -11,7 +11,8 @@ export type Action =
   | { type: 'draft_document'; id: string; values: CalcValues }
   | { type: 'open_service'; id: string }
   | { type: 'connect_lawyer'; area: string; summary: string }
-  | { type: 'show_guide'; title: string; question: string };
+  | { type: 'show_guide'; title: string; question: string }
+  | { type: 'check_document' };
 
 export interface ToolSpec {
   name: Action['type'];
@@ -71,6 +72,12 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
   {
+    name: 'check_document',
+    description:
+      "Foydalanuvchi o'zidagi tayyor hujjatni (shartnoma, sud yoki MIB xati, talabnoma, buyruq, tilxat) tekshirtirmoqchi, tushuntirib berishni yoki xavfini bilmoqchi bo'lsa — hujjat yuklash oynasini ochadi. Hujjat matnini o'zing so'rama.",
+    parameters: { type: 'object', properties: { kind: { type: 'string', description: 'Hujjat turi, agar aytilgan bo\'lsa (ixtiyoriy)' } } },
+  },
+  {
     name: 'connect_lawyer',
     description: "Murakkab yoki individual holatda advokatga ulanish oynasini ochadi. summary — advokat uchun ish xulosasi (holat, talablar, hisob-kitob), 3-6 gap.",
     parameters: {
@@ -109,6 +116,12 @@ const GUIDE_SAY: Record<Lang, string> = {
   uz: "Qadam-baqadam qo'llanmani tayyorlayapman: lex.uz'dan tekshirib, bir necha soniyada ekranga chiqaraman.",
   ru: 'Готовлю пошаговую инструкцию: сверяю с lex.uz, через несколько секунд она появится на экране.',
   en: 'I am preparing a step-by-step guide: checking lex.uz, it will appear on screen in a few seconds.',
+};
+
+const CHECK_SAY: Record<Lang, string> = {
+  uz: "Hujjat yuklash oynasini ochdim. Rasm yoki PDF tanlang — o'qib, xavfli joylarini ko'rsataman.",
+  ru: 'Открыл окно загрузки документа. Выберите фото или PDF — прочитаю и покажу опасные места.',
+  en: 'I opened the upload window. Choose a photo or PDF and I will read it and show the risky points.',
 };
 
 export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues; lang?: Lang } = {}): { action?: Action; result: unknown; say?: string } {
@@ -157,6 +170,8 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const title = String(args.title || '').trim().slice(0, 90) || "Qo'llanma";
       return { action: { type: 'show_guide', title, question: question.slice(0, 1500) }, result: { ochildi: "Qo'llanma tayyorlanmoqda, bir necha soniyada ekranda chiqadi" }, say: GUIDE_SAY[opts.lang ?? 'uz'] };
     }
+    case 'check_document':
+      return { action: { type: 'check_document' }, result: { ochildi: 'Hujjat yuklash oynasi' }, say: CHECK_SAY[opts.lang ?? 'uz'] };
     case 'connect_lawyer':
       return {
         action: { type: 'connect_lawyer', area: String(args.area || 'boshqa'), summary: String(args.summary || '') },

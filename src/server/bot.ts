@@ -105,7 +105,7 @@ async function firstTime(updateId: number | undefined): Promise<boolean> {
   const d = await getDb();
   if (!d) return true;
   try {
-    await d.doc(`botUpdates/${updateId}`).create({ at: Date.now() });
+    await d.doc(`botUpdates/${updateId}`).create({ at: Date.now(), expireAt: new Date(Date.now() + 3 * 86_400_000) });
     return true;
   } catch (e) {
     // 6 = ALREADY_EXISTS: shu yangilanish oldin ishlangan. Boshqa xato (baza ishlamayapti) — javob beraveramiz.

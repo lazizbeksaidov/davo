@@ -1,4 +1,4 @@
-import { ArrowRight, BriefcaseBusiness, ChevronRight, FilePenLine, FileText, House, ShoppingBag, UsersRound, Wallet } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, ChevronRight, FilePenLine, FileSearch, FileText, House, Lock, ShoppingBag, UsersRound, Wallet } from 'lucide-react';
 import { DOCUMENTS } from '../domain/documents';
 import type { Workspace } from '../store';
 
@@ -36,6 +36,21 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
           <img src={`/img/cat-${template.category}.webp`} alt="" className="w-[30%] max-w-28" />
         </button>
       )}
+      <button type="button" onClick={() => onOpen({ kind: 'analysis', id: 'analysis', values: {} })} className="card mb-4 flex w-full items-center gap-3.5 p-4 text-left transition hover:border-leaf">
+        <span className="on-deep grid size-14 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-deep to-deep-2">
+          <FileSearch size={28} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-lg leading-tight font-bold">
+            Hujjatni tekshirish
+            <span className="on-gold inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-bold">
+              <Lock size={11} aria-hidden /> PRO
+            </span>
+          </span>
+          <span className="mt-0.5 block text-[0.92rem] leading-snug text-muted">Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman</span>
+        </span>
+        <ChevronRight className="shrink-0 text-muted" size={20} aria-hidden />
+      </button>
       <h2 className="mb-2 font-display text-xl font-bold tracking-tight">Yangi hujjat</h2>
       <div className="card divide-y divide-sand px-3">
         {templates.map(({ id, title }) => {

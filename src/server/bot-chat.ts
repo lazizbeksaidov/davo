@@ -12,6 +12,7 @@ import { getDb, recordEvent, toshkentDay, incrementWindow } from './store.js';
 import { GUIDE_LABELS, guideToText } from '../domain/guide.js';
 import type { Lang } from '../domain/lang.js';
 import { researchGuide } from './guide.js';
+import { maskPII } from './pii.js';
 import { APP_URL, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
@@ -70,6 +71,9 @@ export function forChat(reply: string): string {
     .replace(/qoralamasini ekranda ochdim/g, 'tayyorlashni boshladim')
     .replace(/vositasini ekranda ochdim/g, 'bo\'yicha hisoblab beraman')
     .replace("Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.", 'Faylni hozir yuboraman.')
+    .replace(/Hujjat yuklash oynasini ochdim\. Rasm yoki PDF tanlang/g, 'Hujjat rasmini yoki PDF faylini shu yerga yuboring')
+    .replace(/Открыл окно загрузки документа\. Выберите фото или PDF/g, 'Отправьте сюда фото или PDF документа')
+    .replace(/I opened the upload window\. Choose a photo or PDF/g, 'Send a photo or PDF of the document here')
     .replace(/[Ee]kranda /g, '');
 }
 
@@ -81,7 +85,10 @@ async function load(tgId: number): Promise<ChatState> {
 }
 async function save(tgId: number, s: ChatState) {
   const d = await getDb();
-  if (d) await d.doc(`botChats/${tgId}`).set({ ...s, ws: s.ws ?? null, messages: s.messages.slice(-KEEP_TURNS) });
+  if (!d) return;
+  // Pasport, JShShIR va karta raqamlari saqlanmaydi; yozuv bir sutkadan keyin o'chadi (expireAt — Firestore TTL maydoni)
+  const messages = s.messages.slice(-KEEP_TURNS).map((m) => ({ role: m.role, text: maskPII(m.text) }));
+  await d.doc(`botChats/${tgId}`).set({ ...s, ws: s.ws ?? null, messages, expireAt: new Date(Date.now() + STATE_TTL_MS) });
 }
 export async function resetChat(tgId: number) {
   const d = await getDb();
