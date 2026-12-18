@@ -1,0 +1,51 @@
+import { AlarmClock, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { CALCULATORS } from '../domain/calculators';
+import type { Workspace } from '../store';
+
+const tiles: Record<string, { label: string; hint: string; order: number }> = {
+  qarz_foiz: { label: 'Qarz foizi', hint: 'Kechiktirilgan qarz', order: 1 },
+  davlat_boji: { label: 'Davlat boji', hint: 'Sudga ariza berish', order: 2 },
+  aliment_penya: { label: 'Aliment penyasi', hint: 'Kechikkan to‘lov', order: 3 },
+  tatil: { label: 'Ta’til puli', hint: 'Mehnat ta’tili', order: 4 },
+};
+
+const { aliment, ...others } = CALCULATORS;
+const tools = Object.values(others).sort((a, b) => (tiles[a.id]?.order ?? Infinity) - (tiles[b.id]?.order ?? Infinity));
+
+export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
+  const open = (id: string) => onOpen({ kind: 'calculator', id, values: {} });
+
+  return (
+    <>
+      <h1 className="page-title">Hisoblash</h1>
+      <button
+        type="button"
+        onClick={() => open(aliment.id)}
+        className="relative isolate flex w-full flex-col items-start overflow-hidden rounded-3xl border border-gold/25 bg-linear-to-br from-paper to-gold/25 p-4 text-left hover:border-gold"
+      >
+        <span className="font-display text-[1.28rem] font-bold tracking-tight">Aliment miqdori</span>
+        <span className="mt-1 w-3/5 text-[0.92rem] leading-snug text-balance">Farzandlar uchun oylik to‘lov</span>
+        <span className="on-deep mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-deep px-4 text-[0.9rem] font-bold">
+          Hisoblash <ArrowRight size={18} aria-hidden />
+        </span>
+        <img src="/img/cat-oila.webp" alt="" className="absolute right-0 bottom-1 -z-10 w-[43%] max-w-36" />
+      </button>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {tools.map(({ id, title, category }) => (
+          <button key={id} type="button" onClick={() => open(id)} className="card relative flex flex-col items-start px-3 py-2.5 text-left transition hover:border-leaf">
+            <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
+            {id === 'aliment_penya' ? (
+              <span className="grid size-16 place-items-center rounded-full bg-mint text-leaf">
+                <AlarmClock size={45} strokeWidth={1.8} aria-hidden />
+              </span>
+            ) : (
+              <img src={`/img/cat-${category}.webp`} alt="" className="size-16 object-contain" />
+            )}
+            <span className="mt-2 font-bold tracking-tight">{tiles[id]?.label ?? title}</span>
+            <span className="mt-1 text-[0.82rem] leading-snug text-muted">{tiles[id]?.hint}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

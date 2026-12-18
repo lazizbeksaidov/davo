@@ -225,11 +225,16 @@ select:focus-visible {
   height: 300px;
   max-width: 82vw;
 }
-@media (max-height: 760px), (max-width: 380px) {
+@media (max-height: 830px), (max-width: 380px) {
   .orb-stage {
     width: 264px;
     height: 264px;
     zoom: 0.9;
+  }
+}
+@media (max-height: 720px) {
+  .orb-stage {
+    zoom: 0.76;
   }
 }
 .orb-stage::before {
@@ -401,5 +406,30 @@ select:focus-visible {
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
+  }
+}
+
+/* So‘z belgisi SVG shaklini saqlaydi, rangi esa joriy mavzudan olinadi. */
+.davo-word {
+  width: 82px;
+  height: 26px;
+  background-color: var(--color-ink);
+  mask: url('/img/Davo-soz.svg') center / contain no-repeat;
+}
+
+.page-title {
+  @apply mb-4 font-display text-[2rem] leading-tight font-bold tracking-tight;
+}
+
+.on-deep { color: var(--color-paper); }
+.on-gold { color: var(--color-ink); }
+[data-theme='dark'] .on-deep { color: var(--color-ink); }
+[data-theme='dark'] .on-gold { color: var(--color-cream); }
+
+/* Suhbat, vosita va kirish oynasidagi ixcham tugmalar ham qo‘lga qulay bo‘lsin. */
+@layer base {
+  .grain :is(button, a) {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
