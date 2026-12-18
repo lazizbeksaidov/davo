@@ -8,6 +8,7 @@ export interface Category {
   title: string;
   desc: string;
   icon: typeof Baby;
+  image: string;
   tools: { kind: WorkspaceKind; id: string }[];
   prompts: string[];
 }
@@ -15,6 +16,7 @@ export interface Category {
 export const CATEGORIES: Category[] = [
   {
     id: 'oila',
+    image: '/img/cat-oila.webp',
     title: 'Oila va aliment',
     desc: 'Aliment, ajrashish, meros',
     icon: Baby,
@@ -28,6 +30,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'qarz',
+    image: '/img/cat-qarz.webp',
     title: 'Qarz va kredit',
     desc: "Qaytarilmagan pul, foiz",
     icon: Banknote,
@@ -41,6 +44,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'mehnat',
+    image: '/img/cat-mehnat.webp',
     title: 'Ish va maosh',
     desc: "Oylik, ta'til, ishdan bo'shatish",
     icon: BriefcaseBusiness,
@@ -53,6 +57,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'uy',
+    image: '/img/cat-uy.webp',
     title: 'Uy-joy va ijara',
     desc: 'Ijara, zakalat, qo\'shnilar',
     icon: House,
@@ -66,6 +71,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'istemolchi',
+    image: '/img/cat-istemolchi.webp',
     title: "Xarid va xizmatlar",
     desc: "Sifatsiz tovar, pulni qaytarish",
     icon: ShoppingBag,
@@ -74,6 +80,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'sud',
+    image: '/img/cat-sud.webp',
     title: 'Sud va MIB',
     desc: "Chaqiruv, qaror, ijro xati",
     icon: Gavel,
@@ -99,12 +106,18 @@ export function CategoryGrid({ onPick }: { onPick(c: Category): void }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 * i }}
           whileHover={{ y: -3 }}
-          className="card group flex min-h-36 flex-col items-start gap-3 p-5 text-left md:p-6"
+          className="card group relative flex min-h-44 flex-col items-start justify-end gap-1 overflow-hidden p-5 text-left transition-shadow hover:shadow-[0_24px_60px_-24px_rgba(11,61,46,0.45)] md:min-h-52 md:p-6"
         >
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-mint text-ink transition group-hover:bg-ink group-hover:text-gold-soft">
-            <c.icon className="h-6 w-6" />
-          </span>
-          <span>
+          <span aria-hidden className="absolute -right-6 -top-6 h-36 w-36 rounded-full bg-gradient-to-br from-mint/80 to-gold-soft/60 blur-2xl transition group-hover:scale-125" />
+          <motion.img
+            src={c.image}
+            alt=""
+            aria-hidden
+            loading="lazy"
+            className="absolute right-2 top-2 h-24 w-24 drop-shadow-[0_14px_18px_rgba(11,61,46,0.28)] md:h-28 md:w-28"
+            whileHover={{ rotate: -6, scale: 1.08 }}
+          />
+          <span className="relative">
             <span className="block text-lg font-bold leading-tight md:text-xl">{c.title}</span>
             <span className="mt-1 block text-base text-muted">{c.desc}</span>
           </span>
@@ -122,14 +135,15 @@ export function CategorySheet({ cat, onClose, onOpen, onAsk }: { cat?: Category;
           <motion.div
             role="dialog"
             aria-label={cat.title}
-            className="max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-t-[2rem] bg-cream p-6 md:rounded-[2rem]"
+            className="glass max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-t-[2rem] !bg-cream/85 p-6 md:rounded-[2rem]"
             initial={{ y: 60 }}
             animate={{ y: 0 }}
             exit={{ y: 60 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="font-display text-3xl font-bold">{cat.title}</h2>
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <img src={cat.image} alt="" aria-hidden className="h-16 w-16 drop-shadow-lg" />
+              <h2 className="flex-1 font-display text-3xl font-bold">{cat.title}</h2>
               <button type="button" onClick={onClose} aria-label="Yopish" className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />
               </button>
@@ -148,7 +162,7 @@ export function CategorySheet({ cat, onClose, onOpen, onAsk }: { cat?: Category;
                 const ws: Workspace = { ...t, values: {} };
                 const I = ICON[t.kind];
                 return (
-                  <button key={t.kind + t.id} type="button" onClick={() => onOpen(ws)} className="flex items-center gap-4 rounded-2xl bg-paper p-4 text-left ring-1 ring-sand hover:ring-leaf">
+                  <button key={t.kind + t.id} type="button" onClick={() => onOpen(ws)} className="glass flex items-center gap-4 rounded-2xl p-4 text-left transition hover:ring-2 hover:ring-leaf">
                     <span className="grid h-11 w-11 place-items-center rounded-xl bg-mint">
                       <I className="h-5 w-5" />
                     </span>

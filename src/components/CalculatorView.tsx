@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, animate, motion } from 'motion/react';
 import { BookOpen, FileText, Info } from 'lucide-react';
 import { CALCULATORS } from '../domain/calculators';
 import type { CalcResult } from '../domain/calculators/types';
@@ -23,10 +24,10 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
 
       <AnimatePresence mode="wait">
         {result ? (
-          <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="overflow-hidden rounded-3xl bg-ink text-white">
+          <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="glass-dark overflow-hidden rounded-3xl text-white">
             <div className="p-6 md:p-7">
               <p className="text-base text-mint/80">{result.headlineLabel}</p>
-              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-gold-soft md:text-6xl">{result.headline}</p>
+              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-gold-soft md:text-6xl"><CountUp text={result.headline} /></p>
               <dl className="mt-5 grid gap-2 sm:grid-cols-2">
                 {result.lines.map((l) => (
                   <div key={l.label} className="rounded-2xl bg-white/8 px-4 py-2.5">
@@ -67,4 +68,17 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
       )}
     </div>
   );
+}
+
+/** "1 666 667 so'm" kabi natijani 0 dan sanab chiqaradi */
+function CountUp({ text }: { text: string }) {
+  const target = Number(text.replace(/\D/g, ''));
+  const suffix = text.replace(/[\d\s]/g, '').trim();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const c = animate(0, target, { duration: 0.9, ease: 'easeOut', onUpdate: (v) => setN(Math.round(v)) });
+    return () => c.stop();
+  }, [target]);
+  if (!target) return <>{text}</>;
+  return <>{n.toLocaleString('ru-RU').replace(/,/g, ' ')} {suffix}</>;
 }

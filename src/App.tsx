@@ -5,7 +5,7 @@ import { useAgent } from './agent/useAgent';
 import { CategoryGrid, CategorySheet, type Category } from './components/Categories';
 import { Chat } from './components/Chat';
 import { Dock } from './components/Dock';
-import { MicOrb } from './components/MicOrb';
+import { LiquidOrb } from './components/LiquidOrb';
 import { WorkspacePanel } from './components/Workspace';
 import { DISCLAIMER } from './domain/legal';
 import type { Workspace } from './store';
@@ -42,12 +42,17 @@ export default function App() {
 
   return (
     <div className="grain flex min-h-dvh flex-col">
+      <div className="aurora" aria-hidden>
+        <span className="a1" />
+        <span className="a2" />
+        <span className="a3" />
+      </div>
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4">
         <button type="button" onClick={reset} aria-label="Bosh sahifa">
           <Logo />
         </button>
         {session && (
-          <button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-full bg-paper px-4 py-2 font-semibold ring-1 ring-sand hover:ring-leaf">
+          <button type="button" onClick={reset} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold transition hover:ring-2 hover:ring-leaf">
             <RotateCcw className="h-4 w-4" /> Yangi savol
           </button>
         )}
@@ -55,20 +60,45 @@ export default function App() {
 
       {!session ? (
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-16">
-          <section className="flex flex-col items-center pt-4 text-center md:pt-8">
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-full bg-mint px-4 py-1.5 text-base font-semibold text-ink">
-              Huquqiy muammoga davo
-            </motion.p>
-            <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mt-5 max-w-3xl font-display text-4xl font-bold leading-[1.1] tracking-tight md:text-6xl">
-              Muammoingizni o'zbekcha ayting — <span className="text-leaf">Davo hal qilish yo'lini ko'rsatadi</span>
-            </motion.h1>
-            <p className="mt-4 max-w-xl text-lg text-muted md:text-xl">Hisoblaydi, ariza yozib beradi va kerakli davlat saytini ochib beradi. Bepul.</p>
-            <div className="mt-6">
-              <MicOrb status={state.status} level={state.level} onClick={toggleMic} />
+          <section className="relative mt-2 grid items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
+            <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
+              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-base font-semibold text-ink">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-leaf" /> O'zbekcha ovozli huquqiy yordamchi
+              </motion.p>
+              <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-5 font-display text-[2.4rem] font-bold leading-[1.06] tracking-tight md:text-[3.4rem]">
+                Muammoingizni <span className="bg-gradient-to-r from-leaf to-ink bg-clip-text text-transparent">ayting</span> —<br />
+                Davo <span className="relative whitespace-nowrap">yo'lini ko'rsatadi<svg aria-hidden viewBox="0 0 300 14" className="absolute -bottom-2 left-0 w-full"><path d="M3 10 Q150 0 297 9" fill="none" stroke="#e9c46a" strokeWidth="5" strokeLinecap="round" /></svg></span>.
+              </motion.h1>
+              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }} className="mt-5 max-w-xl text-lg text-ink/75 md:text-xl">
+                Hisoblaydi, ariza yozib beradi va kerakli davlat saytini ochib beradi. Yozish shart emas — shunchaki gapiring.
+              </motion.p>
+              <div className="mt-4 lg:-ml-8">
+                <LiquidOrb status={state.status} level={state.level} onClick={toggleMic} />
+              </div>
             </div>
-            <div className="mt-2 flex max-w-3xl flex-wrap justify-center gap-2">
+
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} className="relative order-first lg:order-none">
+              <div className="glass overflow-hidden rounded-[2rem] p-2">
+                <picture>
+                  <source media="(max-width: 767px)" srcSet="/img/hero-sm.webp" />
+                  <img src="/img/hero.webp" alt="Buvi telefonga gapirmoqda, Davo yordam bermoqda" className="aspect-[16/10] w-full rounded-[1.6rem] object-cover object-[70%_50%]" />
+                </picture>
+              </div>
+              <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 }} className="glass absolute -bottom-5 left-3 max-w-[78%] rounded-2xl px-4 py-3 text-left md:-left-6">
+                <p className="text-sm font-semibold text-leaf">Davo</p>
+                <p className="text-base font-semibold leading-snug">“Har oy taxminan 1 666 667 so'm. Ariza tayyorlab beraymi?”</p>
+              </motion.div>
+              <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }} className="glass-dark absolute -top-3 right-3 rounded-2xl px-4 py-2 text-sm font-semibold text-gold-soft md:-right-4">
+                ✓ lex.uz moddalari bilan
+              </motion.div>
+            </motion.div>
+          </section>
+
+          <section className="mt-12">
+            <p className="mb-3 text-center text-base font-semibold text-muted lg:text-left">Masalan, shunday deng:</p>
+            <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
               {EXAMPLES.map((e) => (
-                <button key={e} type="button" onClick={() => send(e)} className="rounded-full bg-paper px-4 py-2.5 text-base font-medium ring-1 ring-sand transition hover:bg-ink hover:text-white">
+                <button key={e} type="button" onClick={() => send(e)} className="glass rounded-full px-4 py-2.5 text-base font-medium transition hover:-translate-y-0.5 hover:!bg-ink hover:text-white">
                   “{e}”
                 </button>
               ))}
@@ -91,7 +121,7 @@ export default function App() {
         </main>
       ) : (
         <>
-          <main className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-4 pb-6 md:px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <main className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-4 pb-32 md:px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             <section className="order-2 min-w-0 lg:order-1">
               <Chat messages={state.messages} status={state.status} error={state.error} />
               {!state.messages.length && <p className="text-lg text-muted">Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.</p>}
@@ -109,7 +139,7 @@ export default function App() {
                   />
                 </div>
               ) : (
-                <div className="card hidden place-items-center p-10 text-center text-lg text-muted lg:grid">Davo kerakli vositani shu yerda ochadi.</div>
+                <div className="card hidden place-items-center gap-4 p-10 text-center text-lg text-muted lg:grid"><img src="/img/cat-sud.webp" alt="" aria-hidden className="h-28 w-28 opacity-90" />Davo kerakli vositani shu yerda ochadi.</div>
               )}
             </section>
           </main>
