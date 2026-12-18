@@ -7,7 +7,7 @@ import { allow } from '../src/server/ratelimit.js';
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export async function GET(req: Request) {
-  if (!(await allow(req, [{ name: 'stats-10m', max: 60, windowSec: 600 }]))) return new Response(null, { status: 429 });
+  if (!(await allow(req, [{ name: 'stats-10m', max: 60, windowSec: 600, shared: false }]))) return new Response(null, { status: 429 });
   const url = new URL(req.url);
   if (url.searchParams.get('public') === '1') {
     const s = await readStats(1).catch(() => null);

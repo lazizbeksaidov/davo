@@ -25,9 +25,9 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
       <AnimatePresence mode="wait">
         {result ? (
           <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="glass-dark overflow-hidden rounded-3xl text-white">
-            <div className="p-6 md:p-7">
+            <div className="p-5 md:p-7">
               <p className="text-base text-white/75">{result.headlineLabel}</p>
-              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-shine md:text-6xl"><CountUp text={result.headline} /></p>
+              <p className="mt-1 font-display text-[2.1rem] font-bold leading-tight tracking-tight text-shine sm:text-5xl md:text-6xl"><CountUp text={result.headline} /></p>
               <dl className="mt-5 grid gap-2 sm:grid-cols-2">
                 {result.lines.map((l) => (
                   <div key={l.label} className="rounded-2xl bg-white/8 px-4 py-2.5">
@@ -80,5 +80,9 @@ function CountUp({ text }: { text: string }) {
     return () => c.stop();
   }, [target]);
   if (!target) return <>{text}</>;
-  return <>{n.toLocaleString('ru-RU').replace(/,/g, ' ')} {suffix}</>;
+  return (
+    <>
+      {n.toLocaleString('ru-RU').replace(/,/g, ' ')} <span className="text-[0.55em] font-semibold tracking-normal">{suffix}</span>
+    </>
+  );
 }

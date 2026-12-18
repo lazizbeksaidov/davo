@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Send, X } from 'lucide-react';
 import { getAccount, requestLogin } from '../account';
-import { uid } from '../analytics';
+import { api, uid } from '../analytics';
 import type { Paywall } from '../store';
 
 const PRICE = "29 000 so'm";
@@ -12,7 +12,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
   const [sent, setSent] = useState(false);
   const interest = async () => {
     setSent(true);
-    await fetch('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'interest', uid: uid(), session: getAccount()?.session }) }).catch(() => {});
+    await api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'interest', uid: uid(), session: getAccount()?.session }) }).catch(() => {});
   };
 
   return (

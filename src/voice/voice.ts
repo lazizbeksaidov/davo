@@ -1,3 +1,4 @@
+import { api } from '../analytics';
 // Mikrofon: yozish, ovoz darajasi (animatsiya uchun), jimlikda avtomatik to'xtash. TTS: javobni o'qish.
 
 export interface Recording {
@@ -67,7 +68,7 @@ export async function startRecording(opts: { onLevel(l: number): void; onDone(bl
 }
 
 export async function transcribe(blob: Blob): Promise<string> {
-  const res = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+  const res = await api('/api/stt', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
   if (!res.ok) {
     const reason = (await res.json().catch(() => ({}))).error;
     throw new Error(res.status === 429 ? 'rate' : reason === 'too_short' ? 'short' : 'stt');
@@ -87,7 +88,7 @@ export function stopSpeaking() {
 /** Javobni ovoz bilan o'qiydi. Tugaganda resolve bo'ladi. */
 export async function speak(text: string): Promise<void> {
   stopSpeaking();
-  const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+  const res = await api('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
   if (!res.ok) throw new Error('tts');
   const url = URL.createObjectURL(await res.blob());
   const audio = new Audio(url);

@@ -2,21 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { allow, clientIp } from '../src/server/ratelimit';
 import { maskPII } from '../src/server/pii';
 
-const req = (ip: string) => new Request('http://x/api/agent', { headers: { 'x-forwarded-for': ip } });
+const req = (ip: string, uid = 'user-aaaa-0001') => new Request('http://x/api/agent', { headers: { 'x-forwarded-for': ip, 'x-davo-uid': uid } });
 
 describe('ratelimit (xotira rejimi)', () => {
-  it('limitgacha ruxsat beradi, keyin to\'xtatadi', async () => {
+  it("limitgacha ruxsat beradi, keyin to'xtatadi", async () => {
     const limits = [{ name: 't1', max: 3, windowSec: 60 }];
-    const now = 1_000_000;
     const r = [];
-    for (let i = 0; i < 5; i++) r.push(await allow(req('1.1.1.1'), limits, now));
+    for (let i = 0; i < 5; i++) r.push(await allow(req('1.1.1.1'), limits, 1_000_000));
     expect(r).toEqual([true, true, true, false, false]);
   });
-  it('har IP alohida hisoblanadi', async () => {
+  it('har foydalanuvchi alohida hisoblanadi (bitta Wi-Fi ortida ham)', async () => {
     const limits = [{ name: 't2', max: 1, windowSec: 60 }];
-    expect(await allow(req('2.2.2.2'), limits, 5_000_000)).toBe(true);
-    expect(await allow(req('3.3.3.3'), limits, 5_000_000)).toBe(true);
-    expect(await allow(req('2.2.2.2'), limits, 5_000_000)).toBe(false);
+    expect(await allow(req('2.2.2.2', 'user-aaaa-0001'), limits, 5_000_000)).toBe(true);
+    expect(await allow(req('2.2.2.2', 'user-bbbb-0002'), limits, 5_000_000)).toBe(true);
+    expect(await allow(req('2.2.2.2', 'user-aaaa-0001'), limits, 5_000_000)).toBe(false);
+  });
+  it("ID almashtirib ham IP bo'yicha umumiy chegaradan (10 baravar) o'tib bo'lmaydi", async () => {
+    const limits = [{ name: 't4', max: 2, windowSec: 60 }];
+    const r = [];
+    for (let i = 0; i < 22; i++) r.push(await allow(req('5.5.5.5', `spoof-user-${String(i).padStart(4, '0')}`), limits, 9_000_000));
+    expect(r.slice(0, 20).every(Boolean)).toBe(true);
+    expect(r.slice(20)).toEqual([false, false]);
+  });
+  it('ID yuborilmagan so\'rovlar uchun IP chegarasi qattiqroq', async () => {
+    const limits = [{ name: 't5', max: 2, windowSec: 60 }];
+    const bare = () => new Request('http://x/api/agent', { headers: { 'x-forwarded-for': '6.6.6.6' } });
+    const r = [];
+    for (let i = 0; i < 6; i++) r.push(await allow(bare(), limits, 3_000_000));
+    expect(r).toEqual([true, true, true, true, false, false]);
   });
   it('yangi oynada qayta ruxsat', async () => {
     const limits = [{ name: 't3', max: 1, windowSec: 60 }];

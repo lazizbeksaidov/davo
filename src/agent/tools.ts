@@ -67,28 +67,46 @@ export const TOOL_SPECS: ToolSpec[] = [
 const clean = (v: unknown): CalcValues =>
   Object.fromEntries(Object.entries((v as CalcValues) || {}).filter(([, x]) => x !== undefined && x !== null && String(x).trim() !== ''));
 
-/** Vositani bajaradi: UI uchun action va LLM uchun natija qaytaradi */
-export function executeTool(name: string, args: Record<string, unknown>): { action?: Action; result: unknown } {
+const lower = (t: string) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/\.+$/, '');
+
+/**
+ * Vositani bajaradi: UI uchun action, model uchun natija va tayyor javob (`say`) qaytaradi.
+ * `say` kod bilan tuziladi — raqamlar aynan kalkulyatordan olinadi va AI'ni ikkinchi marta chaqirish shart bo'lmaydi.
+ */
+export function executeTool(name: string, args: Record<string, unknown>): { action?: Action; result: unknown; say?: string } {
   switch (name) {
     case 'open_calculator': {
       const id = String(args.id);
-      if (!CALCULATORS[id]) return { result: { error: 'Bunday kalkulyator yo\'q' } };
+      const calc = CALCULATORS[id];
+      if (!calc) return { result: { error: "Bunday kalkulyator yo'q" } };
       const values = clean(args.values);
-      const r = CALCULATORS[id].compute(values);
-      const result = 'missing' in r ? { missing: r.missing.map((k) => CALCULATORS[id].fields.find((f) => f.key === k)?.label) } : { natija: r.headline, izoh: r.speech, eslatmalar: r.notes, keyingi_hujjat: r.nextDocument };
-      return { action: { type: 'open_calculator', id, values }, result };
+      const r = calc.compute(values);
+      if ('missing' in r) {
+        const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
+        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
+      }
+      return {
+        action: { type: 'open_calculator', id, values },
+        result: { natija: r.headline, izoh: r.speech, eslatmalar: r.notes, keyingi_hujjat: r.nextDocument },
+        say: `${r.speech}${r.nextDocument ? ' Ariza tayyorlab beraymi?' : ''}`,
+      };
     }
     case 'draft_document': {
       const id = String(args.id);
       const doc = DOCUMENTS[id];
-      if (!doc) return { result: { error: 'Bunday hujjat yo\'q' } };
+      if (!doc) return { result: { error: "Bunday hujjat yo'q" } };
       const values = clean(args.values);
       const missing = doc.fields.filter((f) => !f.optional && values[f.key] === undefined).map((f) => f.label);
-      return { action: { type: 'draft_document', id, values }, result: { ochildi: doc.title, yetishmayapti: missing } };
+      return {
+        action: { type: 'draft_document', id, values },
+        result: { ochildi: doc.title, yetishmayapti: missing },
+        say: missing.length ? `"${doc.title}" qoralamasini ekranda ochdim. Avval ayting: ${lower(missing[0])}.` : `"${doc.title}" tayyor. Yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.`,
+      };
     }
     case 'open_service': {
       const s = SERVICES[String(args.id)];
-      if (!s) return { result: { error: 'Bunday xizmat yo\'q' } };
+      if (!s) return { result: { error: "Bunday xizmat yo'q" } };
+      // Tayyor javob yo'q: bu yerda foydalanuvchiga tushuntirish kerak, uni AI o'zi yozadi
       return { action: { type: 'open_service', id: s.id }, result: { ochildi: s.title, qadamlar: s.steps } };
     }
     case 'connect_lawyer':

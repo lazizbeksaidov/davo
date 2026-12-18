@@ -30,13 +30,13 @@ export function WorkspacePanel(props: {
   const Icon = ICON[ws.kind];
   return (
     <div className="card overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-sand bg-paper px-5 py-4 md:px-7">
+      <div className="flex items-center gap-3 border-b border-sand px-4 py-3.5 md:px-7 md:py-4">
         <span className="grid h-11 w-11 place-items-center rounded-2xl bg-mint text-ink">
           <Icon className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold uppercase tracking-wider text-leaf">{KIND_LABEL[ws.kind]}</p>
-          <h2 className="truncate font-display text-2xl font-bold">{titleOf(ws)}</h2>
+          <h2 className="line-clamp-2 font-display text-xl font-bold leading-tight md:text-2xl">{titleOf(ws)}</h2>
         </div>
         <button type="button" onClick={props.onClose} aria-label="Yopish" className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
           <X className="h-6 w-6" />
@@ -55,7 +55,7 @@ export function WorkspacePanel(props: {
         </div>
       )}
       <AnimatePresence mode="wait">
-        <motion.div key={ws.kind + ws.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.28 }} className="p-5 md:p-7">
+        <motion.div key={ws.kind + ws.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.28 }} className="p-4 md:p-7">
           {ws.kind === 'calculator' && <CalculatorView ws={ws} onChange={props.onChange} onAsk={props.onAsk} />}
           {ws.kind === 'document' && <DocumentView ws={ws} onChange={props.onChange} onAsk={props.onAsk} />}
           {ws.kind === 'service' && <ServiceView ws={ws} />}

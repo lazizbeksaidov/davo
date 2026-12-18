@@ -4,7 +4,7 @@ import { useStore, type WorkspaceKind } from '../store';
 import { executeTool, type Action } from './tools';
 import { getAccount } from '../account';
 import { LiveSession, LiveStartError } from '../voice/live';
-import { track } from '../analytics';
+import { api, track } from '../analytics';
 import { speak, startRecording, stopSpeaking, transcribe, type Recording } from '../voice/voice';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -68,7 +68,7 @@ export function useAgent() {
       const messages = [...s.messages, { role: 'user', text: clean }].map(({ role, text }) => ({ role, text }));
       const ws = s.workspace && (s.workspace.kind === 'calculator' || s.workspace.kind === 'document') ? { kind: s.workspace.kind, id: s.workspace.id, values: s.workspace.values } : undefined;
       try {
-        const res = await fetch('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws }) });
+        const res = await api('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws }) });
         if (res.status === 429) {
           dispatch({ t: 'error', error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." });
           return;

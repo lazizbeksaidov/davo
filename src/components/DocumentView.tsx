@@ -4,7 +4,7 @@ import { DOCUMENTS, docDate, docFileName, renderDocHtml } from '../domain/docume
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import type { Workspace } from '../store';
 import { Field } from './Field';
-import { track } from '../analytics';
+import { api, track } from '../analytics';
 
 const BLANK = '________';
 
@@ -46,7 +46,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
     if (!account) return requestLogin("Arizani Telegram'ingizga yuborish uchun bir marta kiring.");
     setTgState('sending');
     try {
-      const res = await fetch('/api/send-doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: account.session, id: ws.id, values: ws.values }) });
+      const res = await api('/api/send-doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: account.session, id: ws.id, values: ws.values }) });
       if (res.status === 401) return requestLogin('Sessiya eskirgan. Qaytadan kiring.'), setTgState('idle');
       setTgState(res.ok ? 'sent' : res.status === 409 ? 'need_start' : 'error');
     } catch {
@@ -70,7 +70,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         )}
       </div>
 
-      <article className="print-area paper mx-auto rounded-2xl shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] w-full max-w-[720px] px-8 py-10 md:px-12">
+      <article className="print-area paper mx-auto w-full max-w-[720px] rounded-2xl px-5 py-8 shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] sm:px-8 md:px-12 md:py-10">
         <div className="ml-auto w-full max-w-[300px] text-right text-[14px] leading-6">
           {body.header.filter(Boolean).map((h, i) => (
             <div key={i}>
@@ -80,7 +80,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         </div>
         <h3 className="mt-8 text-center font-bold tracking-wide">{body.title}</h3>
         {body.subtitle && <p className="text-center">{body.subtitle}</p>}
-        <div className="mt-5 space-y-3 text-justify">
+        <div className="mt-5 space-y-3 text-left sm:text-justify">
           {body.paragraphs.map((p) => (
             <p key={p} className="indent-8">
               <Txt s={p} />

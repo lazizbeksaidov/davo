@@ -39,7 +39,7 @@ export async function recordEvent(type: EventType, opts: { uid?: string; detail?
   const inc: Record<string, unknown> = { date: today, events: { [type]: FieldValue.increment(1) } };
   if (opts.detail) inc.details = { [type]: { [opts.detail.replace(/[^a-z0-9_]/gi, '_').slice(0, 40)]: FieldValue.increment(1) } };
   batch.set(d.doc(`daily/${today}`), inc, { merge: true });
-  if (opts.uid && /^[a-z0-9-]{8,64}$/i.test(opts.uid)) {
+  if (type === 'visit' && opts.uid && /^[a-z0-9-]{8,64}$/i.test(opts.uid)) {
     const uref = d.doc(`users/${opts.uid}`);
     batch.set(uref, { lastSeen: Date.now(), lastDay: today, events: FieldValue.increment(1) }, { merge: true });
     // Kunlik faol foydalanuvchilar: har kuni bir marta

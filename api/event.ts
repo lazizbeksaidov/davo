@@ -6,7 +6,7 @@ import { verifySession } from '../src/server/telegram.js';
 const CLIENT_EVENTS = new Set<EventType>(['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request']);
 
 export async function POST(req: Request) {
-  if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600 }]))) return new Response(null, { status: 429 });
+  if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600, shared: false }]))) return new Response(null, { status: 429 });
   let body: { uid?: string; type?: string; detail?: string; session?: string };
   try {
     body = await req.json();

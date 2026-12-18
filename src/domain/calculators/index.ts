@@ -48,7 +48,7 @@ export const aliment: Calculator = {
 export const davlatBoji: Calculator = {
   id: 'davlat_boji',
   title: 'Davlat boji kalkulyatori',
-  short: "Sudga da'vo berishda to'lanadigan boj",
+  short: "Sudga da'vo berishda to'lanadigan boj (FAQAT foydalanuvchi boj, poshlina yoki sud xarajatini so'raganda)",
   category: 'sud',
   fields: [
     {

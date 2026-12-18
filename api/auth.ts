@@ -5,7 +5,7 @@ import { upsertAccount } from '../src/server/store.js';
 import { displayName, makeSession, telegramEnabled, verifyInitData, verifyWidget } from '../src/server/telegram.js';
 
 export async function POST(req: Request) {
-  if (!(await allow(req, [{ name: 'auth-10m', max: 20, windowSec: 600 }]))) return tooMany();
+  if (!(await allow(req, [{ name: 'auth-10m', max: 20, windowSec: 600, shared: false }]))) return tooMany();
   if (!telegramEnabled()) return Response.json({ error: 'telegram not configured' }, { status: 503 });
   let body: { widget?: Record<string, unknown>; initData?: string; uid?: string };
   try {

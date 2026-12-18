@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
 import { LogOut, Moon, RotateCcw, Send, ShieldCheck, Sun } from 'lucide-react';
@@ -17,11 +17,11 @@ import { toggleTheme, useTheme } from './theme';
 
 const EXAMPLES = ['Ajrashdim, oyligim 5 million, 2 ta bolam bor', "Do'stimga 10 million qarz berdim, qaytarmayapti", '2 oydan beri oyligimni bermayapti'];
 
-function Logo() {
+function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
-      <img src="/img/logo.webp" alt="" aria-hidden className="h-11 w-11 drop-shadow-[0_6px_10px_rgba(11,61,46,0.35)]" />
-      <span className="font-display text-3xl font-bold tracking-tight">Davo</span>
+      <img src="/img/logo.webp" alt="Davo" className="h-11 w-11 drop-shadow-[0_6px_10px_rgba(11,61,46,0.35)]" />
+      <span className={`font-display text-3xl font-bold tracking-tight ${compact ? 'hidden sm:inline' : ''}`}>Davo</span>
     </span>
   );
 }
@@ -54,6 +54,14 @@ export default function App() {
     stopVoice();
     dispatch({ t: 'reset' });
   };
+  // Telefonda vosita ochilganda ekran tepasiga qaytamiz (natija ko'rinsin); javob esa pastdagi tasmada turadi
+  const chatRef = useRef<HTMLElement>(null);
+  const wsKey = state.workspace ? `${state.workspace.kind}:${state.workspace.id}` : '';
+  useEffect(() => {
+    if (wsKey && window.matchMedia('(max-width: 1023px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [wsKey]);
+  const lastMsg = state.messages[state.messages.length - 1];
+  const mobileReply = state.workspace && lastMsg?.role === 'assistant' ? lastMsg.text : undefined;
   const iconBtn = 'glass grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:ring-2 hover:ring-leaf';
 
   return (
@@ -66,7 +74,7 @@ export default function App() {
 
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4">
         <button type="button" onClick={reset} aria-label="Bosh sahifa">
-          <Logo />
+          <Logo compact={session} />
         </button>
         <div className="flex items-center gap-2">
           {session && (
@@ -159,8 +167,8 @@ export default function App() {
         </main>
       ) : (
         <main className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-4 pb-10 md:px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <section className="order-2 min-w-0 lg:order-1">
-            <Chat messages={state.messages} status={state.status} error={state.error} />
+          <section ref={chatRef} className="order-2 min-w-0 scroll-mt-4 lg:order-1">
+            <Chat messages={state.messages} status={state.status} error={state.error} autoScroll={!state.workspace || window.matchMedia('(min-width: 1024px)').matches} />
             {!state.messages.length && <p className="text-lg text-muted">Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.</p>}
           </section>
           <section className="order-1 min-w-0 lg:order-2">
@@ -186,7 +194,7 @@ export default function App() {
       )}
 
       {/* Mikrofon va yozish maydoni har doim qo'l ostida */}
-      <Dock status={state.status} live={state.live?.left} onMic={toggleVoice} onSend={(t) => send(t)} />
+      <Dock status={state.status} live={state.live?.left} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />
 
       <LimitSheet tier={state.paywall} onClose={() => dispatch({ t: 'paywall' })} />
       <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />

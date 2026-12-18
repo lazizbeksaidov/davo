@@ -14,6 +14,11 @@ export function uid(): string {
   }
 }
 
+/** API so'rovi: brauzer ID sarlavhasi bilan (limit har foydalanuvchiga alohida hisoblanishi uchun) */
+export function api(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(path, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'X-Davo-Uid': uid() } });
+}
+
 export type ClientEvent = 'visit' | 'message_text' | 'message_voice' | 'tool_open' | 'doc_download' | 'doc_print' | 'service_open' | 'lawyer_request';
 
 export function track(type: ClientEvent, detail?: string) {
@@ -29,5 +34,5 @@ export function track(type: ClientEvent, detail?: string) {
   } catch {
     /* noop */
   }
-  fetch('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  api('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
 }

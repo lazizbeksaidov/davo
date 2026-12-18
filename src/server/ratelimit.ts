@@ -6,6 +6,8 @@ export interface Limit {
   name: string;
   max: number;
   windowSec: number;
+  /** false — faqat xotirada hisoblanadi (arzon so'rovlar uchun, baza yozuvini tejaydi) */
+  shared?: boolean;
 }
 
 export const LIMITS = {
@@ -41,14 +43,29 @@ export function clientIp(req: Request): string {
   return (fwd.split(',')[0] || req.headers.get('x-real-ip') || 'local').trim().slice(0, 64);
 }
 
-/** true = ruxsat; false = limit oshdi */
+const UID_RE = /^[a-z0-9-]{8,64}$/i;
+/** Bitta IP ortida ko'p odam bo'lishi mumkin (hakaton zali, ofis, uy Wi-Fi) — IP chegarasi shuncha marta kengroq */
+const SHARED_IP_FACTOR = 10;
+
+/**
+ * true = ruxsat; false = limit oshdi.
+ * Limit har bir foydalanuvchiga (brauzer ID, X-Davo-Uid sarlavhasi) alohida qo'llanadi;
+ * IP bo'yicha esa 10 baravar kengroq umumiy chegara turadi — bitta Wi-Fi'dagi odamlar bir-birini to'sib qo'ymaydi,
+ * lekin ID'ni almashtirib cheksiz so'rov yuborib ham bo'lmaydi.
+ * Asosiy (birinchi) oyna Firestore'da umumiy hisoblanadi, qolganlari shu server xotirasida — baza yozuvlarini tejash uchun.
+ */
 export async function allow(req: Request, limits: Limit[], now = Date.now()): Promise<boolean> {
   const ip = clientIp(req);
-  for (const l of limits) {
+  const uid = req.headers.get('x-davo-uid') || '';
+  const who = UID_RE.test(uid) ? `u_${uid}` : null;
+  for (const [i, l] of limits.entries()) {
     const bucket = Math.floor(now / (l.windowSec * 1000));
-    const key = `${l.name}:${ip}:${bucket}`;
-    const n = (await incrementWindow(key, l.windowSec).catch(() => null)) ?? memHit(key, l.windowSec, now);
-    if (n > l.max) return false;
+    const ipKey = `${l.name}:${ip}:${bucket}`;
+    if (memHit(ipKey, l.windowSec, now) > l.max * (who ? SHARED_IP_FACTOR : 2)) return false;
+    if (!who) continue;
+    const key = `${l.name}:${who}:${bucket}`;
+    const shared = i === 0 && l.shared !== false ? await incrementWindow(key, l.windowSec).catch(() => null) : null;
+    if ((shared ?? memHit(key, l.windowSec, now)) > l.max) return false;
   }
   return true;
 }

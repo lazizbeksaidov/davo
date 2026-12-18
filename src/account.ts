@@ -1,6 +1,6 @@
 // Telegram orqali kirgan foydalanuvchi (brauzerda saqlanadi) va kirish funksiyalari.
 import { useSyncExternalStore } from 'react';
-import { uid } from './analytics';
+import { api, uid } from './analytics';
 
 export const BOT_USERNAME = 'mydavo_bot';
 
@@ -51,7 +51,7 @@ export function useAccount(): Account | null {
 }
 
 async function login(payload: { widget?: unknown; initData?: string }): Promise<Account> {
-  const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, uid: uid() }) });
+  const res = await api('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, uid: uid() }) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || 'Kirishda xatolik');
   const acc: Account = { ...j.user, session: j.session };

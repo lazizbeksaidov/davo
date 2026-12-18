@@ -92,6 +92,13 @@ button:not(.orb):active {
   border-radius: 10px;
 }
 
+ /* Kiritish maydonlarining o'z fokus chegarasi bor — umumiy halqa ikkinchi marta chizilmasin */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
 .grain {
   position: relative;
   isolation: isolate;
@@ -334,6 +341,13 @@ button:not(.orb):active {
 }
 
 @media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+  .aurora {
+    display: none !important;
+  }
   body * {
     visibility: hidden !important;
   }

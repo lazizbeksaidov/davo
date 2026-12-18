@@ -26,6 +26,11 @@ const B = '________';
 const s = (v: unknown, fallback = B) => (v === undefined || v === null || String(v).trim() === '' ? fallback : String(v).trim());
 const money = (v: unknown) => (v === undefined || v === '' ? B : som(Number(String(v).replace(/\D/g, ''))));
 const today = () => new Date().toLocaleDateString('ru-RU');
+/** Sana maydoni: 2026-10-31 → 31.10.2026 (rasmiy hujjat ko'rinishi) */
+const dt = (v: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? '').trim());
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : s(v);
+};
 
 const PERSON: CalcField[] = [
   { key: 'plaintiff', label: "Sizning F.I.Sh.", type: 'select' },
@@ -96,7 +101,7 @@ export const qarzDavo: DocTemplate = {
       title: "DA'VO ARIZASI",
       subtitle: "qarz summasini va foizlarni undirish to'g'risida",
       paragraphs: [
-        `${s(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${s(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof, 'tilxat')} tasdiqlaydi.`,
+        `${dt(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${dt(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof, 'tilxat')} tasdiqlaydi.`,
         `Belgilangan muddat o'tgan bo'lsa-da, javobgar qarzni qaytarmadi, og'zaki va yozma talablarimga javob bermayapti.`,
         `Fuqarolik kodeksiga ko'ra majburiyatlar lozim darajada va belgilangan muddatda bajarilishi kerak. Kodeksning 327-moddasiga ko'ra, pul mablag'larini qaytarishdan bo'yin tovlaganlik uchun qarz summasiga foiz to'lanadi. Hisob-kitobga ko'ra foiz ${interest} ni tashkil etadi.`,
       ],
@@ -153,7 +158,7 @@ export const istemolchiPretenziya: DocTemplate = {
       header: [`${s(v.seller)} rahbariga`, `${s(v.plaintiff)} dan`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`],
       title: 'PRETENZIYA',
       paragraphs: [
-        `${s(v.date)} kuni sizdan ${s(v.product)} ni ${money(v.price)} ga sotib oldim. ${s(v.problem)}.`,
+        `${dt(v.date)} kuni sizdan ${s(v.product)} ni ${money(v.price)} ga sotib oldim. ${s(v.problem)}.`,
         `"Iste'molchilarning huquqlarini himoya qilish to'g'risida"gi Qonunga ko'ra, sifatsiz tovar sotilganda iste'molchi uni almashtirishni, narxini kamaytirishni yoki pulini qaytarishni talab qilishga haqli.`,
         "Talabim qondirilmasa, sudga murojaat qilaman (iste'molchilar davlat bojidan ozod) va yetkazilgan zarar hamda ma'naviy zararni undirishni so'rayman.",
       ],
@@ -186,8 +191,8 @@ export const zakalatTalab: DocTemplate = {
       title: 'TALABNOMA',
       subtitle: "zakalat (garov) pulini qaytarish to'g'risida",
       paragraphs: [
-        `${s(v.lease_start)} dan boshlab men sizdan ${s(v.property)} manzilidagi uyni ijaraga oldim. Ijara boshida sizga ${money(v.deposit)} miqdorida zakalat (garov puli) to'ladim. Buni ${s(v.contract, 'tomonlar kelishuvi')} tasdiqlaydi.`,
-        `${s(v.lease_end)} kuni ijara tugadi va uy sizga topshirildi. Ijara haqi bo'yicha qarzim yo'q. Shunga qaramay, zakalat hozirgacha qaytarilmadi.`,
+        `${dt(v.lease_start)} dan boshlab men sizdan ${s(v.property)} manzilidagi uyni ijaraga oldim. Ijara boshida sizga ${money(v.deposit)} miqdorida zakalat (garov puli) to'ladim. Buni ${s(v.contract, 'tomonlar kelishuvi')} tasdiqlaydi.`,
+        `${dt(v.lease_end)} kuni ijara tugadi va uy sizga topshirildi. Ijara haqi bo'yicha qarzim yo'q. Shunga qaramay, zakalat hozirgacha qaytarilmadi.`,
         `Zakalat ijara majburiyatlari bajarilishini ta'minlash uchun berilgan pul bo'lib, majburiyat bajarilgach qaytarilishi lozim. Uni asossiz ushlab turish Fuqarolik kodeksiga zid. Kodeksning 327-moddasiga ko'ra, pulni qaytarishdan bo'yin tovlanganda unga foiz hisoblanadi: hozircha taxminan ${interest}.`,
         "Talabim qondirilmasa, sudga murojaat qilib, zakalatni, foizlarni va sud xarajatlarini undirishni so'rashga majbur bo'laman.",
       ],

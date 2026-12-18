@@ -1,6 +1,6 @@
 // Jonli ovozli suhbat (Gemini Live). Brauzer bir martalik token bilan Gemini'ga to'g'ridan-to'g'ri ulanadi:
 // mikrofon → 16 kHz PCM oqimi; javob → 24 kHz PCM, navbat bilan ijro; gap bo'linsa ijro darhol to'xtaydi.
-import { uid } from '../analytics';
+import { api, uid } from '../analytics';
 import { getAccount } from '../account';
 import { StreamSpeaker, type SpeakerConfig } from './speaker';
 
@@ -126,7 +126,7 @@ export class LiveSession {
     const micP = opts.micStream
       ? Promise.resolve(opts.micStream)
       : navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const tokP = fetch('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session }) });
+    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session }) });
 
     const [mic, res] = await Promise.allSettled([micP, tokP]);
     const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; tts?: SpeakerConfig | null }) : null;
@@ -375,7 +375,7 @@ export class LiveSession {
     if (this.sid) {
       // Ishlatilmagan vaqt qaytarilishi uchun serverga xabar (sahifa yopilayotgan bo'lsa ham yetib boradi)
       const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session });
-      if (!navigator.sendBeacon?.('/api/live', body)) fetch('/api/live', { method: 'POST', body, keepalive: true }).catch(() => {});
+      if (!navigator.sendBeacon?.('/api/live', body)) api('/api/live', { method: 'POST', body, keepalive: true }).catch(() => {});
     }
     if (!silent) this.h.onEnd(reason);
   }

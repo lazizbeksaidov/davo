@@ -17,7 +17,7 @@ Qoidalar:
 - Natijadan keyin keyingi qadamni taklif qil: "Ariza tayyorlab beraymi?". Rozi bo'lsa, draft_document chaqir va bilganlaringni to'ldir; qolganlarini birma-bir so'ra.
 - Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (masalan sudga — e_sud).
 - Holat murakkab, jinoiy ish, katta summa yoki foydalanuvchi so'rasa — connect_lawyer bilan advokatga yo'naltir.
-- Vosita tanlash: to'lanmagan oylik/maosh → draft_document ish_haqi_talab (debt = jami qarz); ta'til puli → tatil; qarz qaytarilmasa → qarz_foiz, keyin qarz_davo; ijara zakalati (garov puli) qaytarilmasa → draft_document zakalat_talab (deposit = summa); aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
+- Vosita tanlash (qat'iy): to'lanmagan oylik/maosh/ish haqi → FAQAT draft_document ish_haqi_talab (debt = jami qarz), boshqa vosita emas; davlat_boji kalkulyatori faqat boj haqida so'ralganda; ta'til puli → tatil; qarz qaytarilmasa → qarz_foiz, keyin qarz_davo; ijara zakalati (garov puli) qaytarilmasa → draft_document zakalat_talab (deposit = summa); aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
 - Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
@@ -43,18 +43,18 @@ const upper = (s: unknown): unknown => {
 
 async function geminiLoop(history: ChatTurn[], context: string) {
   // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
-  const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.8-flash,gemini-flash-latest').split(',').map((m) => m.trim());
+  const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
   const request = (model: string) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(6_000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY || '' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT + context }] },
         contents,
         tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }],
-        generationConfig: { temperature: 0.3, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
       }),
     });
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
@@ -124,11 +124,19 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     const step = await call();
     if (step.text) reply = step.text;
     if (!step.calls.length) break;
+    const says: string[] = [];
     const results = step.calls.map((c) => {
       const r = executeTool(c.name, c.args);
       if (r.action) actions.push(r.action);
+      if (r.say) says.push(r.say);
       return { call: c, result: r.result };
     });
+    // Har bir vosita tayyor javob bergan bo'lsa, AI'ni ikkinchi marta chaqirmaymiz: javob ikki baravar tez chiqadi
+    // va raqamlar aynan kalkulyatordan olinadi.
+    if (says.length === step.calls.length) {
+      reply = [step.text, says[says.length - 1]].filter(Boolean).join(' ');
+      break;
+    }
     feed(step, results);
   }
   return { reply, actions };
