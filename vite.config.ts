@@ -2,6 +2,8 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import type { IncomingMessage } from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 
 // Mahalliy rivojlantirishda /api/* so'rovlarini Vercel funksiyalarining o'ziga yo'naltiradi
 // (production'da xuddi shu fayllar Vercel serverless funksiyasi bo'lib ishlaydi).
@@ -46,7 +48,9 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 export default defineConfig(({ mode }) => {
-  Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
+  // .env fayli shell muhitidagi eski kalitlardan ustun tursin (faqat mahalliy rivojlantirish uchun)
+  const fileEnv = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
+  Object.assign(process.env, loadEnv(mode, process.cwd(), ''), fileEnv);
   return {
     plugins: [react(), tailwindcss(), devApi()],
     server: { port: 5173 },

@@ -17,6 +17,7 @@ Qoidalar:
 - Natijadan keyin keyingi qadamni taklif qil: "Ariza tayyorlab beraymi?". Rozi bo'lsa, draft_document chaqir va bilganlaringni to'ldir; qolganlarini birma-bir so'ra.
 - Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (masalan sudga — e_sud).
 - Holat murakkab, jinoiy ish, katta summa yoki foydalanuvchi so'rasa — connect_lawyer bilan advokatga yo'naltir.
+- Vosita tanlash: to'lanmagan oylik/maosh → draft_document ish_haqi_talab (debt = jami qarz); ta'til puli → tatil; qarz yoki zakalat qaytarilmasa → qarz_foiz, keyin qarz_davo; aliment → aliment; sifatsiz tovar → istemolchi_pretenziya. Vositada yo'q maydonni yuborma.
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
 - Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
@@ -40,21 +41,36 @@ const upper = (s: unknown): unknown => {
 };
 
 async function geminiLoop(history: ChatTurn[], context: string) {
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
+  const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.8-flash,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
-  const call = async (): Promise<LlmStep & { raw: unknown }> => {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const request = (model: string) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(12_000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY || '' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT + context }] },
         contents,
         tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }],
-        generationConfig: { temperature: 0.3 },
+        generationConfig: { temperature: 0.3, thinkingConfig: { thinkingBudget: 0 } },
       }),
     });
-    if (!res.ok) throw new Error(`gemini ${res.status} ${(await res.text()).slice(0, 200)}`);
+  const call = async (): Promise<LlmStep & { raw: unknown }> => {
+    let res: Response | undefined;
+    let lastErr = '';
+    for (const model of models) {
+      try {
+        res = await request(model);
+        if (res.ok) break;
+        lastErr = `gemini ${model} ${res.status} ${(await res.text()).slice(0, 150)}`;
+        if (res.status === 400 || res.status === 401 || res.status === 403) break;
+      } catch (e) {
+        lastErr = `gemini ${model} ${String(e).slice(0, 100)}`;
+      }
+      res = undefined;
+    }
+    if (!res?.ok) throw new Error(lastErr);
     const j = await res.json();
     const content = j.candidates?.[0]?.content ?? { role: 'model', parts: [] };
     const parts = (content.parts || []) as { text?: string; functionCall?: { name: string; args: Record<string, unknown> } }[];
