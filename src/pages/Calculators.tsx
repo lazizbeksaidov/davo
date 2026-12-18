@@ -6,7 +6,7 @@ const tiles: Record<string, { label: string; hint: string; order: number }> = {
   qarz_foiz: { label: 'Qarz foizi', hint: 'Kechiktirilgan qarz', order: 1 },
   davlat_boji: { label: 'Davlat boji', hint: 'Sudga ariza berish', order: 2 },
   aliment_penya: { label: 'Aliment qarzi penyasi', hint: 'Kechikkan har kun uchun 0,1%', order: 3 },
-  tatil: { label: 'Ta’til puli', hint: 'Mehnat ta’tili', order: 4 },
+  tatil: { label: 'Ta’til', hint: 'Puli, kompensatsiya, kunlar', order: 4 },
 };
 
 const { aliment, ...others } = CALCULATORS;

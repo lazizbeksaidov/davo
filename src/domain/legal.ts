@@ -18,7 +18,10 @@ export const SRC = {
   fk327: { title: "Fuqarolik kodeksi, 327-modda (pul majburiyatini bajarmaganlik uchun javobgarlik)", url: 'https://lex.uz/docs/111189' },
   plenum163: { title: "Oliy xo'jalik sudi Plenumi qarori №163, 15.06.2007, 8-band (yil = 360 kun)", url: 'https://lex.uz/docs/1636810' },
   cbu: { title: "Markaziy bank: asosiy stavka 14% (16.12.2026)", url: 'https://cbu.uz/uz/monetary-policy/publications/press-releases/5204267/' },
-  mk217: { title: "Mehnat kodeksi, 217, 233, 257-moddalar (ta'til va o'rtacha ish haqi)", url: 'https://lex.uz/docs/6257288' },
+  mk217: { title: "Mehnat kodeksi: 217, 221, 233, 257-moddalar (ta'til muddati, ta'til puli, o'rtacha ish haqi)", url: 'https://lex.uz/docs/6257288' },
+  vm758: { title: "Vazirlar Mahkamasining 14.11.2024 yildagi 758-son qarori, 5-ilova, 8-band (yakshanba va bayramlarsiz kunlar)", url: 'https://lex.uz/docs/7220862' },
+  mkComp: { title: "Mehnat kodeksi: 223, 224, 225, 234, 269, 270-moddalar (kompensatsiya, mutanosib hisob, ushlab qolish)", url: 'https://lex.uz/docs/6257288' },
+  mkDays: { title: "Mehnat kodeksi: 217, 218, 220, 222, 227, 234, 401-moddalar (ta'til kunlari)", url: 'https://lex.uz/docs/6257288' },
 } satisfies Record<string, Source>;
 
 export const DISCLAIMER = "Bu ma'lumot uchun, yuridik maslahat emas.";

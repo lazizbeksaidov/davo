@@ -2,23 +2,27 @@
 // Animatsiyalar CSS'da (styles.css: .orb*), ovoz darajasi --mic o'zgaruvchisi orqali keladi — React har kadrda qayta chizmaydi.
 import type { CSSProperties } from 'react';
 import { Loader2, Mic, Square, Volume2 } from 'lucide-react';
+import type { Lang } from '../domain/lang';
+import { getLang } from '../lang';
 import type { VoiceStatus } from '../store';
 
-const LABEL: Record<VoiceStatus, string> = {
-  idle: 'Bosing va gapiring',
-  connecting: 'Ulanyapman…',
-  listening: 'Tinglayapman…',
-  transcribing: 'Tushunyapman…',
-  thinking: "O'ylayapman…",
-  speaking: 'Gapiryapman',
-};
-const HINT: Record<VoiceStatus, string> = {
-  idle: "Jonli suhbat: 3 daqiqa bepul. Yozish doim bepul.",
-  connecting: 'Bir soniya…',
-  listening: "Gapirib bo'lgach jim turing — o'zi to'xtaydi.",
-  transcribing: 'Bir soniya…',
-  thinking: 'Kerakli vositani ochyapman.',
-  speaking: "To'xtatish uchun sferani bosing.",
+type Texts = { label: Record<VoiceStatus, string>; hint: Record<VoiceStatus, string>; live: Partial<Record<VoiceStatus, string>> };
+const TEXTS: Record<Lang, Texts> = {
+  uz: {
+    label: { idle: 'Bosing va gapiring', connecting: 'Ulanyapman…', listening: 'Tinglayapman…', transcribing: 'Tushunyapman…', thinking: "O'ylayapman…", speaking: 'Gapiryapman' },
+    hint: { idle: 'Jonli suhbat: 3 daqiqa bepul.', connecting: 'Bir soniya…', listening: "Gapirib bo'lgach jim turing — o'zi to'xtaydi.", transcribing: 'Bir soniya…', thinking: 'Kerakli vositani ochyapman.', speaking: "To'xtatish uchun sferani bosing." },
+    live: { listening: 'Bemalol gapiring. Tugatish uchun sferani bosing.', thinking: 'Kerakli vositani ochyapman.', speaking: "Gapimni bo'lsangiz ham bo'ladi." },
+  },
+  ru: {
+    label: { idle: 'Нажмите и говорите', connecting: 'Подключаюсь…', listening: 'Слушаю…', transcribing: 'Распознаю…', thinking: 'Думаю…', speaking: 'Говорю' },
+    hint: { idle: 'Живой разговор: 3 минуты бесплатно.', connecting: 'Секунду…', listening: 'Договорите и помолчите — запись остановится сама.', transcribing: 'Секунду…', thinking: 'Открываю нужный инструмент.', speaking: 'Чтобы остановить, нажмите на сферу.' },
+    live: { listening: 'Говорите свободно. Чтобы закончить, нажмите на сферу.', thinking: 'Открываю нужный инструмент.', speaking: 'Можно перебивать.' },
+  },
+  en: {
+    label: { idle: 'Tap and speak', connecting: 'Connecting…', listening: 'Listening…', transcribing: 'Transcribing…', thinking: 'Thinking…', speaking: 'Speaking' },
+    hint: { idle: 'Live voice: 3 minutes free.', connecting: 'One second…', listening: 'Finish and stay quiet — it stops by itself.', transcribing: 'One second…', thinking: 'Opening the right tool.', speaking: 'Tap the orb to stop.' },
+    live: { listening: 'Speak freely. Tap the orb to finish.', thinking: 'Opening the right tool.', speaking: 'You can interrupt me.' },
+  },
 };
 
 // Har holat uchun: [asosiy, ikkinchi, chuqur rang] va aylanish tezligi
@@ -60,12 +64,7 @@ export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: Voic
   );
 }
 
-const LIVE_HINT: Partial<Record<VoiceStatus, string>> = {
-  listening: 'Bemalol gapiring. Tugatish uchun sferani bosing.',
-  thinking: 'Kerakli vositani ochyapman.',
-  speaking: "Gapimni bo'lsangiz ham bo'ladi.",
-};
-
-export const statusLabel = (s: VoiceStatus) => LABEL[s];
-export const statusHint = (s: VoiceStatus, live = false) => (live && LIVE_HINT[s]) || HINT[s];
+/** Holat matnlari ilova tilida (uz/ru/en) */
+export const statusLabel = (s: VoiceStatus) => TEXTS[getLang()].label[s];
+export const statusHint = (s: VoiceStatus, live = false) => (live && TEXTS[getLang()].live[s]) || TEXTS[getLang()].hint[s];
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;

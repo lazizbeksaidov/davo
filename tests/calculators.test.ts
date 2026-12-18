@@ -37,5 +37,5 @@ describe('aliment penya (OK 142)', () => {
 
 describe("ta'til puli (MK 257)", () => {
   it('60 mln, 21 kun → 18 kun haq', () =>
-    expect(digits(ok(tatilPuli.compute({ income12: 60_720_000, days: 21 })).headline)).toBe(3_600_000));
+    expect(digits(ok(tatilPuli.compute({ salary: 5_060_000, days: 21 })).headline)).toBe(3_600_000));
 });

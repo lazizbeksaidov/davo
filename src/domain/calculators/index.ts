@@ -1,6 +1,9 @@
 // Barcha kalkulyatorlar: hisob faqat KOD bilan, AI faqat qiymatlarni to'ldiradi.
 import { BHM, CBU_RATE, MHTEKM, SRC, som } from '../legal.js';
+import { tatilPuli } from './tatil.js';
 import { missingOf, num, type Calculator, type CalcValues } from './types.js';
+
+export { tatilPuli };
 
 const ALIMENT_MIN_SHARE = 0.265; // Oila kodeksi 99-modda 2-qism: har bir bolaga MHTEKMning 26,5%idan kam emas
 
@@ -181,41 +184,6 @@ export const alimentPenya: Calculator = {
       speech: `${days} kunlik kechikish uchun penya ${som(penya)}. Qarz bilan jami ${som(debt + penya)}.`,
       sources: [SRC.oila142],
       notes: ["Penya qarz to'lovchining aybi bilan yuzaga kelgan bo'lsa undiriladi. Qonunda yuqori chegara yo'q."],
-    };
-  },
-};
-
-export const tatilPuli: Calculator = {
-  id: 'tatil',
-  title: "Ta'til puli kalkulyatori",
-  short: "Mehnat ta'tili yoki kompensatsiya summasi",
-  category: 'mehnat',
-  fields: [
-    { key: 'income12', label: "So'nggi 12 oydagi jami ish haqi", type: 'money', hint: 'Yoki oylik × 12' },
-    { key: 'days', label: "Ta'til kunlari (kalendar)", type: 'int', optional: true, hint: 'Kamida 21 kun' },
-  ],
-  compute(v) {
-    const missing = missingOf(this.fields, v);
-    if (missing.length) return { missing };
-    const income12 = num(v.income12)!;
-    const days = Math.round(num(v.days) ?? 21);
-    const sundays = Math.floor(days / 7);
-    const paidDays = days - sundays;
-    const daily = income12 / 12 / 25.3;
-    const pay = daily * paidDays;
-    return {
-      headline: som(pay),
-      headlineLabel: "Ta'til puli",
-      lines: [
-        { label: "O'rtacha kunlik", value: som(daily) },
-        { label: "Haq to'lanadigan kunlar", value: `${paidDays} (${days} kundan ${sundays} yakshanba chiqarildi)` },
-      ],
-      speech: `${days} kunlik ta'til uchun taxminan ${som(pay)} to'lanadi.`,
-      sources: [SRC.mk217],
-      notes: [
-        "O'rtacha kunlik = 12 oylik daromad / 12 / 25,3. Yakshanbalar haq to'lanadigan kunlarga kirmaydi.",
-        "Bayram kunlari ta'til muddatiga qo'shilmaydi. Yakshanba soni taxminiy olindi.",
-      ],
     };
   },
 };
