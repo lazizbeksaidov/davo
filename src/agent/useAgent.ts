@@ -88,7 +88,8 @@ export function useAgent() {
     try {
       dispatch({ t: 'status', status: 'listening' });
       recRef.current = await startRecording({
-        onLevel: (level) => dispatch({ t: 'level', level }),
+        // Ovoz darajasi to'g'ridan-to'g'ri CSS o'zgaruvchisiga yoziladi: React har kadrda qayta chizmaydi
+        onLevel: (level) => document.documentElement.style.setProperty('--mic', level.toFixed(3)),
         onDone: async (blob) => {
           dispatch({ t: 'status', status: 'transcribing' });
           try {

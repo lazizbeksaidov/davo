@@ -70,7 +70,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         )}
       </div>
 
-      <article className="print-area paper card mx-auto w-full max-w-[720px] px-8 py-10 md:px-12">
+      <article className="print-area paper mx-auto rounded-2xl shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] w-full max-w-[720px] px-8 py-10 md:px-12">
         <div className="ml-auto w-full max-w-[300px] text-right text-[14px] leading-6">
           {body.header.filter(Boolean).map((h) => (
             <div key={h}>
@@ -108,7 +108,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
       </article>
 
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={download} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-4 text-lg font-bold text-white sm:flex-none">
+        <button type="button" onClick={download} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white sm:flex-none">
           <Download className="h-5 w-5" /> Word (.doc) yuklab olish
         </button>
         <button type="button" onClick={() => {
@@ -120,7 +120,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#229ED9] px-5 py-4 text-lg font-bold text-white disabled:opacity-60 sm:flex-none">
           <Send className="h-5 w-5" /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? "Telegram'ga yuborildi ✓" : "Telegram'ga yuborish"}
         </button>
-        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-ink sm:flex-none">
+        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e] sm:flex-none">
           <MapPin className="h-5 w-5" /> Qayerga topshiraman?
         </button>
       </div>

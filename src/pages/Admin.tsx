@@ -83,7 +83,7 @@ export default function Admin() {
         >
           <h1 className="font-display text-2xl font-bold">Admin kirish</h1>
           <input className="field" type="password" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Admin kodi" autoFocus />
-          <button className="rounded-2xl bg-ink px-5 py-3 font-bold text-white">Kirish</button>
+          <button className="rounded-2xl bg-deep px-5 py-3 font-bold text-white">Kirish</button>
           {error && <p className="text-coral">{error}</p>}
         </form>
       </Shell>
@@ -183,7 +183,7 @@ export default function Admin() {
           {[...days].reverse().map((d) => (
             <div key={d.date} className="group flex flex-1 flex-col items-center gap-1">
               <span className="text-xs font-semibold tabular-nums opacity-0 group-hover:opacity-100">{d.activeUsers}</span>
-              <div className="w-full rounded-t-lg bg-gradient-to-t from-ink to-leaf" style={{ height: `${(d.activeUsers / max) * 100}%`, minHeight: d.activeUsers ? 4 : 1 }} />
+              <div className="w-full rounded-t-lg bg-gradient-to-t from-deep to-leaf" style={{ height: `${(d.activeUsers / max) * 100}%`, minHeight: d.activeUsers ? 4 : 1 }} />
               <span className="text-[10px] text-muted">{d.date.slice(5)}</span>
             </div>
           ))}

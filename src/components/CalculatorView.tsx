@@ -26,19 +26,19 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
         {result ? (
           <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="glass-dark overflow-hidden rounded-3xl text-white">
             <div className="p-6 md:p-7">
-              <p className="text-base text-mint/80">{result.headlineLabel}</p>
-              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-gold-soft md:text-6xl"><CountUp text={result.headline} /></p>
+              <p className="text-base text-white/75">{result.headlineLabel}</p>
+              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-shine md:text-6xl"><CountUp text={result.headline} /></p>
               <dl className="mt-5 grid gap-2 sm:grid-cols-2">
                 {result.lines.map((l) => (
                   <div key={l.label} className="rounded-2xl bg-white/8 px-4 py-2.5">
-                    <dt className="text-sm text-mint/70">{l.label}</dt>
+                    <dt className="text-sm text-white/65">{l.label}</dt>
                     <dd className="text-lg font-semibold">{l.value}</dd>
                   </div>
                 ))}
               </dl>
             </div>
             {result.nextDocument && DOCUMENTS[result.nextDocument] && (
-              <button type="button" onClick={() => onAsk('Ha, ariza tayyorlab bering')} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-ink transition hover:brightness-105">
+              <button type="button" onClick={() => onAsk('Ha, ariza tayyorlab bering')} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-[#0b3d2e] transition hover:brightness-105">
                 <FileText className="h-5 w-5" /> {DOCUMENTS[result.nextDocument].title}ni tayyorlash
               </button>
             )}

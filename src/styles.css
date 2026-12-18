@@ -1,20 +1,66 @@
 @import 'tailwindcss';
 
+/* Ranglar: kunduzgi rejim. Tungi rejimda xuddi shu nomlar pastda qayta belgilanadi. */
 @theme {
-  --color-ink: #0b3d2e;
-  --color-ink-2: #12523e;
-  --color-leaf: #1f8a63;
+  --color-ink: #0b3d2e; /* asosiy matn */
+  --color-deep: #0b3d2e; /* to'q yuzalar (ustida oq matn) */
+  --color-deep-2: #12523e;
+  --color-leaf: #1f8a63; /* urg'u */
   --color-mint: #d9efe4;
-  --color-cream: #f8f4ec;
-  --color-sand: #efe6d4;
-  --color-paper: #fffdf8;
+  --color-cream: #f8f4ec; /* sahifa foni */
+  --color-sand: #efe6d4; /* chegara, yumshoq fon */
+  --color-paper: #fffdf8; /* karta yuzasi */
+  --color-field: #ffffff; /* kiritish maydoni */
   --color-gold: #d9a520;
-  --color-gold-soft: #f6e7b8;
+  --color-gold-soft: #f6e7b8; /* ogohlantirish foni */
+  --color-shine: #f6e7b8; /* to'q yuza ustidagi oltin matn */
   --color-coral: #e0603f;
   --color-muted: #5f6f68;
   --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Fraunces', Georgia, serif;
-  --radius-xl2: 1.75rem;
+}
+
+:root {
+  color-scheme: light;
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-line: rgba(255, 255, 255, 0.8);
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --card: rgba(255, 253, 248, 0.84);
+  --shadow: rgba(11, 61, 46, 0.3);
+  --page-a: #f8f4ec;
+  --page-b: #f3eee2;
+  --blob-1: #9fd8bf;
+  --blob-2: #f3d78b;
+  --blob-3: #6fbf9c;
+  --blob-o: 0.55;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #e9f3ee;
+  --color-deep: #135740;
+  --color-deep-2: #1a6c50;
+  --color-leaf: #45c795;
+  --color-mint: #173a2e;
+  --color-cream: #08120f;
+  --color-sand: #21372f;
+  --color-paper: #12211c;
+  --color-field: #0d1a16;
+  --color-gold: #e9c46a;
+  --color-gold-soft: #3d3112;
+  --color-coral: #ff8f73;
+  --color-muted: #9bb3a8;
+  --glass: rgba(22, 40, 33, 0.72);
+  --glass-line: rgba(255, 255, 255, 0.09);
+  --glass-hi: rgba(255, 255, 255, 0.07);
+  --card: rgba(18, 33, 28, 0.86);
+  --shadow: rgba(0, 0, 0, 0.6);
+  --page-a: #08120f;
+  --page-b: #0a1713;
+  --blob-1: #14694c;
+  --blob-2: #6b5210;
+  --blob-3: #0f5a45;
+  --blob-o: 0.4;
 }
 
 html {
@@ -24,6 +70,9 @@ html {
 body {
   @apply bg-cream text-ink font-sans antialiased;
   min-height: 100dvh;
+  transition:
+    background-color 0.3s,
+    color 0.3s;
 }
 button {
   cursor: pointer;
@@ -37,48 +86,59 @@ button {
 .grain {
   position: relative;
   isolation: isolate;
+  overflow-x: clip;
 }
 
-/* Sekin suzuvchi zumrad va oltin dog'lar — shisha effekt orqasidagi "jon" */
+/* Orqa fon: yumshoq zumrad va oltin dog'lar. Telefonda harakatsiz (yengil bo'lishi uchun). */
 .aurora {
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(180deg, #f8f4ec 0%, #f3eee2 100%);
+  background: linear-gradient(180deg, var(--page-a) 0%, var(--page-b) 100%);
 }
 .aurora span {
   position: absolute;
   border-radius: 9999px;
   filter: blur(80px);
-  opacity: 0.55;
-  will-change: transform;
+  opacity: var(--blob-o);
 }
 .aurora .a1 {
   width: 52vw;
   height: 52vw;
   left: -12vw;
   top: -14vw;
-  background: #9fd8bf;
-  animation: drift1 26s ease-in-out infinite alternate;
+  background: var(--blob-1);
 }
 .aurora .a2 {
   width: 44vw;
   height: 44vw;
   right: -10vw;
   top: 8vh;
-  background: #f3d78b;
-  animation: drift2 30s ease-in-out infinite alternate;
+  background: var(--blob-2);
 }
 .aurora .a3 {
   width: 40vw;
   height: 40vw;
   left: 30vw;
   bottom: -18vw;
-  background: #6fbf9c;
-  opacity: 0.35;
-  animation: drift1 34s ease-in-out infinite alternate-reverse;
+  background: var(--blob-3);
+  opacity: calc(var(--blob-o) * 0.65);
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .aurora span {
+    will-change: transform;
+  }
+  .aurora .a1 {
+    animation: drift1 26s ease-in-out infinite alternate;
+  }
+  .aurora .a2 {
+    animation: drift2 30s ease-in-out infinite alternate;
+  }
+  .aurora .a3 {
+    animation: drift1 34s ease-in-out infinite alternate-reverse;
+  }
 }
 @keyframes drift1 {
   to {
@@ -91,52 +151,40 @@ button {
   }
 }
 
-/* Shisha (glassmorphism) */
+/* Shisha yuzalar. Blur faqat .glass-blur da (dock va oynalar) — qolganlari yengil shaffof fon. */
 .glass {
-  background: rgba(255, 255, 255, 0.55);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 18px 50px -24px rgba(11, 61, 46, 0.35);
+    inset 0 1px 0 var(--glass-hi),
+    0 14px 40px -24px var(--shadow);
+}
+.glass-blur {
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
 }
 .glass-dark {
-  background: linear-gradient(145deg, rgba(11, 61, 46, 0.92), rgba(18, 82, 62, 0.86));
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
+  background: linear-gradient(145deg, #0b3d2e, #12523e);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 24px 60px -24px rgba(11, 61, 46, 0.7);
+    0 24px 60px -24px var(--shadow);
+}
+[data-theme='dark'] .glass-dark {
+  background: linear-gradient(145deg, #0f4a37, #17624a);
 }
 
 .card {
   @apply rounded-3xl;
-  background: rgba(255, 253, 248, 0.68);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  backdrop-filter: blur(20px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--card);
+  border: 1px solid var(--glass-line);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 0 rgba(11, 61, 46, 0.04),
-    0 16px 44px -22px rgba(11, 61, 46, 0.3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .aurora span {
-    animation: none;
-  }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+    inset 0 1px 0 var(--glass-hi),
+    0 16px 44px -24px var(--shadow);
 }
 
 .field {
-  @apply w-full rounded-2xl border-2 border-sand bg-white px-4 py-3 text-lg text-ink outline-none transition;
+  @apply w-full rounded-2xl border-2 border-sand bg-field px-4 py-3 text-lg text-ink outline-none transition;
 }
 .field:focus {
   @apply border-leaf;
@@ -150,21 +198,130 @@ button {
     border-color: var(--color-gold);
     transform: scale(1.015);
   }
-  100% {
-    background: white;
+}
+
+/* ---------- Davo sferasi (mikrofon) ----------
+   Faqat transform/opacity animatsiyalari: kompozitorda ishlaydi, React qayta chizmaydi.
+   --mic (0..1) ovoz darajasi, useAgent tomonidan to'g'ridan-to'g'ri DOM'ga yoziladi. */
+.orb-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.orb-glow {
+  position: absolute;
+  inset: -22%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--o1) 34%, transparent) 30%, color-mix(in srgb, var(--o2) 14%, transparent) 50%, transparent 70%);
+  transform: scale(calc(1 + var(--mic, 0) * 0.45));
+  transition: transform 0.12s linear;
+  animation: orb-breathe 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.orb {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 9999px;
+  color: #fff;
+  transform: scale(calc(1 + var(--mic, 0) * 0.16));
+  transition: transform 0.12s linear;
+  box-shadow:
+    0 26px 60px -18px color-mix(in srgb, var(--o3) 75%, #000),
+    0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+  -webkit-tap-highlight-color: transparent;
+}
+.orb:active {
+  transform: scale(0.95);
+}
+.orb-base {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 62%, var(--o3), #072a20);
+}
+.orb-liquid {
+  position: absolute;
+  inset: -22%;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, var(--o1), var(--o3), var(--o2), var(--o3), var(--o1));
+  filter: blur(10px);
+  opacity: 0.9;
+  will-change: transform;
+  animation: orb-spin var(--orb-speed, 12s) linear infinite;
+}
+.orb-blobs {
+  position: absolute;
+  inset: -8%;
+  border-radius: 44%;
+  background:
+    radial-gradient(circle at 30% 72%, color-mix(in srgb, var(--o2) 62%, transparent), transparent 44%),
+    radial-gradient(circle at 76% 26%, color-mix(in srgb, var(--o1) 70%, transparent), transparent 40%);
+  will-change: transform;
+  animation: orb-spin calc(var(--orb-speed, 12s) * 1.5) linear infinite reverse;
+}
+.orb-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at 34% 16%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06) 22%, transparent 38%);
+  box-shadow:
+    inset 0 -16px 32px rgba(0, 0, 0, 0.32),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.42);
+}
+.orb-ring {
+  position: absolute;
+  inset: 12%;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, var(--o1) 60%, transparent);
+  animation: orb-ripple 1.7s ease-out infinite;
+  pointer-events: none;
+}
+.orb-ring + .orb-ring {
+  animation-delay: 0.85s;
+}
+@keyframes orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes orb-breathe {
+  50% {
+    opacity: 0.6;
+  }
+}
+@keyframes orb-ripple {
+  from {
+    transform: scale(0.8);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.55);
+    opacity: 0;
   }
 }
 
-.blank {
-  @apply bg-gold-soft/70 rounded px-1;
-}
-
-/* Hujjat — A4 qog'oz */
+/* Hujjat — A4 qog'oz: ikkala rejimda ham oq qog'oz, qora matn */
 .paper {
   font-family: 'Times New Roman', Times, serif;
   font-size: 15px;
   line-height: 1.55;
   color: #111;
+  background: #fff;
+}
+.blank {
+  background: #fdf0c4;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media print {
