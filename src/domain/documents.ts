@@ -1,8 +1,8 @@
 // Hujjat shablonlari. Agent maydonlarni suhbatdan to'ldiradi, foydalanuvchi qo'lda tuzatadi.
 // Bo'sh maydon hujjatda "____" bo'lib ko'rinadi — taxmin qilinmaydi.
-import { aliment as alimentCalc, qarzFoiz } from './calculators';
-import { som } from './legal';
-import type { CalcField, CalcValues } from './calculators/types';
+import { aliment as alimentCalc, qarzFoiz } from './calculators/index.js';
+import { som } from './legal.js';
+import type { CalcField, CalcValues } from './calculators/types.js';
 
 export interface DocBody {
   header: string[]; // o'ng yuqori burchak: kimga, kimdan

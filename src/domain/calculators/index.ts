@@ -1,6 +1,6 @@
 // Barcha kalkulyatorlar: hisob faqat KOD bilan, AI faqat qiymatlarni to'ldiradi.
-import { BHM, CBU_RATE, MHTEKM, SRC, som } from '../legal';
-import { missingOf, num, type Calculator, type CalcValues } from './types';
+import { BHM, CBU_RATE, MHTEKM, SRC, som } from '../legal.js';
+import { missingOf, num, type Calculator, type CalcValues } from './types.js';
 
 const ALIMENT_MIN_SHARE = 0.265; // Oila kodeksi 99-modda 2-qism: har bir bolaga MHTEKMning 26,5%idan kam emas
 

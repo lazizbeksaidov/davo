@@ -1,7 +1,7 @@
 // POST /api/agent — { messages: [{role, text}], workspace?: {kind, id, values} } → { reply, actions, source }
-import { fallbackAgent } from '../src/agent/fallback';
-import { maskPII } from '../src/server/pii';
-import { runAgent, type ChatTurn } from '../src/server/llm';
+import { fallbackAgent } from '../src/agent/fallback.js';
+import { maskPII } from '../src/server/pii.js';
+import { runAgent, type ChatTurn } from '../src/server/llm.js';
 
 const MAX_TURNS = 16;
 const MAX_LEN = 2000;

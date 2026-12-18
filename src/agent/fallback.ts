@@ -1,7 +1,7 @@
 // Zaxira "miya": LLM ishlamay qolsa ham asosiy holatlar ishlasin (demo hech qachon o'lmasin).
 // O'zbekcha raqam va kalit so'zlarni tushunadi, kerakli vositani ochadi.
-import type { Action } from './tools';
-import { executeTool } from './tools';
+import type { Action } from './tools.js';
+import { executeTool } from './tools.js';
 
 const UNITS: Record<string, number> = {
   bir: 1, ikki: 2, ikkita: 2, uch: 3, uchta: 3, tort: 4, "to'rt": 4, "to'rtta": 4, besh: 5, beshta: 5, olti: 6, yetti: 7, sakkiz: 8, "to'qqiz": 9, on: 10, "o'n": 10,

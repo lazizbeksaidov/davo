@@ -1,4 +1,4 @@
-import type { Source } from '../legal';
+import type { Source } from '../legal.js';
 
 export type FieldType = 'money' | 'int' | 'date' | 'select' | 'percent' | 'text';
 

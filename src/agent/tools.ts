@@ -1,8 +1,8 @@
 // Agent vositalari: LLM faqat shularni chaqiradi. Hisob va hujjat KOD bilan bajariladi.
-import { CALCULATORS } from '../domain/calculators';
-import type { CalcValues } from '../domain/calculators/types';
-import { DOCUMENTS } from '../domain/documents';
-import { SERVICES } from '../domain/services';
+import { CALCULATORS } from '../domain/calculators/index.js';
+import type { CalcValues } from '../domain/calculators/types.js';
+import { DOCUMENTS } from '../domain/documents.js';
+import { SERVICES } from '../domain/services.js';
 
 export type Action =
   | { type: 'open_calculator'; id: string; values: CalcValues }

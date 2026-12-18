@@ -1,5 +1,5 @@
 // LLM provayderlari (Gemini, OpenAI) bitta interfeys bilan + vosita chaqirish sikli.
-import { executeTool, TOOL_SPECS, type Action } from '../agent/tools';
+import { executeTool, TOOL_SPECS, type Action } from '../agent/tools.js';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
