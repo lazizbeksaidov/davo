@@ -111,6 +111,11 @@ select:focus-visible {
   padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
 }
 
+/* Telegram ichida tepada o'zining "Orqaga" tugmasi chiqadi — ikkinchisi kerak emas */
+.in-telegram .web-back {
+  display: none;
+}
+
 /* Pastki panel: telefon chizig'i (brauzerda env, Telegram to'liq ekranida --tg o'zgaruvchisi) ustida tursin */
 .safe-bottom {
   padding-bottom: max(12px, env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));

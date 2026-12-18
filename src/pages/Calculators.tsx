@@ -5,7 +5,7 @@ import type { Workspace } from '../store';
 const tiles: Record<string, { label: string; hint: string; order: number }> = {
   qarz_foiz: { label: 'Qarz foizi', hint: 'Kechiktirilgan qarz', order: 1 },
   davlat_boji: { label: 'Davlat boji', hint: 'Sudga ariza berish', order: 2 },
-  aliment_penya: { label: 'Aliment penyasi', hint: 'Kechikkan to‘lov', order: 3 },
+  aliment_penya: { label: 'Aliment qarzi penyasi', hint: 'Kechikkan har kun uchun 0,1%', order: 3 },
   tatil: { label: 'Ta’til puli', hint: 'Mehnat ta’tili', order: 4 },
 };
 
@@ -34,13 +34,15 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
         {tools.map(({ id, title, category }) => (
           <button key={id} type="button" onClick={() => open(id)} className="card relative flex flex-col items-start px-3 py-2.5 text-left transition hover:border-leaf">
             <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
-            {id === 'aliment_penya' ? (
-              <span className="grid size-16 place-items-center rounded-full bg-mint text-leaf">
-                <AlarmClock size={45} strokeWidth={1.8} aria-hidden />
-              </span>
-            ) : (
+            <span className="relative">
               <img src={`/img/cat-${category}.webp`} alt="" className="size-16 object-contain" />
-            )}
+              {/* Aliment rasmi ustida soat: bu — kechikkan aliment uchun hisob */}
+              {id === 'aliment_penya' && (
+                <span className="on-gold absolute -right-2 -bottom-1 grid size-7 place-items-center rounded-full bg-gold shadow-sm">
+                  <AlarmClock size={17} strokeWidth={2.2} aria-hidden />
+                </span>
+              )}
+            </span>
             <span className="mt-2 font-bold tracking-tight">{tiles[id]?.label ?? title}</span>
             <span className="mt-1 text-[0.82rem] leading-snug text-muted">{tiles[id]?.hint}</span>
           </button>

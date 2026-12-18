@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
-import { Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User } from 'lucide-react';
+import { ArrowLeft, Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User } from 'lucide-react';
 import { loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
@@ -19,6 +19,7 @@ import { toggleTheme, useTheme } from './theme';
 import { LANG_LABEL, nextLang, UI, useLang } from './lang';
 import { Onboarding } from './components/Onboarding';
 import { getRole, isOnboarded, saveRole } from './role';
+import { setMiniAppBack } from './miniapp';
 
 function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -84,6 +85,42 @@ export default function App() {
       logout();
     }
   };
+  // ---------- Orqaga qaytish ----------
+  // Daraja: 0 — bosh sahifa; 1 — bo'lim (Hisoblash, Hujjatlar, Profil) yoki suhbat; 2 — ochiq vosita.
+  // Har darajaga brauzer tarixida bitta yozuv mos keladi: telefonning "orqaga" imosi, brauzer tugmasi,
+  // Telegram'ning "Orqaga"si va ekrandagi tugma — hammasi bir xil ishlaydi va ilovadan chiqarib yubormaydi.
+  const level = session ? (state.workspace ? 2 : 1) : tab !== 'home' ? 1 : 0;
+  const stepBack = () => {
+    if (state.workspace) return dispatch({ t: 'close' }); // oldingi vositaga yoki suhbatga
+    if (session) return reset();
+    if (tab !== 'home') selectTab('home');
+  };
+  const stepBackRef = useRef(stepBack);
+  stepBackRef.current = stepBack;
+  const pushed = useRef(0);
+  const skipPop = useRef(0);
+  useEffect(() => {
+    if (level > pushed.current) {
+      for (let i = pushed.current; i < level; i++) history.pushState({ davo: i + 1 }, '');
+    } else if (level < pushed.current) {
+      // Ekrandagi tugma bilan yopilgan bo'lsa, tarixdagi ortiqcha yozuvlar ham olib tashlanadi
+      skipPop.current++;
+      history.go(level - pushed.current);
+    }
+    pushed.current = level;
+    setMiniAppBack(level > 0);
+  }, [level]);
+  useEffect(() => {
+    const onPop = () => {
+      if (skipPop.current > 0) return void skipPop.current--;
+      if (pushed.current === 0) return;
+      pushed.current--;
+      stepBackRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   // Telefonda vosita ochilganda ekran tepasiga qaytamiz (natija ko'rinsin); javob esa pastdagi tasmada turadi
   const chatRef = useRef<HTMLElement>(null);
   const wsKey = state.workspace ? `${state.workspace.kind}:${state.workspace.id}` : '';
@@ -103,9 +140,16 @@ export default function App() {
       </div>
 
       <header className={`mx-auto flex w-full items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4 ${session ? 'max-w-6xl' : 'max-w-md'}`}>
-        <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
-          <Logo compact={session} />
-        </button>
+        <div className="flex min-w-0 items-center gap-1">
+          {level > 0 && (
+            <button type="button" onClick={() => history.back()} aria-label={T.back} title={T.back} className={`web-back -ml-2 ${plainBtn}`}>
+              <ArrowLeft className="h-6 w-6" />
+            </button>
+          )}
+          <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
+            <Logo compact={session} />
+          </button>
+        </div>
         <div className="flex items-center gap-1.5">
           {session && (
             <button type="button" onClick={reset} aria-label={T.newq} className="glass mr-1 inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">

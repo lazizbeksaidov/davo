@@ -9,6 +9,7 @@ interface WebApp {
   setHeaderColor?(color: string): void;
   setBackgroundColor?(color: string): void;
   setBottomBarColor?(color: string): void;
+  BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
 }
 const webApp = () => (window as unknown as { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
 const safe = (f: () => void) => {
@@ -29,6 +30,27 @@ export function paintMiniApp() {
   safe(() => wa.setBottomBarColor?.(bg));
 }
 
+const goBack = () => history.back();
+let backShown = false;
+let backWanted = false;
+
+/** Telegram'ning o'z "Orqaga" tugmasi: ichki sahifada ko'rinadi, bosilsa bir qadam orqaga qaytadi */
+export function setMiniAppBack(visible: boolean) {
+  backWanted = visible;
+  const b = webApp()?.BackButton;
+  if (!b || backShown === visible) return;
+  backShown = visible;
+  safe(() => {
+    if (visible) {
+      b.onClick(goBack);
+      b.show();
+    } else {
+      b.offClick(goBack);
+      b.hide();
+    }
+  });
+}
+
 export function setupMiniApp() {
   const wa = webApp();
   if (!wa) return;
@@ -42,4 +64,5 @@ export function setupMiniApp() {
   // Sahifani pastga tortganda ilova yopilib ketmasin
   if (atLeast('7.7')) safe(() => wa.disableVerticalSwipes?.());
   paintMiniApp();
+  setMiniAppBack(backWanted); // skript yuklanguncha so'ralgan holat
 }
