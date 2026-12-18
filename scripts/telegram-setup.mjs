@@ -1,4 +1,4 @@
-// Botni bir marta sozlash:  node scripts/telegram-setup.mjs
+// Botni sozlash:  node scripts/telegram-setup.mjs          (profil rasmini ham yangilash:  --photo)
 // Webhook, menyu tugmasi (Mini App), buyruqlar va tavsif. Token faqat .env dan o'qiladi.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -23,5 +23,15 @@ await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Davo', 
 await call('setMyCommands', { commands: [{ command: 'start', description: 'Davoni ochish' }, { command: 'obuna', description: 'Obuna va to\'lov' }, { command: 'hisob', description: 'Hisobim' }, { command: 'yangi', description: 'Yangi suhbat' }] });
 await call('setMyDescription', { description: "Huquqiy muammoingizni o'zbekcha ayting — Davo hisoblaydi, ariza yozadi va kerakli davlat xizmatiga yo'naltiradi.\n\nBu ma'lumot uchun, yuridik maslahat emas." });
 await call('setMyShortDescription', { short_description: "Huquqiy muammoingizni yozing yoki ovozli xabar yuboring — hisoblayman, ariza tayyorlayman." });
+// Profil rasmi: faqat --photo bilan (har safar qayta yuklamaslik uchun)
+if (process.argv.includes('--photo')) {
+  const form = new FormData();
+  form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
+  form.append('avatar', new Blob([readFileSync(new URL('../public/img/bot-avatar.jpg', import.meta.url))], { type: 'image/jpeg' }), 'avatar.jpg');
+  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/setMyProfilePhoto`, { method: 'POST', body: form });
+  const j = await res.json();
+  console.log('setMyProfilePhoto'.padEnd(24), j.ok ? 'ok' : `XATO: ${j.description}`);
+}
+
 const info = await call('getWebhookInfo', {});
 console.log('webhook:', info.result?.url, '| kutayotgan:', info.result?.pending_update_count, '| oxirgi xato:', info.result?.last_error_message || 'yo\'q');

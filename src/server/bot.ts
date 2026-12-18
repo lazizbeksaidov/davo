@@ -3,9 +3,9 @@
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
 import { BOT_LIMITS, chatText, chatVoice, resetChat } from './bot-chat.js';
-import { getDb, recordEvent, upsertAccount } from './store.js';
+import { getDb, recordEvent, setAccountRole, upsertAccount } from './store.js';
 import { APP_URL, BUILD_TAG, MINI_APP_URL, tg, tgDownload } from './telegram.js';
-import { DISCLAIMER } from '../domain/legal.js';
+import { asLang, type Lang } from '../domain/lang.js';
 
 interface TgUser {
   id: number;
@@ -13,6 +13,8 @@ interface TgUser {
   first_name?: string;
   last_name?: string;
   username?: string;
+  /** Telegram ilovasi tili (uz, ru, en, ...) */
+  language_code?: string;
 }
 interface TgMessage {
   message_id: number;
@@ -38,12 +40,64 @@ const fullName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join
 
 const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: MINI_APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
 
-const WELCOME =
-  "<b>Assalomu alaykum! Men Davo — huquqiy muammoda yordam beradigan ovozli yordamchiman.</b>\n\n" +
-  "Muammoingizni shu yerga <b>yozing</b> yoki <b>ovozli xabar</b> yuboring — o'zbekcha, o'z so'zingiz bilan. Masalan:\n" +
-  "• «Ajrashdim, oyligim 5 million, 2 ta bolam bor»\n• «Ikki oydan beri oyligimni berishmayapti»\n• «Qo'shnim 10 million qarzini qaytarmayapti»\n\n" +
-  "Hisoblab beraman, ariza tayyorlayman va qayerga murojaat qilishni ko'rsataman.\n\n" +
-  `<i>${DISCLAIMER} Yozganlaringiz javob berish uchun AI xizmatiga yuboriladi; suhbat bir sutkadan keyin unutiladi.</i>`;
+/** Foydalanuvchi tili: Telegram ilovasi tilidan (uz/ru/en), boshqasi bo'lsa o'zbekcha */
+const langOf = (u: TgUser | undefined): Lang => asLang((u?.language_code || '').slice(0, 2)) ?? 'uz';
+
+// ---------- salomlashuv (qisqa: o'qib o'tirmasdan bosib boshlasa bo'ladi) ----------
+
+type Role = 'citizen' | 'lawyer' | 'business';
+type ExampleId = 'wage' | 'aliment' | 'debt';
+
+const START: Record<Lang, { hello: string; open: string; sub: string; examples: Record<ExampleId, { label: string; ask: string }>; who: string; roles: Record<Role, string>; thanks: string }> = {
+  uz: {
+    hello: "<b>Assalomu alaykum! Men Davo — huquqiy yordamchi.</b>\n\nMuammoingizni yozing yoki ovozli xabar yuboring. Hisoblayman, ariza tayyorlayman, nima qilishni qadam-baqadam aytaman.\n\n<i>Bu ma'lumot uchun, yuridik maslahat emas.</i>",
+    open: '🎙 Davoni ochish',
+    sub: '⭐ Obuna',
+    examples: {
+      wage: { label: '💼 Oylik berilmayapti', ask: 'Ikki oydan beri oyligimni berishmayapti' },
+      aliment: { label: '👨‍👩‍👧 Aliment', ask: "Aliment qancha bo'ladi?" },
+      debt: { label: '💰 Qarz qaytmayapti', ask: 'Qarz berdim, qaytarmayapti. Nima qilay?' },
+    },
+    who: 'Siz kimsiz?',
+    roles: { citizen: '👤 Fuqaro', lawyer: '⚖️ Advokat yoki yurist', business: '💼 Tadbirkor' },
+    thanks: 'Rahmat. Endi muammoingizni yozing yoki ovozli xabar yuboring.',
+  },
+  ru: {
+    hello: '<b>Здравствуйте! Я Davo — юридический помощник.</b>\n\nНапишите о проблеме или отправьте голосовое. Посчитаю, подготовлю заявление и по шагам объясню, что делать.\n\n<i>Это справочная информация, а не юридическая консультация.</i>',
+    open: '🎙 Открыть Davo',
+    sub: '⭐ Подписка',
+    examples: {
+      wage: { label: '💼 Не платят зарплату', ask: 'Мне два месяца не платят зарплату' },
+      aliment: { label: '👨‍👩‍👧 Алименты', ask: 'Сколько будут алименты?' },
+      debt: { label: '💰 Не возвращают долг', ask: 'Я дал в долг, не возвращают. Что делать?' },
+    },
+    who: 'Кто вы?',
+    roles: { citizen: '👤 Гражданин', lawyer: '⚖️ Адвокат или юрист', business: '💼 Предприниматель' },
+    thanks: 'Спасибо. Теперь напишите о проблеме или отправьте голосовое сообщение.',
+  },
+  en: {
+    hello: "<b>Hello! I'm Davo — a legal assistant.</b>\n\nType your problem or send a voice message. I calculate, draft the application and explain what to do step by step.\n\n<i>This is information, not legal advice.</i>",
+    open: '🎙 Open Davo',
+    sub: '⭐ Subscribe',
+    examples: {
+      wage: { label: '💼 Salary not paid', ask: 'My employer has not paid my salary for two months' },
+      aliment: { label: '👨‍👩‍👧 Alimony', ask: 'How much alimony will I get?' },
+      debt: { label: '💰 Debt not returned', ask: 'I lent money and they do not return it. What can I do?' },
+    },
+    who: 'Who are you?',
+    roles: { citizen: '👤 Citizen', lawyer: '⚖️ Lawyer or advocate', business: '💼 Business owner' },
+    thanks: 'Thank you. Now type your problem or send a voice message.',
+  },
+};
+
+/** Salom ostidagi tugmalar: ilova, uchta tayyor savol va obuna */
+export function startKeyboard(lang: Lang) {
+  const t = START[lang];
+  const ex = (id: ExampleId) => ({ text: t.examples[id].label, callback_data: `ex:${id}` });
+  return { inline_keyboard: [[{ text: t.open, web_app: { url: MINI_APP_URL } }], [ex('wage'), ex('aliment')], [ex('debt'), { text: t.sub, callback_data: 'sub' }]] };
+}
+export const startText = (lang: Lang) => START[lang].hello;
+const roleKeyboard = (lang: Lang) => ({ inline_keyboard: (Object.keys(START[lang].roles) as Role[]).map((r) => [{ text: START[lang].roles[r], callback_data: `role:${r}` }]) });
 
 /** Telegram bir yangilanishni qayta yuborsa (javob kechiksa), ikkinchi marta ishlanmaydi */
 async function firstTime(updateId: number | undefined): Promise<boolean> {
@@ -74,7 +128,7 @@ export function subscriptionText(card: string, owner: string): string {
 export function accountText(acc: { plan?: string; proUntil?: number } | undefined, now = Date.now()): string {
   return isPro(acc, now)
     ? `👤 <b>Hisobingiz</b>\n\nObuna: faol ✅\nAmal qilish muddati: ${formatDate(acc!.proUntil!)} gacha.`
-    : "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\nJonli ovozli suhbat va cheklovsiz savollar uchun obunani yoqing.";
+    : "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\n30 daqiqa jonli suhbat va ko'proq savol uchun obunani yoqing.";
 }
 
 export function adminCaption(p: Payment): string {
@@ -175,6 +229,23 @@ export async function handleUpdate(u: Update): Promise<void> {
       await resetChat(cb.from.id);
       return void (await say(chatId, 'Yangi suhbat boshlandi. Muammoingizni yozing yoki ovozli xabar yuboring.'));
     }
+    const lang = langOf(cb.from);
+    const example = /^ex:(wage|aliment|debt)$/.exec(cb.data || '');
+    if (example) {
+      // Tayyor savol: foydalanuvchi o'zi yozgandek ko'rsatiladi va Davo javob beradi
+      const ask = START[lang].examples[example[1] as ExampleId].ask;
+      await say(chatId, `«${esc(ask)}»`);
+      return void (await chatText(chatId, cb.from.id, ask));
+    }
+    const role = /^role:(citizen|lawyer|business)$/.exec(cb.data || '');
+    if (role) {
+      await setAccountRole(cb.from.id, role[1]);
+      await recordEvent('onboard', { detail: role[1] });
+      const text = `✅ ${START[lang].roles[role[1] as Role]}\n\n${START[lang].thanks}`;
+      const edited = cb.message ? ((await tg('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text })) as { ok: boolean }) : { ok: false };
+      if (!edited.ok) await say(chatId, text);
+      return;
+    }
     if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from));
     if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
     if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
@@ -195,8 +266,13 @@ export async function handleUpdate(u: Update): Promise<void> {
       return void (await say(msg.chat.id, ok ? "Siz endi Davo adminisiz ✅\nTo'lov cheklari shu yerga keladi. Boshqaruv: /admin" : "Havola eskirgan yoki noto'g'ri."));
     }
     if (param === 'sub') return void (await showSubscription(msg.chat.id, user));
-    const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg?v=${BUILD_TAG}`, caption: WELCOME, parse_mode: 'HTML', reply_markup: mainKeyboard })) as { ok: boolean };
-    if (!withPhoto.ok) await say(msg.chat.id, WELCOME, { reply_markup: mainKeyboard });
+    const lang = langOf(user);
+    const hello = { caption: startText(lang), parse_mode: 'HTML', reply_markup: startKeyboard(lang) };
+    const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg?v=${BUILD_TAG}`, ...hello })) as { ok: boolean };
+    if (!withPhoto.ok) await say(msg.chat.id, hello.caption, { reply_markup: hello.reply_markup });
+    // Kimligi hali noma'lum bo'lsa — bitta bosishda so'raymiz (advokat va fuqarolarni ajratish uchun)
+    const known = ((await getAccount(user.id)) as { role?: string } | undefined)?.role;
+    if (!known) await say(msg.chat.id, `<b>${START[lang].who}</b>`, { reply_markup: roleKeyboard(lang) });
     return;
   }
   if (text === '/yangi') {

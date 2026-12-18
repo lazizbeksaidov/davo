@@ -26,7 +26,7 @@ vi.mock('../src/server/bot-chat.js', () => ({
   chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
   resetChat: vi.fn(async () => void chat.reset++),
 }));
-vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
+vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
   let n = 0;
@@ -120,7 +120,30 @@ describe('bot oqimi', () => {
     await handleUpdate(msg({ text: '/start' }));
     const hello = sent.find((s) => s.method === 'sendPhoto')!;
     expect(hello.body.caption).toContain('Davo');
+    expect(hello.body.caption.length).toBeLessThan(260); // salom qisqa bo'lishi kerak
     expect(JSON.stringify(hello.body.reply_markup)).toContain('Obuna');
+    expect(JSON.stringify(hello.body.reply_markup)).toContain('ex:wage');
+    // Kimligi noma'lum — bitta savol
+    expect(sent.some((s) => s.method === 'sendMessage' && JSON.stringify(s.body.reply_markup || '').includes('role:lawyer'))).toBe(true);
+  });
+
+  it('rus tilidagi Telegram — ruscha salom', async () => {
+    await handleUpdate(msg({ text: '/start' }, { ...user, language_code: 'ru' } as U));
+    expect(sent.find((s) => s.method === 'sendPhoto')!.body.caption).toContain('Здравствуйте');
+  });
+
+  it('"Siz kimsiz?" javobi saqlanadi va qayta so\'ralmaydi', async () => {
+    await handleUpdate(cb('role:lawyer'));
+    expect(db.accounts.get(user.id)?.role).toBe('lawyer');
+    expect(sent.some((s) => s.method === 'editMessageText' && String(s.body.text).includes('Advokat'))).toBe(true);
+    sent.length = 0;
+    await handleUpdate(msg({ text: '/start' }));
+    expect(sent.some((s) => JSON.stringify(s.body.reply_markup || '').includes('role:'))).toBe(false);
+  });
+
+  it('tayyor savol tugmasi savolni Davoga yuboradi', async () => {
+    await handleUpdate(cb('ex:wage'));
+    expect(chat.text).toContain('Ikki oydan beri oyligimni berishmayapti');
   });
 
   it('oddiy matn va ovozli xabar savol sifatida Davoga boradi', async () => {
