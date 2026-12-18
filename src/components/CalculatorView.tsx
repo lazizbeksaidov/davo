@@ -1,7 +1,8 @@
 import { t } from '../i18n';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { BookOpen, FileText, Info } from 'lucide-react';
+import { BookOpen, FileText, Info, Lock, Zap } from 'lucide-react';
+import { BOT_USERNAME, useAccount } from '../account';
 import { CALCULATORS } from '../domain/calculators';
 import type { CalcResult } from '../domain/calculators/types';
 import { DOCUMENTS } from '../domain/documents';
@@ -10,7 +11,23 @@ import { Field } from './Field';
 
 export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(text: string): void }) {
   const calc = CALCULATORS[ws.id];
+  const account = useAccount();
   if (!calc) return null;
+  // Ta'til kalkulyatori — pullik tarifda (server ham natija bermaydi)
+  if (ws.id === 'tatil' && !account?.pro && !account?.admin)
+    return (
+      <div className="grid place-items-center gap-3 py-6 text-center">
+        <span className="on-gold grid size-16 place-items-center rounded-2xl bg-gold">
+          <Lock className="size-8" aria-hidden />
+        </span>
+        <p className="text-xl font-bold">{t('Bu kalkulyator Davo PRO tarifida')}</p>
+        <p className="max-w-xs leading-snug text-muted">{t("Ta'til puli, bo'shaganda kompensatsiya va necha kun ta'til tegishli ekanini amaldagi Mehnat kodeksi bo'yicha hisoblaydi.")}</p>
+        <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
+          <Zap className="size-5" aria-hidden /> {t('Obunani yoqish')} · <span className="whitespace-nowrap">29 000 {t("so'm")}</span>
+        </a>
+        <p className="text-sm text-muted">{t("3 ta do'stni taklif qilsangiz — 50% chegirma. Botda: /taklif")}</p>
+      </div>
+    );
   const r = calc.compute(ws.values);
   const result = 'missing' in r ? null : (r as CalcResult);
   const fields = calc.fields.filter((f) => !f.showIf || f.showIf(ws.values));

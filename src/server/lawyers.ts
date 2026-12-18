@@ -1,5 +1,6 @@
 // Advokatlar ro'yxati: advokat botda ro'yxatdan o'tadi → admin tasdiqlaydi → ilovadagi "Advokat topish"da ko'rinadi.
 import { LAW_AREAS, LAW_REGIONS, type LawyerCard } from '../domain/lawyers.js';
+import { extendUntil } from './billing.js';
 import { getDb } from './store.js';
 
 export type LawyerStatus = 'draft' | 'pending' | 'approved' | 'rejected';
@@ -43,8 +44,12 @@ export async function decideLawyer(tgId: number, approve: boolean): Promise<Lawy
   return d.runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data() as LawyerDoc | undefined;
     if (!cur || cur.status !== 'pending') return cur ?? null;
+    const accRef = d.doc(`accounts/${tgId}`);
+    const acc = (await tx.get(accRef)).data() as { proUntil?: number; lawyerGift?: boolean } | undefined;
     const next: LawyerDoc = { ...cur, status: approve ? 'approved' : 'rejected' };
     tx.set(ref, next);
+    // Ro'yxatga qo'shilgan advokatga 1 oylik PRO sovg'a (bir marta)
+    if (approve && !acc?.lawyerGift) tx.set(accRef, { plan: 'pro', proUntil: extendUntil(acc?.proUntil, Date.now()), lawyerGift: true }, { merge: true });
     return next;
   });
 }

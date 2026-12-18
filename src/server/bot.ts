@@ -138,7 +138,7 @@ const LAWFLOW: Record<Lang, { needUsername: string; area: string; region: string
     region: 'Qaysi hududda ishlaysiz?',
     sent: "Arizangiz qabul qilindi ✅ Tekshirilgach ro'yxatda ko'rinasiz — shu yerga xabar beramiz.",
     again: "Qaytadan boshlang: /advokat",
-    approved: "Siz Davo advokatlar ro'yxatiga qo'shildingiz ✅ Mijozlar sizga Telegram orqali yozadi.",
+    approved: "Siz Davo advokatlar ro'yxatiga qo'shildingiz ✅ Mijozlar sizga Telegram orqali yozadi.\n\n🎁 Sizga 1 oylik Davo PRO sovg'a qilindi.",
     rejected: "Arizangiz hozircha tasdiqlanmadi. Savol bo'lsa, shu yerga yozing.",
     need: "So'rovingiz qabul qilindi ✅ Mos advokat topilganda shu yerga yozamiz. Ilovadagi «Advokat» bo'limida ro'yxatni ham ko'rishingiz mumkin.",
   },
@@ -148,7 +148,7 @@ const LAWFLOW: Record<Lang, { needUsername: string; area: string; region: string
     region: 'В каком регионе вы работаете?',
     sent: 'Заявка принята ✅ После проверки вы появитесь в списке — сообщим здесь.',
     again: 'Начните заново: /advokat',
-    approved: 'Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram.',
+    approved: 'Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram.\n\n🎁 Вам подарен 1 месяц Davo PRO.',
     rejected: 'Заявка пока не подтверждена. Если есть вопросы, напишите сюда.',
     need: 'Запрос принят ✅ Когда найдём подходящего адвоката, напишем сюда. Список также есть в разделе «Адвокат» в приложении.',
   },
@@ -158,7 +158,7 @@ const LAWFLOW: Record<Lang, { needUsername: string; area: string; region: string
     region: 'Which region do you work in?',
     sent: 'Application received ✅ After a check you will appear in the list — we will tell you here.',
     again: 'Start again: /advokat',
-    approved: 'You are now in the Davo lawyers list ✅ Clients will write to you on Telegram.',
+    approved: 'You are now in the Davo lawyers list ✅ Clients will write to you on Telegram.\n\n🎁 You have 1 month of Davo PRO as a gift.',
     rejected: 'Your application is not approved yet. Write here if you have questions.',
     need: 'Request received ✅ We will write here when we find a suitable lawyer. You can also see the list in the “Lawyer” section of the app.',
   },
@@ -172,9 +172,9 @@ export function lawyerAdminText(l: LawyerDoc): string {
 }
 
 const LAWYER: Record<Lang, { offer: string; join: string; thanks: string }> = {
-  uz: { offer: "Davo foydalanuvchilari murakkab ishlarda advokat so'raydi. Ilovadagi «Advokat topish» ro'yxatiga qo'shilishni xohlaysizmi? Bepul.", join: "✅ Ha, ro'yxatga qo'shing", thanks: "Rahmat! Advokatlar ro'yxatiga yozildingiz. Ishga tushganda shu yerga xabar beramiz." },
-  ru: { offer: 'Пользователи Davo в сложных делах просят адвоката. Хотите попасть в список «Найти адвоката» в приложении? Бесплатно.', join: '✅ Да, добавьте меня', thanks: 'Спасибо! Вы в списке адвокатов. Когда запустим, напишем сюда.' },
-  en: { offer: 'Davo users ask for a lawyer in complex cases. Would you like to be listed in “Find a lawyer” in the app? It is free.', join: '✅ Yes, add me', thanks: 'Thank you! You are on the lawyers list. We will message you here when it launches.' },
+  uz: { offer: "Davo foydalanuvchilari murakkab ishlarda advokat so'raydi. Ilovadagi «Advokat» ro'yxatiga qo'shilishni xohlaysizmi? Bepul, ustiga 1 oylik Davo PRO sovg'a.", join: "✅ Ha, ro'yxatga qo'shing", thanks: "Rahmat! Advokatlar ro'yxatiga yozildingiz. Ishga tushganda shu yerga xabar beramiz." },
+  ru: { offer: 'Пользователи Davo в сложных делах просят адвоката. Хотите попасть в список «Адвокат» в приложении? Бесплатно, плюс 1 месяц Davo PRO в подарок.', join: '✅ Да, добавьте меня', thanks: 'Спасибо! Вы в списке адвокатов. Когда запустим, напишем сюда.' },
+  en: { offer: 'Davo users ask for a lawyer in complex cases. Would you like to be listed under “Lawyer” in the app? It is free, plus 1 month of Davo PRO as a gift.', join: '✅ Yes, add me', thanks: 'Thank you! You are on the lawyers list. We will message you here when it launches.' },
 };
 const FILE_ASK: Record<Lang, { q: string; pay: string; doc: string; again: string }> = {
   uz: { q: 'Bu nima?', pay: "💳 To'lov cheki", doc: '📄 Hujjat — tekshirib bering', again: 'Faylni qayta yuboring.' },
@@ -216,7 +216,7 @@ export function subscriptionText(card: string, owner: string, price = SUB_PRICE,
   return (
     `⭐ <b>Davo obunasi — ${formatSum(price)} / ${SUB_DAYS} kun</b>\n` +
     (discount ? `🎁 50% chegirma: ${REF_NEEDED} ta do'st taklif qilganingiz uchun (odatdagi narx ${formatSum(SUB_PRICE)}).\n\n` : '\n') +
-    `• 30 daqiqa jonli ovozli suhbat\n• Hujjat tahlili to'liq: barcha xavflar, yetishmayotgan shartlar va nima qilish kerakligi\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n<i>Tez orada: «Oila» va «Advokat» tariflari.</i>\n\n` +
+    `• 30 daqiqa jonli ovozli suhbat\n• Hujjat tahlili to'liq: barcha xavflar, yetishmayotgan shartlar va nima qilish kerakligi\n• Ta'til kalkulyatori: ta'til puli, bo'shaganda kompensatsiya\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n<i>Tez orada: «Oila» va «Advokat» tariflari.</i>\n\n` +
     (discount ? '' : `🎁 ${REF_NEEDED} ta do'stni taklif qilsangiz — 50% chegirma: /taklif\n\n`) +
     `<b>To'lash:</b>\n1. Shu kartaga ${formatSum(price)} o'tkazing:\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
     "2. Chek rasmini (skrinshot) shu yerga yuboring.\n\nChekni tekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida."

@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { AnimatePresence, motion } from 'motion/react';
-import { Calculator, FileSearch, FileText, Landmark, ListChecks, Scale, X } from 'lucide-react';
+import { Calculator, FileSearch, FileText, FlaskConical, Landmark, ListChecks, Scale, X } from 'lucide-react';
 import { CALCULATORS } from '../domain/calculators';
 import { DOCUMENTS } from '../domain/documents';
 import { SERVICES } from '../domain/services';
@@ -9,13 +9,14 @@ import { CalculatorView } from './CalculatorView';
 import { DocumentView } from './DocumentView';
 import { GuideView } from './GuideView';
 import { AnalysisView } from './AnalysisView';
+import { LabView } from './LabView';
 import { ANALYSIS_LABELS } from '../domain/analysis';
 import { getLang } from '../lang';
 import { GUIDE_LABELS } from '../domain/guide';
 import { LawyerView, ServiceView } from './ServiceLawyerViews';
 
-export const ICON: Record<WorkspaceKind, typeof Calculator> = { calculator: Calculator, document: FileText, service: Landmark, lawyer: Scale, guide: ListChecks, analysis: FileSearch };
-const KIND_LABEL: Record<WorkspaceKind, string> = { calculator: 'Kalkulyator', document: 'Hujjat', service: 'Rasmiy xizmat', lawyer: 'Advokat', guide: "Qo'llanma", analysis: 'Hujjat tahlili' };
+export const ICON: Record<WorkspaceKind, typeof Calculator> = { calculator: Calculator, document: FileText, service: Landmark, lawyer: Scale, guide: ListChecks, analysis: FileSearch, lab: FlaskConical };
+const KIND_LABEL: Record<WorkspaceKind, string> = { calculator: 'Kalkulyator', document: 'Hujjat', service: 'Rasmiy xizmat', lawyer: 'Advokat', guide: "Qo'llanma", analysis: 'Hujjat tahlili', lab: 'Sinovda' };
 
 export function titleOf(ws: WS) {
   if (ws.kind === 'calculator') return t(CALCULATORS[ws.id]?.title ?? ws.id);
@@ -23,6 +24,7 @@ export function titleOf(ws: WS) {
   if (ws.kind === 'service') return t(SERVICES[ws.id]?.title ?? ws.id);
   if (ws.kind === 'guide') return ws.guide?.title ?? "Qo'llanma";
   if (ws.kind === 'analysis') return ws.analysis?.data?.docType ?? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].upload;
+  if (ws.kind === 'lab') return ws.id === 'draft' ? t("Sudga da'vo ariza") : t('Stenogramma');
   return t('Advokatga ulanish');
 }
 
@@ -72,6 +74,7 @@ export function WorkspacePanel(props: {
           {ws.kind === 'lawyer' && <LawyerView ws={ws} />}
           {ws.kind === 'guide' && <GuideView ws={ws} />}
           {ws.kind === 'analysis' && <AnalysisView ws={ws} onAsk={props.onAsk} />}
+          {ws.kind === 'lab' && <LabView ws={ws} />}
         </motion.div>
       </AnimatePresence>
     </div>

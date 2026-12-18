@@ -2,7 +2,7 @@
 // { widget: {...Login Widget ma'lumoti}, uid? } yoki { initData: "...", uid? } → { user, session }
 import { allow, tooMany } from '../src/server/ratelimit.js';
 import { upsertAccount } from '../src/server/store.js';
-import { getAccount, isPro } from '../src/server/billing.js';
+import { adminIds, getAccount, isPro } from '../src/server/billing.js';
 import { displayName, makeSession, telegramEnabled, verifyInitData, verifySession, verifyWidget } from '../src/server/telegram.js';
 
 export async function POST(req: Request) {
@@ -20,7 +20,9 @@ export async function POST(req: Request) {
     const tgId = verifySession(body.session);
     if (!tgId) return Response.json({ error: 'session' }, { status: 401 });
     const acc = await getAccount(tgId).catch(() => undefined);
-    return Response.json({ pro: isPro(acc), proUntil: isPro(acc) ? acc!.proUntil : null }, { headers: { 'Cache-Control': 'no-store' } });
+    // admin: sinovdagi vositalar (AI ariza, stenogramma) faqat adminlarga ochiq; ular PRO imkoniyatlarini ham ko'radi
+    const admin = (await adminIds().catch(() => [] as number[])).includes(tgId);
+    return Response.json({ pro: isPro(acc) || admin, proUntil: isPro(acc) ? acc!.proUntil : null, admin }, { headers: { 'Cache-Control': 'no-store' } });
   }
   const viaMiniApp = typeof body.initData === 'string';
   const user = viaMiniApp ? verifyInitData(body.initData!) : body.widget ? verifyWidget(body.widget) : null;

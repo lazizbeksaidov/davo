@@ -1,5 +1,6 @@
 import { t } from '../i18n';
-import { AlarmClock, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { AlarmClock, ArrowRight, ArrowUpRight, Lock } from 'lucide-react';
+import { useAccount } from '../account';
 import { CALCULATORS } from '../domain/calculators';
 import type { Workspace } from '../store';
 
@@ -15,6 +16,7 @@ const tools = Object.values(others).sort((a, b) => (tiles[a.id]?.order ?? Infini
 
 export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
   const open = (id: string) => onOpen({ kind: 'calculator', id, values: {} });
+  const account = useAccount();
 
   return (
     <>
@@ -33,7 +35,13 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
       <div className="mt-3 grid grid-cols-2 gap-3">
         {tools.map(({ id, title, category }) => (
           <button key={id} type="button" onClick={() => open(id)} className={`tint-${category} tint-glow card relative flex flex-col items-start px-3 py-2.5 text-left hover:border-(--tint)`}>
-            <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
+            {id === 'tatil' && !account?.pro && !account?.admin ? (
+              <span className="on-gold absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-bold">
+                <Lock size={11} aria-hidden /> PRO
+              </span>
+            ) : (
+              <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
+            )}
             <span className="relative">
               <img src={`/img/cat-${category}.webp`} alt="" className="size-16 object-contain" />
               {/* Aliment rasmi ustida soat: bu — kechikkan aliment uchun hisob */}

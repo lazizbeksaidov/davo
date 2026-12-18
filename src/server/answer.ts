@@ -22,7 +22,19 @@ export function cleanTurns(raw: unknown): ChatTurn[] {
     .map((m) => ({ role: m.role, text: maskPII(m.text.slice(0, MAX_LEN)) }));
 }
 
-export async function answer(messages: ChatTurn[], ws?: OpenTool, preferred?: Lang): Promise<{ reply: string; actions: Action[]; source: 'llm' | 'fallback'; lang: Lang }> {
+const PRO_ONLY: Record<Lang, string> = {
+  uz: "Ta'til kalkulyatori Davo PRO tarifida ochiladi. Obunani Telegram botda yoqishingiz mumkin.",
+  ru: 'Калькулятор отпускных доступен в тарифе Davo PRO. Подписку можно оформить в Telegram-боте.',
+  en: 'The vacation calculator is part of Davo PRO. You can subscribe in the Telegram bot.',
+};
+
+/** PRO bo'lmagan foydalanuvchiga pullik vosita natijasi berilmaydi: javob almashtiriladi, ekranda qulflangan oyna ochiladi */
+function gate<T extends { reply: string; actions: Action[] }>(out: T, lang: Lang, pro: boolean): T {
+  if (pro || !out.actions.some((a) => a.type === 'open_calculator' && a.id === 'tatil')) return out;
+  return { ...out, reply: PRO_ONLY[lang], actions: out.actions.map((a) => (a.type === 'open_calculator' && a.id === 'tatil' ? { ...a, values: {} } : a)) };
+}
+
+export async function answer(messages: ChatTurn[], ws?: OpenTool, preferred?: Lang, pro = false): Promise<{ reply: string; actions: Action[]; source: 'llm' | 'fallback'; lang: Lang }> {
   const lang = chatLang(messages.filter((m) => m.role === 'user').map((m) => m.text), preferred);
   const context = ws?.id
     ? `\n\nHozir ekranda ochiq: ${ws.kind} "${ws.id}", maydonlar: ${maskPII(JSON.stringify(ws.values || {})).slice(0, 1500)}. Yangi ma'lumot kelsa, shu vositani yangi qiymatlar bilan qayta chaqir.`
@@ -36,10 +48,10 @@ export async function answer(messages: ChatTurn[], ws?: OpenTool, preferred?: La
       if (r.action) out.actions.push(r.action);
     }
     if (!out.reply && !out.actions.length) throw new Error('empty');
-    return { ...out, source: 'llm', lang };
+    return { ...gate(out, lang, pro), source: 'llm', lang };
   } catch (e) {
     console.error('agent llm failed:', String(e).slice(0, 300));
     const userText = messages.filter((m) => m.role === 'user').map((m) => m.text).join('. ');
-    return { ...fallbackAgent(userText, last, ws), source: 'fallback', lang };
+    return { ...gate(fallbackAgent(userText, last, ws), lang, pro), source: 'fallback', lang };
   }
 }

@@ -13,6 +13,8 @@ export interface Account {
   /** Obuna faol (serverdan yangilanadi) */
   pro?: boolean;
   proUntil?: number | null;
+  /** Admin: sinovdagi vositalar ochiq */
+  admin?: boolean;
 }
 
 const KEY = 'davo_account';
@@ -92,7 +94,7 @@ export async function refreshAccount(): Promise<void> {
     if (res.status === 401) return write(null); // sessiya eskirgan
     if (!res.ok) return;
     const j = await res.json();
-    if (j.pro !== acc.pro || j.proUntil !== acc.proUntil) write({ ...acc, pro: !!j.pro, proUntil: j.proUntil ?? null });
+    if (j.pro !== acc.pro || j.proUntil !== acc.proUntil || !!j.admin !== !!acc.admin) write({ ...acc, pro: !!j.pro, proUntil: j.proUntil ?? null, admin: !!j.admin });
   } catch {
     /* tarmoq xatosi — keyingi safar */
   }

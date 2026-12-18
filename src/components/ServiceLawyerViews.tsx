@@ -1,9 +1,12 @@
+import { BOT_USERNAME } from '../account';
+import { LAW_AREAS, type LawyerCard } from '../domain/lawyers';
+import { getLang } from '../lang';
 import { t } from '../i18n';
-import { useState } from 'react';
-import { Check, Copy, ExternalLink, Landmark, Scale } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, ExternalLink, Landmark, Scale, Send } from 'lucide-react';
 import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
-import { track } from '../analytics';
+import { api, track } from '../analytics';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -33,9 +36,26 @@ export function ServiceView({ ws }: { ws: Workspace }) {
   );
 }
 
+/** Agent aytgan soha → advokatlar ro'yxatidagi yo'nalish */
+const AREA_MAP: Record<string, string> = { oila: 'oila', mehnat: 'mehnat', qarz: 'fuqarolik', "iste'molchi": 'fuqarolik', 'uy-joy': 'uy', jinoyat: 'jinoyat' };
+
 export function LawyerView({ ws }: { ws: Workspace }) {
   const [copied, setCopied] = useState(false);
   const summary = ws.summary || '';
+  // Muammo sohasiga mos tasdiqlangan advokatlar (ro'yxat bo'sh bo'lsa — so'rov qoldirish tugmasi)
+  const [lawyers, setLawyers] = useState<LawyerCard[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api('/api/lawyers')
+      .then((r) => (r.ok ? r.json() : { lawyers: [] }))
+      .then((j: { lawyers?: LawyerCard[] }) => alive && setLawyers(j.lawyers ?? []))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const want = AREA_MAP[ws.id.trim().toLowerCase().replace(/[‘’ʻ`]/g, "'")];
+  const matched = (want ? lawyers.filter((l) => l.area === want) : lawyers).slice(0, 4);
   return (
     <div className="grid gap-5">
       <div className="rounded-3xl bg-deep p-6 text-white">
@@ -51,9 +71,28 @@ export function LawyerView({ ws }: { ws: Workspace }) {
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? t('Nusxalandi') : t('Nusxalash')}
         </button>
       </div>
-      <div className="rounded-3xl border-2 border-dashed border-gold bg-gold-soft/40 p-5 text-lg">
-        {t("Tasdiqlangan advokatlar ro'yxati «Advokat» bo'limida. Mosini topmasangiz, botda so'rov qoldiring — xulosani advokatga yuborishingiz mumkin.")}
-      </div>
+      {matched.length > 0 ? (
+        <div className="grid gap-2.5">
+          <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{t('Shu yo‘nalishdagi advokatlar')}</p>
+          {matched.map((l) => (
+            <a key={l.username} href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" onClick={() => track('lawyer_request', ws.id)} className="card flex items-center gap-3 p-3.5">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-mint font-bold text-leaf">{l.name.slice(0, 1).toUpperCase()}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate leading-tight font-bold">{l.name}</span>
+                <span className="block text-[0.9rem] text-muted">
+                  {LAW_AREAS[l.area]?.[getLang()] ?? l.area} · {l.region}
+                </span>
+              </span>
+              <Send className="size-5 shrink-0 text-leaf" aria-hidden />
+            </a>
+          ))}
+          <p className="text-sm leading-snug text-muted">{t("Xulosani nusxalab, advokatga Telegram orqali yuboring. Davo advokatlar uchun kafolat bermaydi.")}</p>
+        </div>
+      ) : (
+        <a href={`https://t.me/${BOT_USERNAME}?start=need`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-center text-lg leading-tight font-bold">
+          <Send className="size-5 shrink-0" aria-hidden /> {t("Advokat kerak — so'rov qoldirish")}
+        </a>
+      )}
       <a href={SERVICES.huquqiy_portal.url} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-ink px-6 py-4 text-lg font-bold">
         {t('Bepul davlat huquqiy yordami')} <ExternalLink className="h-5 w-5" />
       </a>

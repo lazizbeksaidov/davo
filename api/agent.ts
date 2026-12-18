@@ -3,7 +3,9 @@ import { CALCULATORS } from '../src/domain/calculators/index.js';
 import { DOCUMENTS } from '../src/domain/documents.js';
 import { asLang } from '../src/domain/lang.js';
 import { answer, cleanTurns, type OpenTool } from '../src/server/answer.js';
+import { adminIds, getAccount, isPro } from '../src/server/billing.js';
 import { allow, LIMITS, tooMany, withinBudget } from '../src/server/ratelimit.js';
+import { verifySession } from '../src/server/telegram.js';
 import { recordEvent } from '../src/server/store.js';
 
 /** Mijoz yuborgan "ochiq vosita": faqat mavjud kalkulyator yoki hujjat, maydonlari ham faqat o'sha vositaniki */
@@ -39,7 +41,10 @@ export async function POST(req: Request) {
   if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   const messages = cleanTurns(body.messages);
   if (!messages.length || messages[messages.length - 1].role !== 'user') return json({ error: 'no user message' }, 400);
-  const out = await answer(messages, knownTool(body.workspace), asLang(body.lang));
+  // Obuna holati: ayrim vositalar (ta'til kalkulyatori) faqat PRO yoki admin uchun
+  const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
+  const pro = tgId ? isPro(await getAccount(tgId).catch(() => undefined)) || (await adminIds().catch(() => [] as number[])).includes(tgId) : false;
+  const out = await answer(messages, knownTool(body.workspace), asLang(body.lang), pro);
   recordEvent(out.source === 'llm' ? 'agent_request' : 'agent_fallback').catch(() => {});
   return json(out);
 }

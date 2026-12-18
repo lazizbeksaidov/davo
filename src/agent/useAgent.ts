@@ -23,6 +23,10 @@ const KIND: Record<Action['type'], WorkspaceKind> = {
   check_document: 'analysis',
 };
 
+/** Ta'til kalkulyatori faqat PRO (yoki admin) uchun */
+export const TATIL_LOCK_SAY = "Ta'til kalkulyatori Davo PRO tarifida ochiladi. Obunani Telegram botda yoqishingiz mumkin.";
+const canUse = (name: string, args: Record<string, unknown>) => !(name === 'open_calculator' && args.id === 'tatil') || !!getAccount()?.pro || !!getAccount()?.admin;
+
 /** Statistikaga: qaysi vosita ochildi */
 const trackAction = (a: Action) =>
   a.type === 'connect_lawyer' ? track('lawyer_request', a.area) : a.type === 'open_service' ? track('service_open', a.id) : track('tool_open', a.type === 'show_guide' ? 'guide' : a.type === 'check_document' ? 'analysis' : a.id);
@@ -178,6 +182,11 @@ export function useAgent() {
       onTurnDone: () => dispatch({ t: 'live_done' }),
       onToolCall: (name, args) => {
         const cur = stateRef.current.workspace;
+        // Jonli suhbatda vosita brauzerda bajariladi: PRO bo'lmasa ta'til hisobi berilmaydi, ekranda qulflangan oyna ochiladi
+        if (!canUse(name, args)) {
+          void applyAction({ type: 'open_calculator', id: 'tatil', values: {} });
+          return { error: 'Bu vosita faqat Davo PRO tarifida. Foydalanuvchiga obuna kerakligini qisqa ayt, hisoblama.' };
+        }
         const r = executeTool(name, args, { openId: cur?.id, prev: cur?.values, lang: getLang() });
         if (r.action) {
           trackAction(r.action);

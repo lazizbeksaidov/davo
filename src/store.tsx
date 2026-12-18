@@ -5,7 +5,7 @@ import type { Analysis } from './domain/analysis';
 import type { Guide } from './domain/guide';
 import type { Lang } from './domain/lang';
 
-export type WorkspaceKind = 'calculator' | 'document' | 'service' | 'lawyer' | 'guide' | 'analysis';
+export type WorkspaceKind = 'calculator' | 'document' | 'service' | 'lawyer' | 'guide' | 'analysis' | 'lab';
 
 export interface AnalysisState {
   status: 'idle' | 'loading' | 'ready' | 'error';

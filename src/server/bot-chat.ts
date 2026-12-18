@@ -117,9 +117,9 @@ const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
   inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
 });
 
-async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean) {
+async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean, pro = false) {
   s.messages.push({ role: 'user', text: userText });
-  const out = await answer(cleanTurns(s.messages), s.ws);
+  const out = await answer(cleanTurns(s.messages), s.ws, undefined, pro);
   const lang = out.lang;
   s.ws = applyActions(s.ws, out.actions);
   const reply = forChat(out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.");
@@ -178,7 +178,7 @@ export async function chatText(chatId: number, tgId: number, text: string) {
   if (quotaLeft(s, 'text', isPro(acc)) <= 0 || !(await takeQuota(tgId, 'text', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text', isPro(acc)), reply_markup: limitKeyboard }));
   s.text++;
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-  await respond(chatId, tgId, s, text.slice(0, 1500), false);
+  await respond(chatId, tgId, s, text.slice(0, 1500), false, isPro(acc));
 }
 
 export async function chatVoice(chatId: number, tgId: number, voice: { file_id: string; duration?: number; mime_type?: string }) {
@@ -196,5 +196,5 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   }
   s.voice++;
   await tg('sendMessage', { chat_id: chatId, text: `🎙 «${heard.text}»` });
-  await respond(chatId, tgId, s, heard.text.slice(0, 1500), true);
+  await respond(chatId, tgId, s, heard.text.slice(0, 1500), true, isPro(acc));
 }

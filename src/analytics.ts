@@ -17,9 +17,19 @@ export function uid(): string {
   }
 }
 
+/** Kirgan foydalanuvchi sessiyasi: server obuna (PRO) holatini shundan biladi */
+function sessionHeader(): Record<string, string> {
+  try {
+    const s = JSON.parse(localStorage.getItem('davo_account') || 'null')?.session;
+    return typeof s === 'string' ? { 'X-Davo-Session': s } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** API so'rovi: brauzer ID sarlavhasi bilan (limit har foydalanuvchiga alohida hisoblanishi uchun) */
 export function api(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(path, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'X-Davo-Uid': uid() } });
+  return fetch(path, { ...init, headers: { ...sessionHeader(), ...(init.headers as Record<string, string> | undefined), 'X-Davo-Uid': uid() } });
 }
 
 export type ClientEvent = 'visit' | 'message_text' | 'message_voice' | 'tool_open' | 'doc_download' | 'doc_print' | 'service_open' | 'lawyer_request' | 'onboard';

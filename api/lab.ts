@@ -1,0 +1,48 @@
+// POST /api/lab?tool=draft|steno — sinovdagi vositalar. Hozircha faqat adminlar uchun ochiq (boshqalarga 403).
+//   draft: { situation } → { doc }   — erkin vaziyatdan da'vo ariza qoralamasi
+//   steno: audio fayl (tanasi) → { text, summary }
+import { asLang } from '../src/domain/lang.js';
+import { adminIds } from '../src/server/billing.js';
+import { AUDIO_TYPES, draftClaim, transcribeAudio } from '../src/server/labs.js';
+import { allow, tooMany, withinBudget } from '../src/server/ratelimit.js';
+import { recordEvent } from '../src/server/store.js';
+import { verifySession } from '../src/server/telegram.js';
+
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+const MAX_AUDIO = 4 * 1024 * 1024;
+
+export async function POST(req: Request) {
+  if (!(await allow(req, [{ name: 'lab-10m', max: 10, windowSec: 600 }]))) return tooMany();
+  const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
+  if (!tgId) return json({ error: 'login' }, 401);
+  if (!(await adminIds().catch(() => [] as number[])).includes(tgId)) return json({ error: 'locked' }, 403);
+  if (!(await withinBudget('analyze'))) return tooMany();
+  const url = new URL(req.url);
+  const tool = url.searchParams.get('tool');
+  const lang = asLang(url.searchParams.get('lang')) ?? 'uz';
+
+  if (tool === 'draft') {
+    let body: { situation?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: 'bad json' }, 400);
+    }
+    const situation = body && typeof body.situation === 'string' ? body.situation.trim() : '';
+    if (situation.length < 40) return json({ error: 'short' }, 400);
+    const r = await draftClaim(situation);
+    recordEvent('error' in r ? 'analyze_fail' : 'analyze', { detail: 'draft' }).catch(() => {});
+    return 'error' in r ? json(r, r.error === 'not_claim' ? 422 : 502) : json(r);
+  }
+  if (tool === 'steno') {
+    const mime = AUDIO_TYPES[(req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()];
+    if (!mime) return json({ error: 'type' }, 415);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (bytes.length > MAX_AUDIO) return json({ error: 'size' }, 413);
+    if (bytes.length < 2000) return json({ error: 'short' }, 400);
+    const r = await transcribeAudio(bytes, mime, lang);
+    recordEvent(r ? 'analyze' : 'analyze_fail', { detail: 'steno' }).catch(() => {});
+    return r ? json(r) : json({ error: 'failed' }, 502);
+  }
+  return json({ error: 'tool' }, 400);
+}

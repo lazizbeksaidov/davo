@@ -27,7 +27,10 @@ const SAMPLES: Record<string, CalcValues[]> = {
 const EXTRA = [
   'Qarz foizi', 'Kechiktirilgan qarz', 'Davlat boji', 'Sudga ariza berish', 'Aliment qarzi penyasi', 'Kechikkan har kun uchun 0,1%', 'Ta’til', 'Puli, kompensatsiya, kunlar',
   'Aliment undirish', 'Qarzni undirish', 'Ish haqini talab qilish', 'Ijara garovini qaytarish', 'Sotuvchiga shikoyat',
-  'Kalkulyator', 'Hujjat', 'Rasmiy xizmat', 'Advokat', "Qo'llanma", 'Hujjat tahlili', "Yana 5 ta ma'lumot kerak",
+  'Kalkulyator', 'Hujjat', 'Rasmiy xizmat', 'Advokat', "Qo'llanma", 'Hujjat tahlili', "Yana 5 ta ma'lumot kerak", 'Sinovda',
+  "Sudga da'vo ariza", 'Har qanday vaziyat uchun AI tuzadi', 'Stenogramma', 'Audio yozuvni matnga aylantiradi',
+  "Juda qisqa. Vaziyatni to'liqroq yozing yoki uzunroq yozuv yuklang.", 'Fayl 4 MB dan katta. Qisqaroq yozuv tanlang.', 'Bu turdagi fayl qabul qilinmaydi. MP3, M4A, OGG yoki WAV yuklang.',
+  "Bu vaziyat bo'yicha da'vo ariza tuzib bo'lmadi. Aniqroq yozing.", 'Bu vosita hali ishlab chiqilmoqda.', 'Avval Telegram orqali kiring.', "Bajarib bo'lmadi. Qayta urinib ko'ring.",
 ];
 
 export function collectKeys(): string[] {
