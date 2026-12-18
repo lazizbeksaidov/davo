@@ -92,6 +92,19 @@ export async function setAccountRole(tgId: number, role: string) {
   if (d) await d.doc(`accounts/${tgId}`).set({ role }, { merge: true });
 }
 
+/** Advokat mijoz so'rovlarini olishga rozi (ro'yxat ochilganda xabar berish uchun) */
+export async function markLawyerLead(tgId: number) {
+  const d = await getDb();
+  if (d) await d.doc(`accounts/${tgId}`).set({ lawyerLead: true, lawyerLeadAt: Date.now() }, { merge: true });
+}
+
+/** Hisoblar soni: maydon qiymati bo'yicha (admin hisoboti uchun) */
+export async function countAccounts(field: 'role' | 'lawyerLead', value: string | boolean): Promise<number> {
+  const d = await getDb();
+  if (!d) return 0;
+  return (await d.collection('accounts').where(field, '==', value).count().get()).data().count;
+}
+
 /** Ro'yxatdan o'tgan foydalanuvchining faolligi */
 export async function touchAccount(tgId: number) {
   const d = await getDb();

@@ -1,6 +1,6 @@
 // Profil: hisob, tarif, til va ko'rinish, yordam. Matnlar uch tilda.
 import { useState } from 'react';
-import { ChevronRight, Crown, Languages, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
+import { ChevronRight, Crown, Languages, ScrollText, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import { ROLE_TEXT } from '../components/Onboarding';
 import { LANGS, type Lang } from '../domain/lang';
@@ -11,15 +11,15 @@ import { toggleTheme, useTheme } from '../theme';
 const PRICE = "29 000 so'm";
 const SITE = 'https://davo-rho.vercel.app';
 
-const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: string; freeHint: string; pro: string; proHint: string; until: string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
+const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: string; freeHint: string; pro: string; proHint: string; until: string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
   uz: {
     guest: 'Mehmon',
     login: 'Telegram orqali kirish',
     plan: 'Tarifingiz',
     free: 'Bepul',
-    freeHint: 'Jonli suhbat: 3 daqiqa, kirgach yana 5 daqiqa',
+    freeHint: 'Jonli suhbat 3 daqiqa, hujjat tahlili qisqa',
     pro: 'Davo PRO',
-    proHint: '30 daqiqa jonli suhbat',
+    proHint: "30 daqiqa jonli suhbat, to'liq hujjat tahlili",
     until: 'gacha faol',
     upgrade: 'Obuna',
     general: 'Umumiy',
@@ -27,6 +27,7 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     who: 'Men',
     help: 'Yordam',
     how: 'Davo qanday ishlaydi',
+    terms: 'Foydalanish shartlari',
     bot: 'Telegram bot',
     botHint: 'Savol, obuna va yordam',
     share: 'Ulashish',
@@ -40,9 +41,9 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     login: 'Войти через Telegram',
     plan: 'Ваш тариф',
     free: 'Бесплатный',
-    freeHint: 'Живой разговор: 3 минуты, после входа ещё 5 минут',
+    freeHint: 'Живой разговор 3 минуты, краткий анализ документов',
     pro: 'Davo PRO',
-    proHint: '30 минут живого разговора',
+    proHint: '30 минут живого разговора, полный анализ документов',
     until: 'активен до',
     upgrade: 'Подписка',
     general: 'Общее',
@@ -50,6 +51,7 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     who: 'Я',
     help: 'Помощь',
     how: 'Как работает Davo',
+    terms: 'Условия использования',
     bot: 'Telegram-бот',
     botHint: 'Вопросы, подписка и помощь',
     share: 'Поделиться',
@@ -63,9 +65,9 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     login: 'Sign in with Telegram',
     plan: 'Your plan',
     free: 'Free',
-    freeHint: 'Live voice: 3 minutes, 5 more after sign-in',
+    freeHint: '3 minutes of live voice, short document check',
     pro: 'Davo PRO',
-    proHint: '30 minutes of live voice',
+    proHint: '30 minutes of live voice, full document check',
     until: 'active until',
     upgrade: 'Subscribe',
     general: 'General',
@@ -73,6 +75,7 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     who: 'I am',
     help: 'Help',
     how: 'How Davo works',
+    terms: 'Terms of use',
     bot: 'Telegram bot',
     botHint: 'Questions, subscription and help',
     share: 'Share',
@@ -186,6 +189,13 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
 
       <h2 className={heading}>{T.help}</h2>
       <div className="card divide-y divide-sand px-4 font-semibold">
+        <a href="/shartlar" className={row}>
+          <span className={badge}>
+            <ScrollText size={20} aria-hidden />
+          </span>
+          {T.terms}
+          <ChevronRight size={20} className="ml-auto shrink-0 text-muted" aria-hidden />
+        </a>
         <a href={`https://t.me/${BOT_USERNAME}`} target="_blank" rel="noreferrer" className={row}>
           <span className={badge}>
             <Send size={20} aria-hidden />

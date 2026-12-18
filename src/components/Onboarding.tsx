@@ -78,6 +78,8 @@ const TEXT: Record<Lang, { langTitle: string; langSub: string; whatTitle: string
   },
 };
 
+const TERMS_LINK: Record<Lang, string> = { uz: 'Foydalanish shartlari', ru: 'Условия использования', en: 'Terms of use' };
+
 const STEPS = 2; // til, keyin toifa — tanishtiruv ekranlari olib tashlangan: foydalanuvchi tezroq ishga kirishadi
 
 const SAMPLE = {
@@ -234,7 +236,12 @@ export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone
                     <Choice key={r} lang={lang} role={r} active={role === r} onSelect={() => setRole(r)} />
                   ))}
                 </div>
-                <p className="mt-5 text-[14px] leading-[1.5] text-balance text-muted">{T.consent}</p>
+                <p className="mt-5 text-[14px] leading-[1.5] text-balance text-muted">
+                  {T.consent}{' '}
+                  <a href="/shartlar" target="_blank" rel="noreferrer" className="font-semibold text-leaf underline underline-offset-2">
+                    {TERMS_LINK[lang]}
+                  </a>
+                </p>
               </>
             )}
           </div>

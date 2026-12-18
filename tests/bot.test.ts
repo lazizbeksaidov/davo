@@ -19,14 +19,15 @@ vi.mock('../src/server/telegram.js', () => ({
   }),
   tgDownload: vi.fn(async (fileId: string) => new TextEncoder().encode('bytes-of-' + fileId)),
 }));
-const chat = { text: [] as string[], voice: [] as string[], reset: 0 };
+const chat = { text: [] as string[], voice: [] as string[], docs: [] as string[], reset: 0 };
+vi.mock('../src/server/bot-docs.js', () => ({ chatDocument: vi.fn(async (_c: number, _u: number, fileId: string) => void chat.docs.push(fileId)) }));
 vi.mock('../src/server/bot-chat.js', () => ({
   BOT_LIMITS: { free: { text: 5, voice: 3 }, pro: { text: 150, voice: 30 } },
   chatText: vi.fn(async (_c: number, _u: number, t: string) => void chat.text.push(t)),
   chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
   resetChat: vi.fn(async () => void chat.reset++),
 }));
-vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
+vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
   let n = 0;
@@ -71,6 +72,7 @@ beforeEach(() => {
   sent.length = 0;
   chat.text.length = 0;
   chat.voice.length = 0;
+  chat.docs.length = 0;
   chat.reset = 0;
   db.accounts.clear();
   db.payments.clear();
@@ -166,10 +168,17 @@ describe('bot oqimi', () => {
     expect(awaiting(db.accounts.get(101)?.awaitingReceipt)).toBe(true);
   });
 
-  it("Obuna bosilmagan bo'lsa, rasm chek sifatida qabul qilinmaydi", async () => {
-    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
-    expect(lastText()).toContain('Obuna');
+  it("Obuna bosilmagan bo'lsa, rasm chek emas — tahlil uchun hujjat", async () => {
+    await handleUpdate(msg({ photo: [{ file_id: 'small', file_unique_id: 'Us' }, { file_id: 'F1', file_unique_id: 'U1' }] }));
+    expect(chat.docs).toEqual(['F1']); // eng katta o'lchamdagi rasm
     expect(db.payments.size).toBe(0);
+  });
+
+  it('advokat toifasi: ro\'yxatga yozilish taklifi va rozilik saqlanadi', async () => {
+    await handleUpdate(cb('role:lawyer'));
+    expect(sent.some((s) => JSON.stringify(s.body.reply_markup || '').includes('lawyer:join'))).toBe(true);
+    await handleUpdate(cb('lawyer:join'));
+    expect(db.accounts.get(user.id)?.lawyerLead).toBe(true);
   });
 
   it('chek → adminga tugmalar bilan boradi → tasdiqlansa obuna yoqiladi', async () => {

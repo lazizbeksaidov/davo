@@ -3,7 +3,8 @@
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
 import { BOT_LIMITS, chatText, chatVoice, resetChat } from './bot-chat.js';
-import { getDb, recordEvent, setAccountRole, upsertAccount } from './store.js';
+import { chatDocument } from './bot-docs.js';
+import { countAccounts, getDb, markLawyerLead, recordEvent, setAccountRole, upsertAccount } from './store.js';
 import { APP_URL, BUILD_TAG, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 import { asLang, type Lang } from '../domain/lang.js';
 
@@ -50,7 +51,7 @@ type ExampleId = 'wage' | 'aliment' | 'debt';
 
 const START: Record<Lang, { hello: string; open: string; sub: string; examples: Record<ExampleId, { label: string; ask: string }>; who: string; roles: Record<Role, string>; thanks: string }> = {
   uz: {
-    hello: "<b>Assalomu alaykum! Men Davo — huquqiy yordamchi.</b>\n\nMuammoingizni yozing yoki ovozli xabar yuboring. Hisoblayman, ariza tayyorlayman, nima qilishni qadam-baqadam aytaman.\n\n<i>Bu ma'lumot uchun, yuridik maslahat emas.</i>",
+    hello: "<b>Assalomu alaykum! Men Davo — huquqiy yordamchi.</b>\n\nMuammoingizni yozing, ovozli xabar yoki hujjat rasmini yuboring. Hisoblayman, ariza tayyorlayman, hujjatni tekshiraman.\n\n<i>Bu ma'lumot uchun, yuridik maslahat emas.</i>",
     open: '🎙 Davoni ochish',
     sub: '⭐ Obuna',
     examples: {
@@ -63,7 +64,7 @@ const START: Record<Lang, { hello: string; open: string; sub: string; examples: 
     thanks: 'Rahmat. Endi muammoingizni yozing yoki ovozli xabar yuboring.',
   },
   ru: {
-    hello: '<b>Здравствуйте! Я Davo — юридический помощник.</b>\n\nНапишите о проблеме или отправьте голосовое. Посчитаю, подготовлю заявление и по шагам объясню, что делать.\n\n<i>Это справочная информация, а не юридическая консультация.</i>',
+    hello: '<b>Здравствуйте! Я Davo — юридический помощник.</b>\n\nНапишите о проблеме, отправьте голосовое или фото документа. Посчитаю, подготовлю заявление, проверю документ.\n\n<i>Это справочная информация, а не юридическая консультация.</i>',
     open: '🎙 Открыть Davo',
     sub: '⭐ Подписка',
     examples: {
@@ -76,7 +77,7 @@ const START: Record<Lang, { hello: string; open: string; sub: string; examples: 
     thanks: 'Спасибо. Теперь напишите о проблеме или отправьте голосовое сообщение.',
   },
   en: {
-    hello: "<b>Hello! I'm Davo — a legal assistant.</b>\n\nType your problem or send a voice message. I calculate, draft the application and explain what to do step by step.\n\n<i>This is information, not legal advice.</i>",
+    hello: "<b>Hello! I'm Davo — a legal assistant.</b>\n\nType your problem, send a voice message or a photo of a document. I calculate, draft the application and check the document.\n\n<i>This is information, not legal advice.</i>",
     open: '🎙 Open Davo',
     sub: '⭐ Subscribe',
     examples: {
@@ -89,6 +90,13 @@ const START: Record<Lang, { hello: string; open: string; sub: string; examples: 
     thanks: 'Thank you. Now type your problem or send a voice message.',
   },
 };
+
+const LAWYER: Record<Lang, { offer: string; join: string; thanks: string }> = {
+  uz: { offer: "Davo foydalanuvchilari murakkab ishlarda advokat so'raydi. Shunday so'rovlarni qabul qilishni xohlaysizmi? Ro'yxat ochilganda birinchi bo'lib xabar beramiz.", join: "✅ Ha, ro'yxatga qo'shing", thanks: "Rahmat! Advokatlar ro'yxatiga yozildingiz. Ishga tushganda shu yerga xabar beramiz." },
+  ru: { offer: 'Пользователи Davo в сложных делах просят адвоката. Хотите получать такие обращения? Сообщим первым, когда откроем список.', join: '✅ Да, добавьте меня', thanks: 'Спасибо! Вы в списке адвокатов. Когда запустим, напишем сюда.' },
+  en: { offer: 'Davo users ask for a lawyer in complex cases. Would you like to receive such requests? We will tell you first when the list opens.', join: '✅ Yes, add me', thanks: 'Thank you! You are on the lawyers list. We will message you here when it launches.' },
+};
+const DOC_HINT: Record<Lang, string> = { uz: 'Hujjatni rasm yoki PDF ko‘rinishida yuboring.', ru: 'Отправьте документ как фото или PDF.', en: 'Send the document as a photo or PDF.' };
 
 /** Salom ostidagi tugmalar: ilova, uchta tayyor savol va obuna */
 export function startKeyboard(lang: Lang) {
@@ -122,7 +130,7 @@ export function subscriptionText(card: string, owner: string): string {
     return "⭐ <b>Davo obunasi</b>\n\nTo'lov hozircha ulanmagan. So'rovingizni qayd etdik — ulanishi bilan shu yerda xabar beramiz.";
   return (
     `⭐ <b>Davo obunasi — ${formatSum(SUB_PRICE)} / ${SUB_DAYS} kun</b>\n\n` +
-    `• 30 daqiqa jonli ovozli suhbat\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n` +
+    `• 30 daqiqa jonli ovozli suhbat\n• Hujjat tahlili to'liq: barcha xavflar, yetishmayotgan shartlar va nima qilish kerakligi\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n<i>Tez orada: «Oila» va «Advokat» tariflari.</i>\n\n` +
     `<b>To'lash:</b>\n1. Shu kartaga ${formatSum(SUB_PRICE)} o'tkazing:\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
     "2. Chek rasmini (skrinshot) shu yerga yuboring.\n\nChekni tekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida."
   );
@@ -201,10 +209,10 @@ async function onDecision(cb: NonNullable<Update['callback_query']>, d: { approv
 }
 
 async function showAdmin(chatId: number) {
-  const s = await billingSummary();
+  const [s, lawyers, leads] = await Promise.all([billingSummary(), countAccounts('role', 'lawyer'), countAccounts('lawyerLead', true)]);
   const text =
     `🛠 <b>Davo admin</b>\n\nKutayotgan to'lovlar: <b>${s.pending}</b>\nFaol obunachilar: <b>${s.subscribers}</b>\n` +
-    `Ro'yxatdan o'tganlar: <b>${s.registered}</b>\nTushum (14 kun): <b>${formatSum(s.revenue14d)}</b> · ${s.paid14d} ta to'lov`;
+    `Ro'yxatdan o'tganlar: <b>${s.registered}</b>\nAdvokat/yuristlar: <b>${lawyers}</b> · so'rov olishga rozi: <b>${leads}</b>\nTushum (14 kun): <b>${formatSum(s.revenue14d)}</b> · ${s.paid14d} ta to'lov`;
   return say(chatId, text, { reply_markup: { inline_keyboard: [[{ text: `💳 To'lovlar navbati (${s.pending})`, callback_data: 'adm:queue' }], [{ text: '📊 Statistika', url: `${APP_URL}/admin` }]] } });
 }
 
@@ -247,7 +255,14 @@ export async function handleUpdate(u: Update): Promise<void> {
       const text = `✅ ${START[lang].roles[role[1] as Role]}\n\n${START[lang].thanks}`;
       const edited = cb.message ? ((await tg('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text })) as { ok: boolean }) : { ok: false };
       if (!edited.ok) await say(chatId, text);
+      // Advokat va yuristlarga: mijoz so'rovlarini qabul qilish ro'yxatiga yozilish taklifi
+      if (role[1] === 'lawyer') await say(chatId, LAWYER[lang].offer, { reply_markup: { inline_keyboard: [[{ text: LAWYER[lang].join, callback_data: 'lawyer:join' }]] } });
       return;
+    }
+    if (cb.data === 'lawyer:join') {
+      await markLawyerLead(cb.from.id);
+      await recordEvent('lawyer_lead');
+      return void (await say(chatId, LAWYER[lang].thanks));
     }
     if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from));
     if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
@@ -288,7 +303,13 @@ export async function handleUpdate(u: Update): Promise<void> {
     if ((await adminIds()).includes(user.id)) return void (await showAdmin(msg.chat.id));
     return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
   }
-  if (msg.photo?.length || msg.document) return void (await onReceipt(msg, user));
+  if (msg.photo?.length || msg.document) {
+    // To'lov cheki kutilayotgan bo'lsa — bu chek; aks holda tahlil uchun yuborilgan hujjat
+    const acc = await getAccount(user.id);
+    if (awaiting(acc?.awaitingReceipt ?? undefined)) return void (await onReceipt(msg, user));
+    if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return void (await say(msg.chat.id, DOC_HINT[langOf(user)]));
+    return void (await chatDocument(msg.chat.id, user.id, (msg.photo?.[msg.photo.length - 1] ?? msg.document!).file_id, langOf(user)));
+  }
   const voice = msg.voice ?? msg.audio;
   if (voice) return void (await chatVoice(msg.chat.id, user.id, voice));
   if (text.startsWith('/')) return void (await say(msg.chat.id, "Bunday buyruq yo'q. Savolingizni oddiy matn yoki ovozli xabar qilib yuboring.", { reply_markup: mainKeyboard }));
