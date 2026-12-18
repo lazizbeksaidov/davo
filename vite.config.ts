@@ -1,0 +1,55 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import type { IncomingMessage } from 'node:http';
+
+// Mahalliy rivojlantirishda /api/* so'rovlarini Vercel funksiyalarining o'ziga yo'naltiradi
+// (production'da xuddi shu fayllar Vercel serverless funksiyasi bo'lib ishlaydi).
+function devApi(): Plugin {
+  return {
+    name: 'davo-dev-api',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url || '/', 'http://localhost');
+        const m = url.pathname.match(/^\/api\/([a-z-]+)$/);
+        if (!m) return next();
+        try {
+          const mod = await server.ssrLoadModule(`/api/${m[1]}.ts`);
+          const handler = mod[req.method || 'GET'];
+          if (typeof handler !== 'function') {
+            res.statusCode = 405;
+            return res.end();
+          }
+          const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+          const request = new Request(url, { method: req.method, headers: req.headers as HeadersInit, body });
+          const response: Response = await handler(request);
+          res.statusCode = response.status;
+          response.headers.forEach((v, k) => res.setHeader(k, v));
+          res.end(Buffer.from(await response.arrayBuffer()));
+        } catch (e) {
+          console.error(e);
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: 'server' }));
+        }
+      });
+    },
+  };
+}
+
+function readBody(req: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+export default defineConfig(({ mode }) => {
+  Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
+  return {
+    plugins: [react(), tailwindcss(), devApi()],
+    server: { port: 5173 },
+    test: { include: ['tests/**/*.test.ts'] },
+  };
+});

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Davo — ovoz testi</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; color: #1b2a24; }
+  h1 { margin: 0 0 4px; } .muted { color: #667; font-size: 15px; }
+  button { font-size: 20px; padding: 14px 22px; border-radius: 12px; border: 0; background: #0f6e4f; color: #fff; cursor: pointer; }
+  button.rec { background: #c0392b; }
+  textarea { width: 100%; font-size: 18px; padding: 10px; border-radius: 10px; border: 1px solid #ccd; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  td, th { border-bottom: 1px solid #e3e6ea; padding: 8px; text-align: left; vertical-align: top; }
+  .ms { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .err { color: #c0392b; font-size: 14px; }
+  section { margin: 28px 0; }
+</style>
+</head>
+<body>
+<h1>Davo — ovoz testi</h1>
+<p class="muted">Ichki sinov sahifasi. Gapiring: yozuv barcha STT'larga parallel yuboriladi va har birining matni bilan vaqti ko'rsatiladi.</p>
+
+<section>
+  <h2>1. Nutqni matnga (STT)</h2>
+  <button id="rec">🎙 Yozishni boshlash</button>
+  <span id="recState" class="muted"></span>
+  <table><thead><tr><th>Provayder</th><th>Matn</th><th>Vaqt</th></tr></thead><tbody id="sttRows"></tbody></table>
+</section>
+
+<section>
+  <h2>2. Matnni nutqqa (TTS)</h2>
+  <textarea id="ttsText" rows="3">Har oy taxminan bir million olti yuz oltmish olti ming so'm to'lanadi. Ariza tayyorlab beraymi? Bu ma'lumot uchun, yuridik maslahat emas.</textarea>
+  <p><button id="ttsGo">🔊 Hammasini eshittirish</button></p>
+  <table><thead><tr><th>Provayder</th><th>Audio</th><th>Vaqt</th></tr></thead><tbody id="ttsRows"></tbody></table>
+</section>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const providers = await (await fetch('/api/providers')).json();
+
+let rec = null, chunks = [];
+$('rec').onclick = async () => {
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  rec = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+  chunks = [];
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); $('rec').textContent = '🎙 Yozishni boshlash'; $('rec').classList.remove('rec'); runStt(new Blob(chunks, { type: 'audio/webm' })); };
+  rec.start();
+  $('rec').textContent = '⏹ To\'xtatish'; $('rec').classList.add('rec'); $('recState').textContent = 'Yozilmoqda…';
+};
+
+async function runStt(blob) {
+  $('recState').textContent = `Yuborildi (${Math.round(blob.size / 1024)} KB)`;
+  $('sttRows').innerHTML = providers.stt.map((p, i) => `<tr><td>${p}</td><td id="s${i}">…</td><td class="ms" id="sm${i}"></td></tr>`).join('');
+  await Promise.all(providers.stt.map(async (p, i) => {
+    const r = await (await fetch(`/api/stt?p=${encodeURIComponent(p)}`, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: blob })).json();
+    $(`s${i}`).innerHTML = r.error ? `<span class="err">${r.error.replace(/</g, '&lt;')}</span>` : (r.out || '').replace(/</g, '&lt;');
+    $(`sm${i}`).textContent = `${r.ms} ms`;
+  }));
+}
+
+$('ttsGo').onclick = async () => {
+  const text = $('ttsText').value.trim();
+  $('ttsRows').innerHTML = providers.tts.map((p, i) => `<tr><td>${p}</td><td id="t${i}">…</td><td class="ms" id="tm${i}"></td></tr>`).join('');
+  await Promise.all(providers.tts.map(async (p, i) => {
+    const res = await fetch(`/api/tts?p=${encodeURIComponent(p)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (!res.ok) { const r = await res.json(); $(`t${i}`).innerHTML = `<span class="err">${(r.error || res.status + '').replace(/</g, '&lt;')}</span>`; $(`tm${i}`).textContent = r.ms ? `${r.ms} ms` : ''; return; }
+    const url = URL.createObjectURL(await res.blob());
+    $(`t${i}`).innerHTML = `<audio controls src="${url}"></audio>`;
+    $(`tm${i}`).textContent = `${res.headers.get('X-Latency-Ms')} ms`;
+  }));
+};
+</script>
+</body>
+</html>
