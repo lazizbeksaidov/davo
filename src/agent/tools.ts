@@ -4,12 +4,14 @@ import { som } from '../domain/legal.js';
 import type { CalcValues } from '../domain/calculators/types.js';
 import { DOCUMENTS } from '../domain/documents.js';
 import { SERVICES } from '../domain/services.js';
+import type { Lang } from '../domain/lang.js';
 
 export type Action =
   | { type: 'open_calculator'; id: string; values: CalcValues }
   | { type: 'draft_document'; id: string; values: CalcValues }
   | { type: 'open_service'; id: string }
-  | { type: 'connect_lawyer'; area: string; summary: string };
+  | { type: 'connect_lawyer'; area: string; summary: string }
+  | { type: 'show_guide'; title: string; question: string };
 
 export interface ToolSpec {
   name: Action['type'];
@@ -55,6 +57,20 @@ export const TOOL_SPECS: ToolSpec[] = [
     parameters: { type: 'object', properties: { id: { type: 'string', enum: Object.keys(SERVICES) } }, required: ['id'] },
   },
   {
+    name: 'show_guide',
+    description:
+      "Ekranda qadam-baqadam qo'llanma ochadi: nima qilish, qayerga borish, qanday hujjatlar, muddat va qonuniy asos. Qo'llanmani alohida tizim lex.uz'dan tekshirib tuzadi (10-20 soniya) — qadamlarni o'zing yozma. " +
+      "Foydalanuvchi 'nima qilay', 'qanday qilaman', 'qadamlarini ayt', 'huquqim bormi' desa yoki masala kalkulyator va hujjat shablonlariga to'g'ri kelmasa chaqir.",
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: "Qo'llanma sarlavhasi, 3-7 so'z, foydalanuvchi tilida" },
+        question: { type: 'string', description: "Foydalanuvchi vaziyati va savoli to'liq, suhbatdan ma'lum barcha tafsilotlar bilan (2-4 gap), foydalanuvchi tilida" },
+      },
+      required: ['title', 'question'],
+    },
+  },
+  {
     name: 'connect_lawyer',
     description: "Murakkab yoki individual holatda advokatga ulanish oynasini ochadi. summary — advokat uchun ish xulosasi (holat, talablar, hisob-kitob), 3-6 gap.",
     parameters: {
@@ -89,7 +105,13 @@ export function readBack(fields: { key: string; label: string; type: string }[],
   return changed.slice(0, 3).map((f) => `${lower(f.label)} — ${spoken(f.type, next[f.key])}`).join('; ');
 }
 
-export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues } = {}): { action?: Action; result: unknown; say?: string } {
+const GUIDE_SAY: Record<Lang, string> = {
+  uz: "Qadam-baqadam qo'llanmani tayyorlayapman: lex.uz'dan tekshirib, bir necha soniyada ekranga chiqaraman.",
+  ru: 'Готовлю пошаговую инструкцию: сверяю с lex.uz, через несколько секунд она появится на экране.',
+  en: 'I am preparing a step-by-step guide: checking lex.uz, it will appear on screen in a few seconds.',
+};
+
+export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues; lang?: Lang } = {}): { action?: Action; result: unknown; say?: string } {
   switch (name) {
     case 'open_calculator': {
       const id = String(args.id);
@@ -128,6 +150,12 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       if (!s) return { result: { error: "Bunday xizmat yo'q" } };
       // Tayyor javob yo'q: bu yerda foydalanuvchiga tushuntirish kerak, uni AI o'zi yozadi
       return { action: { type: 'open_service', id: s.id }, result: { ochildi: s.title, qadamlar: s.steps } };
+    }
+    case 'show_guide': {
+      const question = String(args.question || '').trim();
+      if (question.length < 8) return { result: { error: 'Savol juda qisqa' } };
+      const title = String(args.title || '').trim().slice(0, 90) || "Qo'llanma";
+      return { action: { type: 'show_guide', title, question: question.slice(0, 1500) }, result: { ochildi: "Qo'llanma tayyorlanmoqda, bir necha soniyada ekranda chiqadi" }, say: GUIDE_SAY[opts.lang ?? 'uz'] };
     }
     case 'connect_lawyer':
       return {

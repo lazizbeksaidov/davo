@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useStore, type WorkspaceKind } from '../store';
 import { executeTool, type Action } from './tools';
+import { loadGuide } from './guide';
+import { chatLang, type Lang } from '../domain/lang';
+import { getLang } from '../lang';
 import { getAccount } from '../account';
 import { LiveSession, LiveStartError } from '../voice/live';
 import { api, track } from '../analytics';
@@ -13,7 +16,12 @@ const KIND: Record<Action['type'], WorkspaceKind> = {
   draft_document: 'document',
   open_service: 'service',
   connect_lawyer: 'lawyer',
+  show_guide: 'guide',
 };
+
+/** Statistikaga: qaysi vosita ochildi */
+const trackAction = (a: Action) =>
+  a.type === 'connect_lawyer' ? track('lawyer_request', a.area) : a.type === 'open_service' ? track('service_open', a.id) : track('tool_open', a.type === 'show_guide' ? 'guide' : a.id);
 
 export function useAgent() {
   const [state, dispatch] = useStore();
@@ -37,6 +45,11 @@ export function useAgent() {
         }
       } else if (a.type === 'open_service') {
         dispatch({ t: 'open', ws: { kind, id: a.id, values: {} } });
+      } else if (a.type === 'show_guide') {
+        // Qo'llanma tili: savol qaysi tilda bo'lsa, o'sha tilda (aniqlanmasa — ilova tili)
+        const lang: Lang = chatLang([a.question], getLang());
+        dispatch({ t: 'open', ws: { kind, id: 'guide', values: {}, guide: { title: a.title, question: a.question, lang, status: 'loading' } } });
+        void loadGuide(dispatch, a.question, lang); // javobni kutmaymiz: agent gapirishda davom etadi
       } else {
         dispatch({ t: 'open', ws: { kind, id: a.area, values: {}, summary: a.summary } });
       }
@@ -68,22 +81,22 @@ export function useAgent() {
       const messages = [...s.messages, { role: 'user', text: clean }].map(({ role, text }) => ({ role, text }));
       const ws = s.workspace && (s.workspace.kind === 'calculator' || s.workspace.kind === 'document') ? { kind: s.workspace.kind, id: s.workspace.id, values: s.workspace.values } : undefined;
       try {
-        const res = await api('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws }) });
+        const res = await api('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws, lang: getLang() }) });
         if (res.status === 429) {
           dispatch({ t: 'error', error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." });
           return;
         }
         if (!res.ok) throw new Error(String(res.status));
-        const out: { reply: string; actions: Action[] } = await res.json();
+        const out: { reply: string; actions: Action[]; lang?: Lang } = await res.json();
         for (const a of out.actions || []) {
-          track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);
+          trackAction(a);
           await applyAction(a);
         }
         const reply = out.reply || 'Tayyor. Ekranga qarang.';
         dispatch({ t: 'msg', role: 'assistant', text: reply });
         if (opts.voice) {
           dispatch({ t: 'status', status: 'speaking' });
-          await speak(reply).catch(() => {});
+          await speak(reply, out.lang ?? getLang()).catch(() => {});
         }
         dispatch({ t: 'status', status: 'idle' });
       } catch {
@@ -106,7 +119,7 @@ export function useAgent() {
         onDone: async (blob) => {
           dispatch({ t: 'status', status: 'transcribing' });
           try {
-            const text = await transcribe(blob);
+            const text = await transcribe(blob, getLang());
             if (!text) return dispatch({ t: 'error', error: "Ovozingiz eshitilmadi. Yana bir bor gapiring." });
             await send(text, { voice: true });
           } catch (e) {
@@ -147,11 +160,10 @@ export function useAgent() {
       onTurnDone: () => dispatch({ t: 'live_done' }),
       onToolCall: (name, args) => {
         const cur = stateRef.current.workspace;
-        const r = executeTool(name, args, { openId: cur?.id, prev: cur?.values });
+        const r = executeTool(name, args, { openId: cur?.id, prev: cur?.values, lang: getLang() });
         if (r.action) {
-          const a = r.action;
-          track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);
-          void applyAction(a); // ekran animatsiyasi model gapirishini kutdirmaydi
+          trackAction(r.action);
+          void applyAction(r.action); // ekran animatsiyasi model gapirishini kutdirmaydi
         }
         return r.result;
       },
@@ -168,7 +180,7 @@ export function useAgent() {
     liveRef.current = live;
     try {
       const history = stateRef.current.messages.map(({ role, text }) => ({ role, text }));
-      await live.start({ history, micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
+      await live.start({ history, lang: getLang(), micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
       track('message_voice', 'live');
     } catch (e) {
       liveRef.current = null;

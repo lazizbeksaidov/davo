@@ -1,4 +1,6 @@
-import { ArrowUpRight, Crown, LogOut, Moon, Send, Sun, UserRound } from 'lucide-react';
+import { ArrowUpRight, Crown, Languages, LogOut, Moon, Send, Sun, UserRound } from 'lucide-react';
+import { LANGS } from '../domain/lang';
+import { LANG_LABEL, setLang, UI, useLang } from '../lang';
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import { toggleTheme, useTheme } from '../theme';
 
@@ -6,10 +8,11 @@ export function Profile({ onLogout }: { onLogout(): void }) {
   const account = useAccount();
   const dark = useTheme() === 'dark';
   const ThemeIcon = dark ? Sun : Moon;
+  const lang = useLang();
 
   return (
     <>
-      <h1 className="page-title">Profil</h1>
+      <h1 className="page-title">{UI[lang].profile}</h1>
       <div className="on-deep rounded-3xl bg-linear-to-br from-deep to-deep-2 p-5">
         <div className="flex items-center gap-3">
           <span className="grid size-14 shrink-0 place-items-center rounded-full bg-mint text-2xl font-bold text-ink">
@@ -27,6 +30,16 @@ export function Profile({ onLogout }: { onLogout(): void }) {
         )}
       </div>
       <div className="card mt-4 divide-y divide-sand px-4 font-semibold">
+        <div className="flex min-h-16 items-center gap-3">
+          <Languages size={22} className="shrink-0 text-leaf" aria-hidden /> {UI[lang].language}
+          <div role="radiogroup" aria-label={UI[lang].language} className="ml-auto flex rounded-full bg-sand p-1">
+            {LANGS.map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={lang === l} title={LANG_LABEL[l].name} onClick={() => setLang(l)} className={`rounded-full px-3 text-sm font-bold ${lang === l ? 'on-deep bg-deep' : ''}`}>
+                {LANG_LABEL[l].short}
+              </button>
+            ))}
+          </div>
+        </div>
         <button type="button" role="switch" aria-checked={dark} onClick={toggleTheme} className="flex min-h-16 w-full items-center gap-3">
           <ThemeIcon size={22} className="text-leaf" aria-hidden /> Tungi rejim
           <span className={`ml-auto flex h-7 w-12 items-center rounded-full p-1 ${dark ? 'justify-end bg-leaf' : 'bg-sand'}`} aria-hidden>

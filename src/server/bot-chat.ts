@@ -9,6 +9,9 @@ import { getAccount, isPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
 import { synthesize, transcribe } from './speech.js';
 import { getDb, recordEvent, toshkentDay } from './store.js';
+import { GUIDE_LABELS, guideToText } from '../domain/guide.js';
+import type { Lang } from '../domain/lang.js';
+import { researchGuide } from './guide.js';
 import { APP_URL, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
@@ -86,6 +89,8 @@ export async function resetChat(tgId: number) {
 
 // ---------- javob ----------
 
+const NOTICE: Record<Lang, string> = { uz: DISCLAIMER, ru: 'Это справочная информация, а не юридическая консультация.', en: 'This is information, not legal advice.' };
+
 const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
   inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
 });
@@ -93,6 +98,7 @@ const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
 async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean) {
   s.messages.push({ role: 'user', text: userText });
   const out = await answer(cleanTurns(s.messages), s.ws);
+  const lang = out.lang;
   s.ws = applyActions(s.ws, out.actions);
   const reply = forChat(out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.");
   s.messages.push({ role: 'assistant', text: reply });
@@ -100,16 +106,25 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});
 
   const links = out.actions.filter((a) => a.type === 'open_service').map((a) => ({ text: `🏛 ${SERVICES[a.id]?.title ?? 'Rasmiy sayt'}`, url: SERVICES[a.id]?.url ?? APP_URL }));
-  await tg('sendMessage', { chat_id: chatId, text: `${reply}\n\n${DISCLAIMER}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
+  await tg('sendMessage', { chat_id: chatId, text: `${reply}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
 
   if (viaVoice) {
-    const audio = await synthesize(reply.slice(0, 700), 'opus_48000_64', false);
+    const audio = await synthesize(reply.slice(0, 700), 'opus_48000_64', false, lang);
     if (audio) {
       const form = new FormData();
       form.append('chat_id', String(chatId));
       form.append('voice', new Blob([await audio.arrayBuffer()], { type: 'audio/ogg' }), 'davo.ogg');
       await tg('sendVoice', form);
     }
+  }
+
+  // Qadam-baqadam qo'llanma: lex.uz bilan solishtirilib, alohida xabar qilib yuboriladi
+  const ask = out.actions.find((a) => a.type === 'show_guide');
+  if (ask?.type === 'show_guide') {
+    void tg('sendChatAction', { chat_id: chatId, action: 'typing' });
+    const guide = await researchGuide(ask.question, lang);
+    await tg('sendMessage', { chat_id: chatId, text: guide ? `${guideToText(ask.title, guide, lang)}\n\n${GUIDE_LABELS[lang].notice}` : GUIDE_LABELS[lang].failed, disable_web_page_preview: true });
+    recordEvent(guide ? 'guide' : 'guide_fail').catch(() => {});
   }
 
   // Ariza to'liq to'lgan bo'lsa — fayl qilib yuboriladi

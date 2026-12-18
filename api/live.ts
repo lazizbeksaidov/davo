@@ -2,6 +2,7 @@
 //   { action: 'start', uid, session? } → { token, model, sid, seconds, tier }  |  402 { error: 'limit' | 'busy', tier, left }
 //   { action: 'end', sid, uid, session? } → 204 (ishlatilmagan vaqt qaytariladi)
 //   { action: 'interest', session } → 204 (obunaga qiziqish)
+import { asLang } from '../src/domain/lang.js';
 import { LIVE_MODEL, createLiveToken, createSpeakerToken } from '../src/server/live.js';
 import { allow, tooMany } from '../src/server/ratelimit.js';
 import { recordEvent, touchAccount } from '../src/server/store.js';
@@ -11,7 +12,7 @@ import { identify, markInterest, releaseVoice, reserveVoice } from '../src/serve
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(req: Request) {
-  let body: { action?: string; uid?: string; session?: string; sid?: string };
+  let body: { action?: string; uid?: string; session?: string; sid?: string; lang?: unknown };
   try {
     // sendBeacon ham shu yerga keladi (text/plain yoki application/json)
     body = JSON.parse(await req.text());
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
     return json({ error: r.reason, tier: id.tier, left: r.left }, 402);
   }
   try {
-    const [token, tts] = await Promise.all([createLiveToken(r.granted), createSpeakerToken()]);
+    const [token, tts] = await Promise.all([createLiveToken(r.granted, asLang(body.lang)), createSpeakerToken()]);
     recordEvent('live_start', { uid, detail: id.tier }).catch(() => {});
     if (tgId) touchAccount(tgId).catch(() => {});
     return json({ token, model: LIVE_MODEL, sid: r.sid, seconds: r.granted, tier: id.tier, tts });

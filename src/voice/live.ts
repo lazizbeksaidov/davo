@@ -110,7 +110,7 @@ export class LiveSession {
   constructor(private h: LiveHandlers) {}
 
   /** Tugma bosilgan zahoti chaqiriladi (brauzer ovozga ruxsat berishi uchun). */
-  async start(opts: { history?: { role: 'user' | 'assistant'; text: string }[]; micStream?: MediaStream } = {}) {
+  async start(opts: { history?: { role: 'user' | 'assistant'; text: string }[]; micStream?: MediaStream; lang?: string } = {}) {
     this.h.onStatus('connecting');
     const AC: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     try {
@@ -126,7 +126,7 @@ export class LiveSession {
     const micP = opts.micStream
       ? Promise.resolve(opts.micStream)
       : navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session }) });
+    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) });
 
     const [mic, res] = await Promise.allSettled([micP, tokP]);
     const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; tts?: SpeakerConfig | null }) : null;
@@ -155,7 +155,7 @@ export class LiveSession {
     }
 
     // Ovoz kanali Gemini bilan bir vaqtda ochiladi; ulanmasa suhbat Gemini ovozida davom etadi
-    const speaker = tok.tts ? new StreamSpeaker(tok.tts, { onAudio: (f) => this.playFloat(f), onFail: () => (this.speaker = undefined) }) : undefined;
+    const speaker = tok.tts ? new StreamSpeaker({ ...tok.tts, lang: opts.lang }, { onAudio: (f) => this.playFloat(f), onFail: () => (this.speaker = undefined) }) : undefined;
     const [, spk] = await Promise.all([this.connect(tok.token, tok.model, opts.history ?? []), speaker ? speaker.connect().then(() => true, () => false) : false]);
     if (this.ended) {
       speaker?.close();
@@ -163,7 +163,7 @@ export class LiveSession {
     }
     if (spk) this.speaker = speaker;
     if (import.meta.env.DEV) (window as unknown as { __davoLive?: unknown }).__davoLive = this.debug = { voice: spk ? 'amaki' : 'gemini', playedSec: 0, chunks: 0 };
-    this.startGreeting(opts.history ?? []);
+    this.startGreeting(opts.history ?? [], opts.lang);
     await this.startMic();
 
     const endAt = Date.now() + tok.seconds * 1000;
@@ -177,10 +177,10 @@ export class LiveSession {
   }
 
   /** Oldingi yozishmalarni kontekst sifatida beradi; suhbat yangi bo'lsa — model qisqa salom beradi */
-  private startGreeting(history: { role: 'user' | 'assistant'; text: string }[]) {
+  private startGreeting(history: { role: 'user' | 'assistant'; text: string }[], lang = 'uz') {
     const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
     if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
-    else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
+    else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: lang === 'ru' ? '(Разговор начался. Поздоровайся одной фразой по-русски и спроси, в чём проблема.)' : lang === 'en' ? '(The conversation has started. Greet in one sentence in English and ask what the problem is.)' : "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
   }
 
   private connect(token: string, model: string, _history: { role: 'user' | 'assistant'; text: string }[]) {

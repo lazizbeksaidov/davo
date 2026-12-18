@@ -16,6 +16,7 @@ import { LiquidOrb, clock, statusHint, statusLabel } from './components/LiquidOr
 import { WorkspacePanel } from './components/Workspace';
 import type { Workspace } from './store';
 import { toggleTheme, useTheme } from './theme';
+import { LANG_LABEL, nextLang, UI, useLang } from './lang';
 
 function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -37,6 +38,8 @@ export default function App() {
   const showHome = tab === 'home' || voiceActive;
   const account = useAccount();
   const theme = useTheme();
+  const lang = useLang();
+  const T = UI[lang];
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
   useEffect(() => {
     track('visit');
@@ -102,10 +105,13 @@ export default function App() {
         </button>
         <div className="flex items-center gap-1.5">
           {session && (
-            <button type="button" onClick={reset} aria-label="Yangi savol" className="glass mr-1 inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">
-              <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Yangi savol</span>
+            <button type="button" onClick={reset} aria-label={T.newq} className="glass mr-1 inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">
+              <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">{T.newq}</span>
             </button>
           )}
+          <button type="button" onClick={nextLang} className={`${plainBtn} text-[15px] font-bold tracking-tight`} aria-label={`${T.language}: ${LANG_LABEL[lang].name}`} title={LANG_LABEL[lang].name}>
+            {LANG_LABEL[lang].short}
+          </button>
           <button type="button" onClick={toggleTheme} className={plainBtn} aria-label={theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'} title={theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'}>
             {theme === 'dark' ? <Sun className="h-[22px] w-[22px]" /> : <Moon className="h-[22px] w-[22px]" />}
           </button>
@@ -133,20 +139,20 @@ export default function App() {
       {!session && showHome && (
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center px-5 pb-1 text-center">
           <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-[clamp(4px,calc(12dvh-80px),40px)] font-display text-[clamp(2rem,10.7vw,2.6rem)] font-bold leading-[1.08] tracking-tight">
-            Muammoingizni
+            {T.head1}
             <br />
-            <span className="text-leaf">ayting.</span>
+            <span className="text-leaf">{T.head2}</span>
           </motion.h1>
-          <p className="mt-2 text-lg text-muted">O‘zbekcha, o‘z shevangizda.</p>
+          <p className="mt-2 text-lg text-muted">{T.sub}</p>
 
           <div className="orb-stage my-auto">
             <LiquidOrb status={state.status} live={!!state.live} onClick={toggleVoice} />
           </div>
 
           <div aria-live="polite" className="mt-1 min-h-[4rem]">
-            <p className="text-2xl font-bold tracking-tight">{state.status === 'idle' ? 'Bosib gapiring' : statusLabel(state.status)}</p>
+            <p className="text-2xl font-bold tracking-tight">{state.status === 'idle' ? T.tap : statusLabel(state.status)}</p>
             <p className={`mt-1 text-base ${state.live && state.live.left <= 20 ? 'font-bold text-coral' : 'text-muted'}`}>
-              {state.live ? `${clock(state.live.left)} qoldi · ${statusHint(state.status, true)}` : state.status === 'idle' ? '3 daqiqa bepul' : statusHint(state.status)}
+              {state.live ? `${clock(state.live.left)} ${T.left} · ${statusHint(state.status, true)}` : state.status === 'idle' ? T.free : statusHint(state.status)}
             </p>
           </div>
           {state.error && <p className="mb-3 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
@@ -159,8 +165,8 @@ export default function App() {
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && submitDraft()}
                 onBlur={() => !draft.trim() && setTyping(false)}
-                placeholder="Savolingizni yozing"
-                aria-label="Savolingizni yozing"
+                placeholder={T.placeholder}
+                aria-label={T.placeholder}
                 className="h-12 min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted"
               />
               <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label="Yuborish" className="on-deep grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
@@ -169,11 +175,11 @@ export default function App() {
             </div>
           ) : (
             <button type="button" onClick={() => setTyping(true)} className="mt-2 inline-flex h-[3.6rem] w-full items-center justify-center gap-2.5 rounded-2xl border border-sand bg-paper text-lg font-semibold shadow-[0_8px_24px_-18px_var(--shadow)] transition hover:border-leaf">
-              <Keyboard className="h-5 w-5" /> Savolni yozish
+              <Keyboard className="h-5 w-5" /> {T.write}
             </button>
           )}
 
-          <p className="pt-3 text-center text-[14px] leading-5 text-balance text-muted">Davo ma'lumot beradi. Bu yuridik maslahat emas.</p>
+          <p className="pt-3 text-center text-[14px] leading-5 text-balance text-muted">{T.disclaimer}</p>
         </main>
       )}
 

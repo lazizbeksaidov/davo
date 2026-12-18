@@ -50,10 +50,16 @@ describe('Live sozlamasi', () => {
     expect(setup).toHaveProperty('inputAudioTranscription');
     expect(setup).toHaveProperty('outputAudioTranscription');
   });
-  it('4 ta vosita, turlari Gemini formatida (katta harf)', () => {
+  it('5 ta vosita, turlari Gemini formatida (katta harf)', () => {
     const decls = setup.tools[0].functionDeclarations as { name: string; parameters: { type: string } }[];
-    expect(decls.map((d) => d.name)).toEqual(['open_calculator', 'draft_document', 'open_service', 'connect_lawyer']);
+    expect(decls.map((d) => d.name)).toEqual(['open_calculator', 'draft_document', 'open_service', 'show_guide', 'connect_lawyer']);
     expect(decls.every((d) => d.parameters.type === 'OBJECT')).toBe(true);
+  });
+
+  it('rus tilida: ruscha tanish va ruscha javob qoidasi', () => {
+    const ru = buildLiveSetup('2026-12-19', 'ru');
+    expect(ru.inputAudioTranscription).toEqual({ languageCodes: ['ru-RU'] });
+    expect(ru.systemInstruction.parts[0].text).toContain('FAQAT rus tilida');
   });
   it('ko\'rsatmada bugungi sana va ogohlantirish bor', () => {
     const text = setup.systemInstruction.parts[0].text;

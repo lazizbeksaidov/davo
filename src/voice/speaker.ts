@@ -11,6 +11,8 @@ export interface SpeakerConfig {
   token: string;
   voice: string;
   model: string;
+  /** Javob tili: uz | ru | en */
+  lang?: string;
 }
 
 export interface SpeakerHandlers {
@@ -69,7 +71,7 @@ export class StreamSpeaker {
   }
 
   connect(timeoutMs = 4000): Promise<void> {
-    const q = new URLSearchParams({ model_id: this.cfg.model, language_code: 'uz', output_format: 'pcm_24000', single_use_token: this.cfg.token });
+    const q = new URLSearchParams({ model_id: this.cfg.model, language_code: this.cfg.lang || 'uz', output_format: 'pcm_24000', single_use_token: this.cfg.token });
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${WS_URL}?${q}`);
       this.ws = ws;

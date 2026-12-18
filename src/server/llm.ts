@@ -1,5 +1,6 @@
 // LLM provayderlari (Gemini, OpenAI) bitta interfeys bilan + vosita chaqirish sikli.
 import { executeTool, TOOL_SPECS, type Action } from '../agent/tools.js';
+import type { Lang } from '../domain/lang.js';
 
 /** Hozir ochiq vosita: qaytarib o'qish va takrorlanmaslik uchun */
 export interface OpenCtx {
@@ -12,11 +13,17 @@ export interface ChatTurn {
   text: string;
 }
 
-export const SYSTEM_PROMPT = `Sen "Davo" — oddiy fuqarolarga huquqiy muammoda yordam beradigan ovozli yordamchisan.
-Foydalanuvchi o'zbekcha (sheva bo'lishi mumkin) gapiradi. Javobing ovoz bilan o'qiladi.
+const LANG_RULE: Record<Lang, string> = {
+  uz: "- Faqat o'zbek tilida, lotin alifbosida, sodda so'zlar bilan javob ber. 1-3 qisqa gap. Ro'yxat, markdown, emoji ishlatma.",
+  ru: "- Foydalanuvchi RUS tilida gapiryapti: FAQAT rus tilida (kirill) javob ber, sodda so'zlar bilan, 1-3 qisqa gap. Ro'yxat, markdown, emoji ishlatma. Vosita natijalari o'zbekcha keladi — ma'nosini ruschaga o'girib ayt, raqamlarni o'zgartirma. Agar matn aslida kirillda yozilgan o'zbekcha bo'lsa, o'zbekcha (lotin) javob ber.",
+  en: "- Foydalanuvchi INGLIZ tilida gapiryapti: FAQAT ingliz tilida javob ber, sodda so'zlar bilan, 1-3 qisqa gap. Ro'yxat, markdown, emoji ishlatma. Vosita natijalari o'zbekcha keladi — ma'nosini inglizchaga o'girib ayt, raqamlarni o'zgartirma. Pul birligi: so'm (UZS).",
+};
+
+export const systemPrompt = (lang: Lang = 'uz') => `Sen "Davo" — oddiy fuqarolarga huquqiy muammoda yordam beradigan ovozli yordamchisan.
+Foydalanuvchi o'zbekcha (sheva bo'lishi mumkin), ruscha yoki inglizcha gapiradi. Javobing ovoz bilan o'qiladi.
 
 Qoidalar:
-- Faqat o'zbek tilida, lotin alifbosida, sodda so'zlar bilan javob ber. 1-3 qisqa gap. Ro'yxat, markdown, emoji ishlatma.
+${LANG_RULE[lang]}
 - Muammoni tushungan zahoti mos vositani ekranda och: hisob kerak bo'lsa open_calculator, hujjat kerak bo'lsa draft_document, rasmiy sayt kerak bo'lsa open_service.
 - Hech qachon o'zing hisoblama — raqamni faqat kalkulyator natijasidan ayt. Muddat va summalarni ham taxmin qilma.
 - Ma'lumot yetishmasa, bir vaqtda faqat BITTA savol ber. Foydalanuvchi aytgan har bir ma'lumotni vositaga qayta yuborib, ekrandagi maydonlarni yangila.
@@ -29,7 +36,10 @@ Qoidalar:
 - Vositani chaqirmagan bo'lsang, "ochdim" dema. Sayt yoki xizmat haqida gapirsang, open_service ni albatta chaqir.
 - JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
 - Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
-- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
+- Qo'llanma (show_guide): foydalanuvchi "nima qilay", "qanday qilaman", "qadamlarini ayt", "huquqim bormi", "qayerga boraman" desa, yoki masala quyidagi kalkulyator va hujjatlarga to'g'ri kelmasa (ishdan bo'shatish, meros, qo'shni, jarima, yer, kredit, ajrashish tartibi va h.k.) — show_guide chaqir: question ga vaziyatni to'liq yoz. Qadamlar, modda va muddatlarni o'zing aytma — ularni qo'llanma lex.uz'dan tekshirib beradi; sen faqat qo'llanma tayyorlanayotganini ayt. Mos kalkulyator yoki hujjat bor holatda avval o'sha vositani och; foydalanuvchi keyin "endi nima qilaman" desa — show_guide.
+- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, zakalat talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal; boshqa har qanday huquqiy savol uchun — show_guide.`;
+
+export const SYSTEM_PROMPT = systemPrompt('uz');
 
 interface ToolCall {
   name: string;
@@ -50,7 +60,7 @@ const upper = (s: unknown): unknown => {
   return s;
 };
 
-async function geminiLoop(history: ChatTurn[], context: string, open?: OpenCtx) {
+async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang) {
   // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
   const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
@@ -60,7 +70,7 @@ async function geminiLoop(history: ChatTurn[], context: string, open?: OpenCtx) 
       signal: AbortSignal.timeout(6_000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY || '' },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT + context }] },
+        systemInstruction: { parts: [{ text: systemPrompt(lang) + context }] },
         contents,
         tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }],
         generationConfig: { temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
@@ -93,13 +103,13 @@ async function geminiLoop(history: ChatTurn[], context: string, open?: OpenCtx) 
   return runLoop(call, (step, results) => {
     contents.push(step.raw);
     contents.push({ role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.call.name, response: { result: r.result } } })) });
-  }, open);
+  }, open, lang);
 }
 
 // ---------- OpenAI ----------
-async function openaiLoop(history: ChatTurn[], context: string, open?: OpenCtx) {
+async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang) {
   const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
-  const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
+  const messages: unknown[] = [{ role: 'system', content: systemPrompt(lang) + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -123,10 +133,10 @@ async function openaiLoop(history: ChatTurn[], context: string, open?: OpenCtx) 
   return runLoop(call, (step, results) => {
     messages.push(step.raw);
     for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.result) });
-  }, open);
+  }, open, lang);
 }
 
-async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx) {
+async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx, lang: Lang = 'uz') {
   const actions: Action[] = [];
   let reply = '';
   for (let i = 0; i < 4; i++) {
@@ -135,14 +145,16 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     if (!step.calls.length) break;
     const says: string[] = [];
     const results = step.calls.map((c) => {
-      const r = executeTool(c.name, c.args, { openId: open?.id, prev: open?.values as never });
+      const r = executeTool(c.name, c.args, { openId: open?.id, prev: open?.values as never, lang });
       if (r.action) actions.push(r.action);
       if (r.say) says.push(r.say);
       return { call: c, result: r.result };
     });
     // Har bir vosita tayyor javob bergan bo'lsa, AI'ni ikkinchi marta chaqirmaymiz: javob ikki baravar tez chiqadi
-    // va raqamlar aynan kalkulyatordan olinadi.
-    if (says.length === step.calls.length) {
+    // va raqamlar aynan kalkulyatordan olinadi. Tayyor javoblar o'zbekcha; boshqa tilda faqat qo'llanma javobi tarjima qilingan —
+    // qolganini model foydalanuvchi tiliga o'girib aytadi.
+    const ready = lang === 'uz' || step.calls.every((c) => c.name === 'show_guide');
+    if (ready && says.length === step.calls.length) {
       reply = [step.text, says[says.length - 1]].filter(Boolean).join(' ');
       break;
     }
@@ -159,11 +171,11 @@ export function provider(): 'gemini' | 'openai' | 'none' {
   return 'none';
 }
 
-export async function runAgent(history: ChatTurn[], context = '', open?: OpenCtx) {
+export async function runAgent(history: ChatTurn[], context = '', open?: OpenCtx, lang: Lang = 'uz') {
   const p = provider();
   if (p === 'none') throw new Error('no llm key');
   // Sanalarni to'g'ri yilga bog'lash uchun bugungi sana (Toshkent vaqti)
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
   const ctx = `\n\nBugungi sana: ${today}. Foydalanuvchi yilni aytmasa, bugungi kundan oldingi eng yaqin sanani ol (kelajak sana emas).${context}`;
-  return p === 'gemini' ? geminiLoop(history, ctx, open) : openaiLoop(history, ctx, open);
+  return p === 'gemini' ? geminiLoop(history, ctx, open, lang) : openaiLoop(history, ctx, open, lang);
 }

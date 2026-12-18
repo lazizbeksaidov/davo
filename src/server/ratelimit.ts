@@ -11,6 +11,11 @@ export interface Limit {
 }
 
 export const LIMITS = {
+  // Qo'llanma qidiruv bilan ishlaydi va qimmatroq — limiti torroq
+  guide: [
+    { name: 'guide-10m', max: 8, windowSec: 600 },
+    { name: 'guide-day', max: 40, windowSec: 86_400 },
+  ],
   agent: [
     { name: 'agent-10m', max: 25, windowSec: 600 },
     { name: 'agent-day', max: 150, windowSec: 86_400 },

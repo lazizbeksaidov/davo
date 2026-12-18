@@ -1,4 +1,5 @@
 // POST /api/stt — audio (webm/mp4/wav) → { text }. ElevenLabs Scribe (o'zbek tili).
+import { asLang } from '../src/domain/lang.js';
 import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
 import { transcribe } from '../src/server/speech.js';
 import { recordEvent } from '../src/server/store.js';
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   const audio = await req.arrayBuffer();
   if (audio.byteLength < 1200) return fail('too_short', 400);
   if (audio.byteLength > MAX) return fail('too_large', 400);
-  const r = await transcribe(audio, req.headers.get('content-type') || 'audio/webm');
+  const r = await transcribe(audio, req.headers.get('content-type') || 'audio/webm', asLang(new URL(req.url).searchParams.get('lang')));
   if ('error' in r) return r.error === 'not_configured' ? Response.json({ error: 'stt not configured' }, { status: 503 }) : fail(r.error, 502);
   return Response.json({ text: r.text }, { headers: { 'Cache-Control': 'no-store' } });
 }

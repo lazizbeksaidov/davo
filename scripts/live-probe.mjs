@@ -1,4 +1,4 @@
-// Gemini Live protokolini tekshirish (diagnostika):  node scripts/live-probe.mjs [model] [ovoz]
+// Gemini Live protokolini tekshirish (diagnostika):  node scripts/live-probe.mjs [model] [ovoz] [til kodi]
 // Bir martalik token oladi, WebSocket ochadi, matnli savol yuboradi va kelgan xabar turlarini sanaydi.
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util';
 const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
 const MODEL = process.argv[2] || 'gemini-3.8-live';
 const VOICE = process.argv[3] || 'Sulafat';
+const LANG_CODE = process.argv[4]; // masalan ru-RU yoki en-US: shu til kodi qabul qilinishini tekshirish uchun
 const iso = (ms) => new Date(Date.now() + ms).toISOString();
 
 const setup = {
@@ -13,7 +14,7 @@ const setup = {
   generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } },
   systemInstruction: { parts: [{ text: "Sen Davo — o'zbekcha huquqiy yordamchisan. Qisqa javob ber. Hisob kerak bo'lsa open_calculator vositasini chaqir." }] },
   tools: [{ functionDeclarations: [{ name: 'open_calculator', description: 'Aliment kalkulyatorini ochadi', parameters: { type: 'OBJECT', properties: { id: { type: 'STRING' }, income: { type: 'STRING' }, children: { type: 'STRING' } }, required: ['id'] } }] }],
-  inputAudioTranscription: {},
+  inputAudioTranscription: LANG_CODE ? { languageCodes: [LANG_CODE] } : {},
   outputAudioTranscription: {},
 };
 

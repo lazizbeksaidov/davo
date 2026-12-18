@@ -2,7 +2,8 @@
 // Butun sozlama (ko'rsatma, vositalar, ovoz) token ichiga joylanadi — brauzer uni o'zgartira olmaydi,
 // asosiy API kalit esa brauzerga hech qachon chiqmaydi.
 import { TOOL_SPECS } from '../agent/tools.js';
-import { SYSTEM_PROMPT, upperTypes } from './llm.js';
+import { SPEECH, type Lang } from '../domain/lang.js';
+import { systemPrompt, upperTypes } from './llm.js';
 
 export const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live';
 const VOICE = process.env.GEMINI_LIVE_VOICE || 'Sulafat';
@@ -20,31 +21,31 @@ JONLI SUHBAT QOIDALARI (bu ovozli suhbat, javobing darhol ovoz bilan aytiladi):
 - Tushunmagan bo'lsang, taxmin qilma — qisqa qilib qayta so'ra.
 - Gapning oxirida bir marta "bu ma'lumot uchun, yuridik maslahat emas" degan eslatmani faqat hisob yoki ariza natijasini aytganingda qo'sh.`;
 
-export function buildLiveSetup(today: string) {
+export function buildLiveSetup(today: string, lang: Lang = 'uz') {
   return {
     model: `models/${LIVE_MODEL}`,
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },
     },
-    systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}${LIVE_RULES}\n\nBugungi sana: ${today}.` }] },
+    systemInstruction: { parts: [{ text: `${systemPrompt(lang)}${LIVE_RULES}\n\nBugungi sana: ${today}.` }] },
     tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upperTypes(t.parameters) })) }],
     // Ekrandagi matn to'g'ri yozilishi uchun til va soha so'zlari
-    inputAudioTranscription: { languageCodes: ['uz-UZ'], customVocabulary: VOCABULARY },
+    inputAudioTranscription: lang === 'uz' ? { languageCodes: ['uz-UZ'], customVocabulary: VOCABULARY } : { languageCodes: [SPEECH[lang].live] },
     outputAudioTranscription: {},
     realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800, prefixPaddingMs: 300 } },
   };
 }
 
 /** Bitta suhbat uchun token: 1 daqiqa ichida boshlanishi kerak, `seconds` dan keyin o'zi o'chadi */
-export async function createLiveToken(seconds: number): Promise<string> {
+export async function createLiveToken(seconds: number, lang: Lang = 'uz'): Promise<string> {
   const now = Date.now();
   const today = new Date(now + 5 * 3600_000).toISOString().slice(0, 10);
   const body = JSON.stringify({
     uses: 1,
     expireTime: new Date(now + (seconds + 8) * 1000).toISOString(),
     newSessionExpireTime: new Date(now + 60_000).toISOString(),
-    bidiGenerateContentSetup: buildLiveSetup(today),
+    bidiGenerateContentSetup: buildLiveSetup(today, lang),
   });
   let lastErr = 'unknown';
   for (const timeout of [5000, 8000]) {

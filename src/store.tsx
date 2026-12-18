@@ -1,8 +1,18 @@
 // Ilova holati: suhbat, ish stoli (ochiq vosita) va ovoz holati. Agent ham, foydalanuvchi ham shu holatni o'zgartiradi.
 import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
 import type { CalcValues } from './domain/calculators/types';
+import type { Guide } from './domain/guide';
+import type { Lang } from './domain/lang';
 
-export type WorkspaceKind = 'calculator' | 'document' | 'service' | 'lawyer';
+export type WorkspaceKind = 'calculator' | 'document' | 'service' | 'lawyer' | 'guide';
+
+export interface GuideState {
+  title: string;
+  question: string;
+  lang: Lang;
+  status: 'loading' | 'ready' | 'error';
+  data?: Guide;
+}
 
 export interface Workspace {
   kind: WorkspaceKind;
@@ -11,6 +21,8 @@ export interface Workspace {
   /** Agent hozir to'ldirgan maydon (animatsiya uchun) */
   filling?: string;
   summary?: string;
+  /** Qadam-baqadam qo'llanma (kind = 'guide') */
+  guide?: GuideState;
 }
 
 export interface Message {
@@ -45,6 +57,7 @@ export type Act =
   | { t: 'status'; status: VoiceStatus }
   | { t: 'level'; level: number }
   | { t: 'error'; error?: string }
+  | { t: 'guide'; question: string; status: GuideState['status']; data?: Guide }
   | { t: 'close' }
   | { t: 'live'; left: number | null }
   | { t: 'live_text'; role: Message['role']; text: string }
@@ -74,6 +87,11 @@ function reducer(s: State, a: Act): State {
       return { ...s, status: a.status, level: a.status === 'listening' ? s.level : 0 };
     case 'level':
       return { ...s, level: a.level };
+    case 'guide': {
+      // Javob kelguncha boshqa oyna ochilgan bo'lishi mumkin: qo'llanma tarixda bo'lsa ham yangilanadi
+      const upd = <T extends Workspace>(w: T): T => (w.kind === 'guide' && w.guide?.question === a.question ? { ...w, guide: { ...w.guide, status: a.status, data: a.data ?? w.guide.data } } : w);
+      return { ...s, workspace: s.workspace && upd(s.workspace), history: s.history.map(upd) };
+    }
     case 'error':
       return { ...s, error: a.error, status: 'idle' };
     case 'close':
