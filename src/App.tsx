@@ -15,11 +15,7 @@ const EXAMPLES = ['Ajrashdim, oyligim 5 million, 2 ta bolam bor', "Do'stimga 10 
 function Logo() {
   return (
     <span className="flex items-center gap-2.5">
-      <svg viewBox="0 0 64 64" className="h-10 w-10" aria-hidden>
-        <rect width="64" height="64" rx="16" fill="#0b3d2e" />
-        <path d="M20 16h11c11 0 18 6.5 18 16s-7 16-18 16H20z" fill="none" stroke="#e9c46a" strokeWidth="6" />
-        <circle cx="32" cy="32" r="5" fill="#e9c46a" />
-      </svg>
+      <img src="/img/logo.webp" alt="" aria-hidden className="h-11 w-11 drop-shadow-[0_6px_10px_rgba(11,61,46,0.35)]" />
       <span className="font-display text-3xl font-bold tracking-tight">Davo</span>
     </span>
   );
@@ -62,14 +58,14 @@ export default function App() {
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-16">
           <section className="relative mt-2 grid items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
-              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-base font-semibold text-ink">
+              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold text-ink md:text-base">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-leaf" /> O'zbekcha ovozli huquqiy yordamchi
               </motion.p>
-              <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-5 font-display text-[2.4rem] font-bold leading-[1.06] tracking-tight md:text-[3.4rem]">
+              <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-4 font-display text-[2.15rem] font-bold leading-[1.08] tracking-tight md:text-[3.4rem]">
                 Muammoingizni <span className="bg-gradient-to-r from-leaf to-ink bg-clip-text text-transparent">ayting</span> —<br />
                 Davo <span className="relative whitespace-nowrap">yo'lini ko'rsatadi<svg aria-hidden viewBox="0 0 300 14" className="absolute -bottom-2 left-0 w-full"><path d="M3 10 Q150 0 297 9" fill="none" stroke="#e9c46a" strokeWidth="5" strokeLinecap="round" /></svg></span>.
               </motion.h1>
-              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }} className="mt-5 max-w-xl text-lg text-ink/75 md:text-xl">
+              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.12 }} className="mt-4 max-w-xl text-lg text-ink/75 md:text-xl">
                 Hisoblaydi, ariza yozib beradi va kerakli davlat saytini ochib beradi. Yozish shart emas — shunchaki gapiring.
               </motion.p>
               <div className="mt-4 lg:-ml-8">
@@ -77,7 +73,7 @@ export default function App() {
               </div>
             </div>
 
-            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} className="relative order-first lg:order-none">
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} className="relative mx-2 mt-4 lg:mx-0 lg:mt-0">
               <div className="glass overflow-hidden rounded-[2rem] p-2">
                 <picture>
                   <source media="(max-width: 767px)" srcSet="/img/hero-sm.webp" />

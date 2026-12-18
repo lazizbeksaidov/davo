@@ -15,12 +15,12 @@ export function Chat({ messages, status, error }: { messages: Message[]; status:
         {messages.map((m) => (
           <motion.div key={m.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={m.role === 'user' ? 'self-end max-w-[85%]' : 'self-start max-w-[92%]'}>
             {m.role === 'user' ? (
-              <div className="rounded-3xl rounded-br-lg bg-ink px-5 py-3 text-lg text-white">{m.text}</div>
+              <div className="rounded-3xl rounded-br-lg bg-gradient-to-br from-leaf to-ink px-5 py-3 text-lg text-white shadow-[0_12px_30px_-14px_rgba(11,61,46,0.7)]">{m.text}</div>
             ) : (
               <div className="flex gap-3">
-                <div className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gold-soft font-display text-lg font-bold text-ink">D</div>
+                <img src="/img/logo.webp" alt="Davo" className="mt-1 h-9 w-9 shrink-0 drop-shadow" />
                 <div>
-                  <div className="rounded-3xl rounded-tl-lg bg-paper px-5 py-3 text-lg leading-relaxed shadow-sm ring-1 ring-sand">{m.text}</div>
+                  <div className="glass rounded-3xl rounded-tl-lg px-5 py-3 text-lg leading-relaxed">{m.text}</div>
                   <p className="mt-1.5 flex items-center gap-1.5 pl-2 text-sm text-muted">
                     <ShieldCheck className="h-4 w-4" /> {DISCLAIMER}
                   </p>
