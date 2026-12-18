@@ -1,7 +1,9 @@
 // Agent bilan suhbat: matn → /api/agent → ekranda vositalarni ochish va maydonlarni ko'z oldida to'ldirish → ovozli javob.
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useStore, type WorkspaceKind } from '../store';
-import type { Action } from './tools';
+import { executeTool, type Action } from './tools';
+import { getAccount } from '../account';
+import { LiveSession, LiveStartError } from '../voice/live';
 import { track } from '../analytics';
 import { speak, startRecording, stopSpeaking, transcribe, type Recording } from '../voice/voice';
 
@@ -42,10 +44,21 @@ export function useAgent() {
     [dispatch],
   );
 
+  const liveRef = useRef<LiveSession | null>(null);
+  const liveBroken = useRef(false); // jonli rejim texnik sabab bilan ishlamasa — "bosib gapirish"ga qaytamiz
+
   const send = useCallback(
     async (text: string, opts: { voice?: boolean } = {}) => {
       const clean = text.trim();
       if (!clean) return;
+      if (liveRef.current) {
+        // Jonli suhbat davomida yozilgan matn ham shu suhbatga boradi
+        dispatch({ t: 'live_done' });
+        dispatch({ t: 'msg', role: 'user', text: clean });
+        track('message_text');
+        liveRef.current.sendText(clean);
+        return;
+      }
       stopSpeaking();
       voiceModeRef.current = !!opts.voice;
       dispatch({ t: 'msg', role: 'user', text: clean });
@@ -115,5 +128,69 @@ export function useAgent() {
     }
   }, [dispatch, send]);
 
-  return { state, dispatch, send, toggleMic };
+  const stopVoice = useCallback(() => {
+    liveRef.current?.stop('user');
+    recRef.current?.cancel();
+    stopSpeaking();
+  }, []);
+
+  /** Sfera bosildi: jonli suhbatni boshlaydi yoki tugatadi */
+  const toggleVoice = useCallback(async () => {
+    if (liveRef.current) return liveRef.current.stop('user');
+    const st = stateRef.current.status;
+    if (st !== 'idle' || liveBroken.current) return toggleMic();
+    stopSpeaking();
+    const live = new LiveSession({
+      onStatus: (status) => dispatch({ t: 'status', status }),
+      onUserText: (text) => dispatch({ t: 'live_text', role: 'user', text }),
+      onModelText: (text) => dispatch({ t: 'live_text', role: 'assistant', text }),
+      onTurnDone: () => dispatch({ t: 'live_done' }),
+      onToolCall: (name, args) => {
+        const r = executeTool(name, args);
+        if (r.action) {
+          const a = r.action;
+          track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);
+          void applyAction(a); // ekran animatsiyasi model gapirishini kutdirmaydi
+        }
+        return r.result;
+      },
+      onTick: (left) => dispatch({ t: 'live', left }),
+      onEnd: (reason) => {
+        liveRef.current = null;
+        dispatch({ t: 'live_done' });
+        dispatch({ t: 'live', left: null });
+        dispatch({ t: 'status', status: 'idle' });
+        if (reason === 'limit') dispatch({ t: 'paywall', tier: getAccount() ? 'user' : 'guest' });
+        if (reason === 'error') dispatch({ t: 'error', error: "Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring." });
+      },
+    });
+    liveRef.current = live;
+    try {
+      const history = stateRef.current.messages.map(({ role, text }) => ({ role, text }));
+      await live.start({ history, micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
+      track('message_voice', 'live');
+    } catch (e) {
+      liveRef.current = null;
+      dispatch({ t: 'live', left: null });
+      dispatch({ t: 'status', status: 'idle' });
+      const code = e instanceof LiveStartError ? e.code : 'unavailable';
+      if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
+      else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
+      else if (code === 'rate') dispatch({ t: 'error', error: "Juda ko'p urinish bo'ldi. Bir necha daqiqadan keyin qayta bosing yoki yozib yuboring." });
+      else if (code === 'mic') dispatch({ t: 'error', error: 'Mikrofonga ruxsat bering yoki yozib yuboring.' });
+      else {
+        liveBroken.current = true;
+        dispatch({ t: 'error', error: "Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi." });
+      }
+    }
+  }, [applyAction, dispatch, toggleMic]);
+
+  // Sahifa yopilsa, suhbat tugaydi va ishlatilmagan vaqt qaytariladi
+  useEffect(() => {
+    const bye = () => liveRef.current?.stop('user');
+    window.addEventListener('pagehide', bye);
+    return () => window.removeEventListener('pagehide', bye);
+  }, []);
+
+  return { state, dispatch, send, toggleVoice, stopVoice };
 }

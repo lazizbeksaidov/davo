@@ -4,7 +4,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 
 let db: Firestore | null | undefined;
 
-async function getDb(): Promise<Firestore | null> {
+export async function getDb(): Promise<Firestore | null> {
   if (db !== undefined) return db;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) return (db = null);
@@ -22,10 +22,11 @@ async function getDb(): Promise<Firestore | null> {
 
 export const storeEnabled = async () => !!(await getDb());
 
-export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail'] as const;
+export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail', 'live_start', 'live_limit', 'sub_interest'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 const day = (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10); // Toshkent vaqti
+export const toshkentDay = day;
 
 /** Hodisani kunlik hisoblagichga qo'shadi va foydalanuvchini belgilaydi */
 export async function recordEvent(type: EventType, opts: { uid?: string; detail?: string } = {}) {
@@ -105,10 +106,10 @@ export async function incrementWindow(key: string, windowSec: number): Promise<n
 export interface Stats {
   enabled: boolean;
   totalUsers: number;
-  days: { date: string; newUsers: number; activeUsers: number; events: Record<string, number> }[];
+  days: { date: string; newUsers: number; activeUsers: number; voiceSec: number; events: Record<string, number> }[];
   tools: Record<string, number>;
   registered: number;
-  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number }[];
+  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number; wantsPro: boolean; plan: string | null }[];
 }
 
 export async function readStats(lastDays = 14): Promise<Stats> {
@@ -119,14 +120,14 @@ export async function readStats(lastDays = 14): Promise<Stats> {
   const actives = await Promise.all(dates.map((dt) => d.collection(`daily/${dt}/active`).count().get()));
   const tools: Record<string, number> = {};
   const days = docs.map((snap, i) => {
-    const data = (snap.data() || {}) as { newUsers?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
+    const data = (snap.data() || {}) as { newUsers?: number; voiceSec?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
     for (const [k, v] of Object.entries(data.details?.tool_open || {})) tools[k] = (tools[k] || 0) + v;
-    return { date: dates[i], newUsers: data.newUsers || 0, activeUsers: actives[i].data().count, events: data.events || {} };
+    return { date: dates[i], newUsers: data.newUsers || 0, activeUsers: actives[i].data().count, voiceSec: Math.max(0, data.voiceSec || 0), events: data.events || {} };
   });
   const [registered, accSnap] = await Promise.all([d.collection('accounts').count().get(), d.collection('accounts').orderBy('firstSeen', 'desc').limit(200).get()]);
   const accounts = accSnap.docs.map((a) => {
     const x = a.data();
-    return { id: x.id as number, name: (x.name as string) || '', username: (x.username as string) || null, source: (x.source as string) || '', firstSeen: (x.firstSeen as number) || 0, lastSeen: (x.lastSeen as number) || 0, events: (x.events as number) || 0 };
+    return { id: x.id as number, name: (x.name as string) || '', username: (x.username as string) || null, source: (x.source as string) || '', firstSeen: (x.firstSeen as number) || 0, lastSeen: (x.lastSeen as number) || 0, events: (x.events as number) || 0, wantsPro: !!x.wantsPro, plan: (x.plan as string) || null };
   });
   return { enabled: true, totalUsers: total.data().count, days, tools, registered: registered.data().count, accounts };
 }

@@ -4,6 +4,7 @@ import { BarChart3, LogOut, RefreshCw, Users } from 'lucide-react';
 
 interface Day {
   date: string;
+  voiceSec: number;
   newUsers: number;
   activeUsers: number;
   events: Record<string, number>;
@@ -14,7 +15,7 @@ interface Stats {
   days: Day[];
   tools: Record<string, number>;
   registered: number;
-  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number }[];
+  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number; wantsPro: boolean; plan: string | null }[];
 }
 
 const LABELS: Record<string, string> = {
@@ -34,6 +35,9 @@ const LABELS: Record<string, string> = {
   lawyer_request: 'Advokatga so\'rov',
   rate_limited: 'Cheklovga tushgan',
   stt_fail: 'Ovoz tanilmadi',
+  live_start: 'Jonli suhbatlar',
+  live_limit: 'Bepul vaqt tugadi',
+  sub_interest: "Obuna so'rovlari",
 };
 
 const fmt = (t: number) => (t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -99,7 +103,8 @@ export default function Admin() {
     { label: 'Bugun faol', value: today?.activeUsers ?? 0 },
     { label: "Savollar (14 kun)", value: sum(days, 'message_text') + sum(days, 'message_voice') },
     { label: 'Hujjatlar (14 kun)', value: sum(days, 'doc_download') + sum(days, 'doc_print') },
-    { label: 'Advokatga (14 kun)', value: sum(days, 'lawyer_request') },
+    { label: 'Jonli suhbat, daqiqa (14 kun)', value: Math.round(days.reduce((a, d) => a + (d.voiceSec || 0), 0) / 60) },
+    { label: "Obuna so'rovlari (14 kun)", value: sum(days, 'sub_interest') },
   ];
 
   return (
@@ -155,7 +160,11 @@ export default function Admin() {
           <tbody>
             {(stats?.accounts ?? []).map((a) => (
               <tr key={a.id} className="border-t border-sand/70">
-                <td className="py-2 font-semibold">{a.name || '—'}</td>
+                <td className="py-2 font-semibold">
+                  {a.name || '—'}
+                  {a.plan === 'pro' && <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-xs text-[#0b3d2e]">PRO</span>}
+                  {a.wantsPro && a.plan !== 'pro' && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs">obuna so'radi</span>}
+                </td>
                 <td>
                   {a.username ? (
                     <a className="text-leaf underline" href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">

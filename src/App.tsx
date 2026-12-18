@@ -8,7 +8,8 @@ import { useAgent } from './agent/useAgent';
 import { CategoryGrid, CategorySheet, type Category } from './components/Categories';
 import { Chat } from './components/Chat';
 import { Dock } from './components/Dock';
-import { LiquidOrb, statusHint, statusLabel } from './components/LiquidOrb';
+import { LimitSheet } from './components/LimitSheet';
+import { LiquidOrb, clock, statusHint, statusLabel } from './components/LiquidOrb';
 import { WorkspacePanel } from './components/Workspace';
 import { DISCLAIMER } from './domain/legal';
 import type { Workspace } from './store';
@@ -26,7 +27,7 @@ function Logo() {
 }
 
 export default function App() {
-  const { state, dispatch, send, toggleMic } = useAgent();
+  const { state, dispatch, send, toggleVoice, stopVoice } = useAgent();
   const [cat, setCat] = useState<Category>();
   const session = state.messages.length > 0 || !!state.workspace;
   const account = useAccount();
@@ -49,7 +50,10 @@ export default function App() {
     setCat(undefined);
     send(t);
   };
-  const reset = () => dispatch({ t: 'reset' });
+  const reset = () => {
+    stopVoice();
+    dispatch({ t: 'reset' });
+  };
   const iconBtn = 'glass grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:ring-2 hover:ring-leaf';
 
   return (
@@ -108,10 +112,11 @@ export default function App() {
               <p className="mt-4 max-w-xl text-lg text-ink/75 md:text-xl">Hisoblaydi, ariza yozib beradi va kerakli davlat saytini ochib beradi.</p>
 
               <div className="mt-7 flex flex-col items-center gap-5 lg:flex-row lg:gap-7">
-                <LiquidOrb status={state.status} onClick={toggleMic} />
+                <LiquidOrb status={state.status} live={!!state.live} onClick={toggleVoice} />
                 <div aria-live="polite">
                   <p className="font-display text-2xl font-bold md:text-3xl">{statusLabel(state.status)}</p>
-                  <p className="mt-1 max-w-64 text-base text-muted">{statusHint(state.status)}</p>
+                  <p className="mt-1 max-w-64 text-base text-muted">{statusHint(state.status, !!state.live)}</p>
+                  {state.live && <p className={`mt-2 inline-block rounded-full px-3 py-1 text-base font-bold tabular-nums ${state.live.left <= 20 ? 'bg-coral/15 text-coral' : 'bg-mint'}`}>{clock(state.live.left)} qoldi</p>}
                 </div>
               </div>
               {state.error && <p className="mt-5 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
@@ -181,8 +186,9 @@ export default function App() {
       )}
 
       {/* Mikrofon va yozish maydoni har doim qo'l ostida */}
-      <Dock status={state.status} onMic={toggleMic} onSend={(t) => send(t)} />
+      <Dock status={state.status} live={state.live?.left} onMic={toggleVoice} onSend={(t) => send(t)} />
 
+      <LimitSheet tier={state.paywall} onClose={() => dispatch({ t: 'paywall' })} />
       <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />
       <CategorySheet cat={cat} onClose={() => setCat(undefined)} onOpen={open} onAsk={ask} />
     </div>

@@ -6,13 +6,15 @@ import type { VoiceStatus } from '../store';
 
 const LABEL: Record<VoiceStatus, string> = {
   idle: 'Bosing va gapiring',
+  connecting: 'Ulanyapman…',
   listening: 'Tinglayapman…',
   transcribing: 'Tushunyapman…',
   thinking: "O'ylayapman…",
   speaking: 'Gapiryapman',
 };
 const HINT: Record<VoiceStatus, string> = {
-  idle: "O'zbekcha, o'z so'zingiz bilan. Yozsangiz ham bo'ladi.",
+  idle: "Jonli suhbat: 3 daqiqa bepul. Yozish doim bepul.",
+  connecting: 'Bir soniya…',
   listening: "Gapirib bo'lgach jim turing — o'zi to'xtaydi.",
   transcribing: 'Bir soniya…',
   thinking: 'Kerakli vositani ochyapman.',
@@ -22,18 +24,19 @@ const HINT: Record<VoiceStatus, string> = {
 // Har holat uchun: [asosiy, ikkinchi, chuqur rang] va aylanish tezligi
 const LOOK: Record<VoiceStatus, { c: [string, string, string]; speed: string }> = {
   idle: { c: ['#27a877', '#e9c46a', '#0b3d2e'], speed: '14s' },
+  connecting: { c: ['#35c193', '#d9efe4', '#12523e'], speed: '3s' },
   listening: { c: ['#f0714f', '#f6c56a', '#a8361f'], speed: '5s' },
   transcribing: { c: ['#35c193', '#d9efe4', '#12523e'], speed: '3s' },
   thinking: { c: ['#35c193', '#d9efe4', '#12523e'], speed: '3s' },
   speaking: { c: ['#e9c46a', '#27a877', '#9a7412'], speed: '8s' },
 };
 
-export function LiquidOrb({ status, onClick, size = 'lg' }: { status: VoiceStatus; onClick(): void; size?: 'lg' | 'sm' }) {
+export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: VoiceStatus; live?: boolean; onClick(): void; size?: 'lg' | 'sm' }) {
   const big = size === 'lg';
   const px = big ? 172 : 56;
   const { c, speed } = LOOK[status];
   const listening = status === 'listening';
-  const busy = status === 'thinking' || status === 'transcribing';
+  const busy = status === 'thinking' || status === 'transcribing' || status === 'connecting';
   const Icon = listening ? Square : busy ? Loader2 : status === 'speaking' ? Volume2 : Mic;
   const vars = { '--o1': c[0], '--o2': c[1], '--o3': c[2], '--orb-speed': speed, width: px, height: px } as CSSProperties;
 
@@ -46,7 +49,7 @@ export function LiquidOrb({ status, onClick, size = 'lg' }: { status: VoiceStatu
           <span aria-hidden className="orb-ring" />
         </>
       )}
-      <button type="button" onClick={onClick} aria-label={listening ? "To'xtatish" : 'Gapirish'} className="orb grid h-full w-full place-items-center">
+      <button type="button" onClick={onClick} aria-label={live ? 'Suhbatni tugatish' : listening ? "To'xtatish" : 'Gapirish'} className="orb grid h-full w-full place-items-center">
         <span aria-hidden className="orb-base" />
         <span aria-hidden className="orb-liquid" />
         <span aria-hidden className="orb-blobs" />
@@ -57,5 +60,12 @@ export function LiquidOrb({ status, onClick, size = 'lg' }: { status: VoiceStatu
   );
 }
 
+const LIVE_HINT: Partial<Record<VoiceStatus, string>> = {
+  listening: 'Bemalol gapiring. Tugatish uchun sferani bosing.',
+  thinking: 'Kerakli vositani ochyapman.',
+  speaking: "Gapimni bo'lsangiz ham bo'ladi.",
+};
+
 export const statusLabel = (s: VoiceStatus) => LABEL[s];
-export const statusHint = (s: VoiceStatus) => HINT[s];
+export const statusHint = (s: VoiceStatus, live = false) => (live && LIVE_HINT[s]) || HINT[s];
+export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;

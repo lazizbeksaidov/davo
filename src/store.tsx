@@ -17,9 +17,12 @@ export interface Message {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  /** Jonli suhbatda hali to'ldirilayotgan matn */
+  live?: boolean;
 }
 
-export type VoiceStatus = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking';
+export type VoiceStatus = 'idle' | 'connecting' | 'listening' | 'transcribing' | 'thinking' | 'speaking';
+export type Paywall = 'guest' | 'user' | 'pro' | 'busy';
 
 export interface State {
   messages: Message[];
@@ -28,6 +31,10 @@ export interface State {
   status: VoiceStatus;
   level: number;
   error?: string;
+  /** Jonli suhbat ketyapti: qolgan soniyalar */
+  live?: { left: number };
+  /** Bepul vaqt tugaganda ko'rsatiladigan oyna */
+  paywall?: Paywall;
 }
 
 export type Act =
@@ -38,6 +45,10 @@ export type Act =
   | { t: 'level'; level: number }
   | { t: 'error'; error?: string }
   | { t: 'close' }
+  | { t: 'live'; left: number | null }
+  | { t: 'live_text'; role: Message['role']; text: string }
+  | { t: 'live_done' }
+  | { t: 'paywall'; tier?: Paywall }
   | { t: 'reset' };
 
 let seq = 1;
@@ -63,6 +74,27 @@ function reducer(s: State, a: Act): State {
       return { ...s, error: a.error, status: 'idle' };
     case 'close':
       return { ...s, workspace: s.history[0], history: s.history.slice(1) };
+    case 'live':
+      return { ...s, live: a.left === null ? undefined : { left: a.left } };
+    case 'live_text': {
+      const msgs = [...s.messages];
+      if (a.role === 'assistant') {
+        const last = msgs[msgs.length - 1];
+        if (last?.live && last.role === 'assistant') msgs[msgs.length - 1] = { ...last, text: last.text + a.text };
+        else msgs.push({ id: seq++, role: 'assistant', text: a.text, live: true });
+      } else {
+        // Foydalanuvchi nutqining matni kechikib kelishi mumkin: javobdan oldinga qo'yiladi
+        let i = msgs.length - 1;
+        while (i >= 0 && msgs[i].live && msgs[i].role === 'assistant') i--;
+        if (i >= 0 && msgs[i].live && msgs[i].role === 'user') msgs[i] = { ...msgs[i], text: msgs[i].text + a.text };
+        else msgs.splice(i + 1, 0, { id: seq++, role: 'user', text: a.text, live: true });
+      }
+      return { ...s, messages: msgs, error: undefined };
+    }
+    case 'live_done':
+      return s.messages.some((m) => m.live) ? { ...s, messages: s.messages.map((m) => (m.live ? { ...m, live: false, text: m.text.trim() } : m)) } : s;
+    case 'paywall':
+      return { ...s, paywall: a.tier };
     case 'reset':
       return initial;
   }

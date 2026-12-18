@@ -72,8 +72,8 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
 
       <article className="print-area paper mx-auto rounded-2xl shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] w-full max-w-[720px] px-8 py-10 md:px-12">
         <div className="ml-auto w-full max-w-[300px] text-right text-[14px] leading-6">
-          {body.header.filter(Boolean).map((h) => (
-            <div key={h}>
+          {body.header.filter(Boolean).map((h, i) => (
+            <div key={i}>
               <Txt s={h} />
             </div>
           ))}

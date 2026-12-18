@@ -33,6 +33,7 @@ interface LlmStep {
 }
 
 // ---------- Gemini ----------
+export const upperTypes = (s: unknown): unknown => upper(s);
 const upper = (s: unknown): unknown => {
   if (Array.isArray(s)) return s.map(upper);
   if (s && typeof s === 'object')
