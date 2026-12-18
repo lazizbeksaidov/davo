@@ -34,8 +34,9 @@ export async function recordEvent(type: EventType, opts: { uid?: string; detail?
   const { FieldValue } = await import('firebase-admin/firestore');
   const today = day();
   const batch = d.batch();
-  const inc: Record<string, unknown> = { [`events.${type}`]: FieldValue.increment(1), date: today };
-  if (opts.detail) inc[`details.${type}.${opts.detail.replace(/[^a-z0-9_]/gi, '_').slice(0, 40)}`] = FieldValue.increment(1);
+  // set(..., {merge}) ichida nuqtali kalit oddiy nom bo'lib qoladi, shuning uchun ichma-ich obyekt ishlatiladi
+  const inc: Record<string, unknown> = { date: today, events: { [type]: FieldValue.increment(1) } };
+  if (opts.detail) inc.details = { [type]: { [opts.detail.replace(/[^a-z0-9_]/gi, '_').slice(0, 40)]: FieldValue.increment(1) } };
   batch.set(d.doc(`daily/${today}`), inc, { merge: true });
   if (opts.uid && /^[a-z0-9-]{8,64}$/i.test(opts.uid)) {
     const uref = d.doc(`users/${opts.uid}`);
