@@ -2,6 +2,8 @@
 import { fallbackAgent } from '../src/agent/fallback.js';
 import { maskPII } from '../src/server/pii.js';
 import { runAgent, type ChatTurn } from '../src/server/llm.js';
+import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
+import { recordEvent } from '../src/server/store.js';
 
 const MAX_TURNS = 16;
 const MAX_LEN = 2000;
@@ -10,6 +12,10 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 export async function POST(req: Request) {
+  if (!(await allow(req, LIMITS.agent))) {
+    recordEvent('rate_limited', { detail: 'agent' }).catch(() => {});
+    return tooMany();
+  }
   let body: { messages?: ChatTurn[]; workspace?: { kind: string; id: string; values?: Record<string, unknown> } };
   try {
     body = await req.json();
@@ -30,9 +36,11 @@ export async function POST(req: Request) {
   try {
     const out = await runAgent(messages, context);
     if (!out.reply && !out.actions.length) throw new Error('empty');
+    recordEvent('agent_request').catch(() => {});
     return json({ ...out, source: 'llm' });
   } catch (e) {
     console.error('agent llm failed:', String(e).slice(0, 300));
+    recordEvent('agent_fallback').catch(() => {});
     const userText = messages.filter((m) => m.role === 'user').map((m) => m.text).join('. ');
     return json({ ...fallbackAgent(userText, messages[messages.length - 1].text, ws), source: 'fallback' });
   }

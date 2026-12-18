@@ -1,5 +1,7 @@
+import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
 // POST /api/tts — { text } → audio/mpeg (oqim). ElevenLabs, o'zbekcha ovoz.
 export async function POST(req: Request) {
+  if (!(await allow(req, LIMITS.tts))) return tooMany();
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return Response.json({ error: 'tts not configured' }, { status: 503 });
   let text = '';

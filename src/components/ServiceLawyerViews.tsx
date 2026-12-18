@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, ExternalLink, Landmark, Scale } from 'lucide-react';
 import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
+import { track } from '../analytics';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -23,7 +24,7 @@ export function ServiceView({ ws }: { ws: Workspace }) {
           </li>
         ))}
       </ol>
-      <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ink px-6 py-5 text-xl font-bold text-white transition hover:bg-ink-2">
+      <a href={s.url} onClick={() => track('service_open', s.id + '_link')} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ink px-6 py-5 text-xl font-bold text-white transition hover:bg-ink-2">
         {s.url.replace(/^https:\/\//, '').replace(/\/$/, '')} saytini ochish <ExternalLink className="h-5 w-5" />
       </a>
       <p className="text-center text-sm text-muted">Rasmiy davlat sayti yangi oynada ochiladi.</p>

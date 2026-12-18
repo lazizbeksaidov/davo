@@ -2,6 +2,7 @@
 import { useCallback, useRef } from 'react';
 import { useStore, type WorkspaceKind } from '../store';
 import type { Action } from './tools';
+import { track } from '../analytics';
 import { speak, startRecording, stopSpeaking, transcribe, type Recording } from '../voice/voice';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -48,15 +49,23 @@ export function useAgent() {
       stopSpeaking();
       voiceModeRef.current = !!opts.voice;
       dispatch({ t: 'msg', role: 'user', text: clean });
+      track(opts.voice ? 'message_voice' : 'message_text');
       dispatch({ t: 'status', status: 'thinking' });
       const s = stateRef.current;
       const messages = [...s.messages, { role: 'user', text: clean }].map(({ role, text }) => ({ role, text }));
       const ws = s.workspace && (s.workspace.kind === 'calculator' || s.workspace.kind === 'document') ? { kind: s.workspace.kind, id: s.workspace.id, values: s.workspace.values } : undefined;
       try {
         const res = await fetch('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws }) });
+        if (res.status === 429) {
+          dispatch({ t: 'error', error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." });
+          return;
+        }
         if (!res.ok) throw new Error(String(res.status));
         const out: { reply: string; actions: Action[] } = await res.json();
-        for (const a of out.actions || []) await applyAction(a);
+        for (const a of out.actions || []) {
+          track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);
+          await applyAction(a);
+        }
         const reply = out.reply || 'Tayyor. Ekranga qarang.';
         dispatch({ t: 'msg', role: 'assistant', text: reply });
         if (opts.voice) {

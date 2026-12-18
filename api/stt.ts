@@ -1,7 +1,9 @@
+import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
 // POST /api/stt — audio (webm/mp4/wav) → { text }. ElevenLabs Scribe (o'zbek tili).
 const MAX = 8 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  if (!(await allow(req, LIMITS.stt))) return tooMany();
   const key = process.env.ELEVENLABS_STT_KEY || process.env.ELEVENLABS_API_KEY;
   if (!key) return Response.json({ error: 'stt not configured' }, { status: 503 });
   const audio = await req.arrayBuffer();

@@ -3,6 +3,7 @@ import { ChevronDown, Download, Printer, Send } from 'lucide-react';
 import { DOCUMENTS, docDate, type DocBody } from '../domain/documents';
 import type { Workspace } from '../store';
 import { Field } from './Field';
+import { track } from '../analytics';
 
 const BLANK = '________';
 
@@ -41,6 +42,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
   const missing = doc.fields.filter((f) => !f.optional && (ws.values[f.key] === undefined || ws.values[f.key] === ''));
 
   const download = () => {
+    track('doc_download', ws.id);
     const blob = new Blob(['\ufeff', toHtml(body)], { type: 'application/msword' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -106,7 +108,10 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         <button type="button" onClick={download} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-4 text-lg font-bold text-white sm:flex-none">
           <Download className="h-5 w-5" /> Word (.doc) yuklab olish
         </button>
-        <button type="button" onClick={() => window.print()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-ink px-5 py-4 text-lg font-bold sm:flex-none">
+        <button type="button" onClick={() => {
+            track('doc_print', ws.id);
+            window.print();
+          }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-ink px-5 py-4 text-lg font-bold sm:flex-none">
           <Printer className="h-5 w-5" /> PDF / chop etish
         </button>
         <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-ink sm:flex-none">

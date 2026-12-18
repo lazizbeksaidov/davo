@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { track } from './analytics';
 import { motion } from 'motion/react';
 import { RotateCcw, ShieldCheck } from 'lucide-react';
 import { useAgent } from './agent/useAgent';
@@ -25,9 +26,11 @@ export default function App() {
   const { state, dispatch, send, toggleMic } = useAgent();
   const [cat, setCat] = useState<Category>();
   const session = state.messages.length > 0 || !!state.workspace;
+  useEffect(() => track('visit'), []);
 
   const open = (ws: Workspace) => {
     setCat(undefined);
+    track(ws.kind === 'service' ? 'service_open' : 'tool_open', ws.id);
     dispatch({ t: 'open', ws });
   };
   const ask = (t: string) => {
