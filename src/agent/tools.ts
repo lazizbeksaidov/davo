@@ -1,5 +1,6 @@
 // Agent vositalari: LLM faqat shularni chaqiradi. Hisob va hujjat KOD bilan bajariladi.
 import { CALCULATORS } from '../domain/calculators/index.js';
+import { som } from '../domain/legal.js';
 import type { CalcValues } from '../domain/calculators/types.js';
 import { DOCUMENTS } from '../domain/documents.js';
 import { SERVICES } from '../domain/services.js';
@@ -67,13 +68,28 @@ export const TOOL_SPECS: ToolSpec[] = [
 const clean = (v: unknown): CalcValues =>
   Object.fromEntries(Object.entries((v as CalcValues) || {}).filter(([, x]) => x !== undefined && x !== null && String(x).trim() !== ''));
 
+const noted = (what: string) => (what ? `Yozib qo'ydim: ${what}.` : "Yozib qo'ydim.");
 const lower = (t: string) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/\.+$/, '');
 
 /**
  * Vositani bajaradi: UI uchun action, model uchun natija va tayyor javob (`say`) qaytaradi.
  * `say` kod bilan tuziladi — raqamlar aynan kalkulyatordan olinadi va AI'ni ikkinchi marta chaqirish shart bo'lmaydi.
  */
-export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string } = {}): { action?: Action; result: unknown; say?: string } {
+/** Foydalanuvchiga qaytarib o'qiladigan qiymat: summa — so'mda, sana — KK.OO.YYYY */
+function spoken(type: string, v: unknown): string {
+  const t = String(v);
+  if (type === 'money' && /^\d+$/.test(t.replace(/\s/g, ''))) return som(Number(t.replace(/\s/g, '')));
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  return d ? `${d[3]}.${d[2]}.${d[1]}` : t;
+}
+
+/** Hozir yozilgan (yangi yoki o'zgargan) maydonlarni qaytarib aytadi: "to'lanmagan summa — 5 500 000 so'm" */
+export function readBack(fields: { key: string; label: string; type: string }[], prev: CalcValues | undefined, next: CalcValues): string {
+  const changed = fields.filter((f) => next[f.key] !== undefined && String(next[f.key]) !== String(prev?.[f.key] ?? ''));
+  return changed.slice(0, 3).map((f) => `${lower(f.label)} — ${spoken(f.type, next[f.key])}`).join('; ');
+}
+
+export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues } = {}): { action?: Action; result: unknown; say?: string } {
   switch (name) {
     case 'open_calculator': {
       const id = String(args.id);
@@ -83,7 +99,7 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const r = calc.compute(values);
       if ('missing' in r) {
         const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
-        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `Yozib qo'ydim. Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
+        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `${noted(readBack(calc.fields, opts.prev, values))} Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
       }
       return {
         action: { type: 'open_calculator', id, values },
@@ -103,7 +119,7 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
         say: !missing.length
           ? `Ariza tayyor. Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.`
           : opts.openId === id
-            ? `Yozib qo'ydim. Endi ayting: ${lower(missing[0])}.`
+            ? `${noted(readBack(doc.fields, opts.prev, values))} Endi ayting: ${lower(missing[0])}.`
             : `"${doc.title}" qoralamasini ekranda ochdim. Avval ayting: ${lower(missing[0])}.`,
       };
     }

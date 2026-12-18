@@ -27,7 +27,7 @@ export async function answer(messages: ChatTurn[], ws?: OpenTool): Promise<{ rep
     : '';
   const last = messages[messages.length - 1].text;
   try {
-    const out = await runAgent(messages, context, ws?.id);
+    const out = await runAgent(messages, context, ws?.id ? { id: ws.id, values: ws.values } : undefined);
     // Model "qayerga topshiraman" savoliga javob berib, xizmat oynasini ochmagan bo'lsa — kod ochadi
     if (ws?.kind === 'document' && /qayer|topshir/.test(last.toLowerCase()) && !out.actions.some((a) => a.type === 'open_service')) {
       const r = executeTool('open_service', { id: SUBMIT_TO[ws.id] ?? 'e_sud' });

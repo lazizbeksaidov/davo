@@ -60,6 +60,15 @@ export function readyDocument(ws: OpenTool | undefined) {
   return doc.fields.every((f) => f.optional || (v[f.key] !== undefined && String(v[f.key]).trim() !== '')) ? doc : null;
 }
 
+/** Sayt uchun yozilgan gaplarni chatga moslaydi (botda "ekran" yo'q) */
+export function forChat(reply: string): string {
+  return reply
+    .replace(/qoralamasini ekranda ochdim/g, 'tayyorlashni boshladim')
+    .replace(/vositasini ekranda ochdim/g, 'bo\'yicha hisoblab beraman')
+    .replace("Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.", 'Faylni hozir yuboraman.')
+    .replace(/[Ee]kranda /g, '');
+}
+
 // ---------- holat ----------
 
 async function load(tgId: number): Promise<ChatState> {
@@ -85,7 +94,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   s.messages.push({ role: 'user', text: userText });
   const out = await answer(cleanTurns(s.messages), s.ws);
   s.ws = applyActions(s.ws, out.actions);
-  const reply = out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.";
+  const reply = forChat(out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.");
   s.messages.push({ role: 'assistant', text: reply });
   await save(tgId, s);
   recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});

@@ -1,6 +1,12 @@
 // LLM provayderlari (Gemini, OpenAI) bitta interfeys bilan + vosita chaqirish sikli.
 import { executeTool, TOOL_SPECS, type Action } from '../agent/tools.js';
 
+/** Hozir ochiq vosita: qaytarib o'qish va takrorlanmaslik uchun */
+export interface OpenCtx {
+  id: string;
+  values?: Record<string, unknown>;
+}
+
 export interface ChatTurn {
   role: 'user' | 'assistant';
   text: string;
@@ -44,7 +50,7 @@ const upper = (s: unknown): unknown => {
   return s;
 };
 
-async function geminiLoop(history: ChatTurn[], context: string, openId?: string) {
+async function geminiLoop(history: ChatTurn[], context: string, open?: OpenCtx) {
   // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
   const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
@@ -87,11 +93,11 @@ async function geminiLoop(history: ChatTurn[], context: string, openId?: string)
   return runLoop(call, (step, results) => {
     contents.push(step.raw);
     contents.push({ role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.call.name, response: { result: r.result } } })) });
-  }, openId);
+  }, open);
 }
 
 // ---------- OpenAI ----------
-async function openaiLoop(history: ChatTurn[], context: string, openId?: string) {
+async function openaiLoop(history: ChatTurn[], context: string, open?: OpenCtx) {
   const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
   const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
@@ -117,10 +123,10 @@ async function openaiLoop(history: ChatTurn[], context: string, openId?: string)
   return runLoop(call, (step, results) => {
     messages.push(step.raw);
     for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.result) });
-  }, openId);
+  }, open);
 }
 
-async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, openId?: string) {
+async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx) {
   const actions: Action[] = [];
   let reply = '';
   for (let i = 0; i < 4; i++) {
@@ -129,7 +135,7 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     if (!step.calls.length) break;
     const says: string[] = [];
     const results = step.calls.map((c) => {
-      const r = executeTool(c.name, c.args, { openId });
+      const r = executeTool(c.name, c.args, { openId: open?.id, prev: open?.values as never });
       if (r.action) actions.push(r.action);
       if (r.say) says.push(r.say);
       return { call: c, result: r.result };
@@ -153,11 +159,11 @@ export function provider(): 'gemini' | 'openai' | 'none' {
   return 'none';
 }
 
-export async function runAgent(history: ChatTurn[], context = '', openId?: string) {
+export async function runAgent(history: ChatTurn[], context = '', open?: OpenCtx) {
   const p = provider();
   if (p === 'none') throw new Error('no llm key');
   // Sanalarni to'g'ri yilga bog'lash uchun bugungi sana (Toshkent vaqti)
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
   const ctx = `\n\nBugungi sana: ${today}. Foydalanuvchi yilni aytmasa, bugungi kundan oldingi eng yaqin sanani ol (kelajak sana emas).${context}`;
-  return p === 'gemini' ? geminiLoop(history, ctx, openId) : openaiLoop(history, ctx, openId);
+  return p === 'gemini' ? geminiLoop(history, ctx, open) : openaiLoop(history, ctx, open);
 }

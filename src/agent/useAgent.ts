@@ -147,7 +147,7 @@ export function useAgent() {
       onTurnDone: () => dispatch({ t: 'live_done' }),
       onToolCall: (name, args) => {
         const cur = stateRef.current.workspace;
-        const r = executeTool(name, args, { openId: cur?.id });
+        const r = executeTool(name, args, { openId: cur?.id, prev: cur?.values });
         if (r.action) {
           const a = r.action;
           track(a.type === 'connect_lawyer' ? 'lawyer_request' : a.type === 'open_service' ? 'service_open' : 'tool_open', a.type === 'connect_lawyer' ? a.area : a.id);

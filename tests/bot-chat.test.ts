@@ -41,3 +41,24 @@ describe('vosita holati', () => {
     expect(readyDocument({ kind: 'calculator', id: 'aliment', values: {} })).toBeNull();
   });
 });
+
+describe('qaytarib o\'qish va chatga moslash', async () => {
+  const { executeTool, readBack } = await import('../src/agent/tools');
+  const { forChat } = await import('../src/server/bot-chat');
+  it('tuzatilgan summa qaytarib aytiladi', () => {
+    const r = executeTool('draft_document', { id: 'ish_haqi_talab', values: { debt: '5500000', months: 'oktabr–noyabr' } }, { openId: 'ish_haqi_talab', prev: { debt: '6000000', months: 'oktabr–noyabr' } });
+    expect(r.say).toContain("Yozib qo'ydim: to'lanmagan summa — 5 500 000 so'm.");
+    expect(r.say).toContain('Endi ayting');
+  });
+  it("o'zgarmagan maydon takrorlanmaydi, sana KK.OO.YYYY ko'rinishida", () => {
+    const fields = [
+      { key: 'debt', label: 'Qarz summasi', type: 'money' },
+      { key: 'from', label: 'Qaytarish sanasi', type: 'date' },
+    ];
+    expect(readBack(fields, { debt: '100' }, { debt: '100', from: '2026-09-01' })).toBe('qaytarish sanasi — 01.09.2026');
+  });
+  it('botda "ekran" so\'zi ishlatilmaydi', () => {
+    expect(forChat('"Ariza" qoralamasini ekranda ochdim. Avval ayting: sud nomi.')).toBe('"Ariza" tayyorlashni boshladim. Avval ayting: sud nomi.');
+    expect(forChat("Ariza tayyor. Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.")).toBe('Ariza tayyor. Faylni hozir yuboraman.');
+  });
+});
