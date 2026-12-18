@@ -11,6 +11,7 @@ const db = {
 
 vi.mock('../src/server/telegram.js', () => ({
   APP_URL: 'https://example.test',
+  BOT_USERNAME: 'mydavo_bot',
   MINI_APP_URL: 'https://example.test/?v=test',
   BUILD_TAG: 'test',
   tg: vi.fn(async (method: string, body: Record<string, any>) => {
@@ -20,6 +21,41 @@ vi.mock('../src/server/telegram.js', () => ({
   tgDownload: vi.fn(async (fileId: string) => new TextEncoder().encode('bytes-of-' + fileId)),
 }));
 const chat = { text: [] as string[], voice: [] as string[], docs: [] as string[], reset: 0 };
+// Taklif tizimi: bazasiz, xotirada (qoidalar haqiqiy moduldagidek: o'zini emas, bir odam bir marta, faqat birinchi /start)
+vi.mock('../src/server/referral.js', async (orig) => {
+  const real = await orig<typeof import('../src/server/referral')>();
+  const invited = new Set<number>();
+  return {
+    ...real,
+    addReferral: async (inviter: number, invitee: number) => {
+      const acc = db.accounts.get(inviter);
+      if (inviter === invitee || !acc || invited.has(invitee) || db.accounts.get(invitee)?.refChecked) return null;
+      invited.add(invitee);
+      const count = (acc.refCount || 0) + 1;
+      db.accounts.set(inviter, { ...acc, refCount: count });
+      db.accounts.set(invitee, { ...db.accounts.get(invitee), refChecked: true, invitedBy: inviter });
+      return { count, reached: count === real.REF_NEEDED, lang: acc.lang };
+    },
+    markStarted: async (id: number, lang: string) => void db.accounts.set(id, { ...db.accounts.get(id), refChecked: true, lang }),
+  };
+});
+const lawyers = new Map<number, Record<string, any>>();
+vi.mock('../src/server/lawyers.js', () => ({
+  startLawyer: async (tgId: number, name: string, username: string, area: string) => (lawyers.set(tgId, { tgId, name, username, area, status: 'draft' }), true),
+  submitLawyer: async (tgId: number, i: number) => {
+    const l = lawyers.get(tgId);
+    if (!l) return null;
+    Object.assign(l, { region: `R${i}`, status: 'pending' });
+    return l;
+  },
+  decideLawyer: async (tgId: number, ok: boolean) => {
+    const l = lawyers.get(tgId);
+    if (!l || l.status !== 'pending') return l ?? null;
+    l.status = ok ? 'approved' : 'rejected';
+    return l;
+  },
+  requestLawyer: async () => {},
+}));
 vi.mock('../src/server/bot-docs.js', () => ({ chatDocument: vi.fn(async (_c: number, _u: number, fileId: string) => void chat.docs.push(fileId)) }));
 vi.mock('../src/server/bot-chat.js', () => ({
   BOT_LIMITS: { free: { text: 5, voice: 3 }, pro: { text: 150, voice: 30 } },
@@ -41,7 +77,7 @@ vi.mock('../src/server/billing.js', async (orig) => {
     createPayment: async (p: any) => {
       if (p.keys.some((k: string) => db.receipts.has(k))) return { ok: false, reason: 'duplicate' };
       p.keys.forEach((k: string) => db.receipts.add(k));
-      const payment = { id: String(++n).padStart(12, '0'), tgId: p.tgId, name: p.name, username: p.username, amount: real.SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
+      const payment = { id: String(++n).padStart(12, '0'), tgId: p.tgId, name: p.name, username: p.username, amount: p.amount ?? real.SUB_PRICE, discount: p.discount || undefined, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
       db.payments.set(payment.id, payment);
       return { ok: true, payment };
     },
@@ -185,11 +221,53 @@ describe('bot oqimi', () => {
     expect(db.payments.size).toBe(0);
   });
 
+  it("taklif: 3 ta yangi odam havola bilan kirsa — 50% chegirma, to'lov yarim narxda", async () => {
+    db.accounts.set(user.id, { refChecked: true, lang: 'uz' });
+    await handleUpdate(msg({ text: `/start ref_${user.id}` })); // o'zini taklif qila olmaydi
+    expect(db.accounts.get(user.id)?.refCount).toBeUndefined();
+    for (const id of [201, 202, 203]) await handleUpdate(msg({ text: `/start ref_${user.id}` }, { id, first_name: 'D' + id }));
+    expect(db.accounts.get(user.id)?.refCount).toBe(3);
+    expect(sent.some((s) => s.body.chat_id === user.id && String(s.body.text).includes('1 / 3'))).toBe(true);
+    expect(sent.some((s) => s.body.chat_id === user.id && String(s.body.text).includes('50% chegirma'))).toBe(true);
+    await handleUpdate(msg({ text: `/start ref_${user.id}` }, { id: 201, first_name: 'D201' })); // ikkinchi marta hisoblanmaydi
+    expect(db.accounts.get(user.id)?.refCount).toBe(3);
+    sent.length = 0;
+    await handleUpdate(cb('sub'));
+    expect(lastText()).toContain("14 500 so'm");
+    await handleUpdate(msg({ photo: [{ file_id: 'R1', file_unique_id: 'UR1' }] }));
+    await handleUpdate(cb('file:pay'));
+    const p = [...db.payments.values()].pop()!;
+    expect(p.amount).toBe(14_500);
+    expect(p.discount).toBe(true);
+  });
+
+  it('taklif oynasi: shaxsiy havola va ulashish tugmasi', async () => {
+    await handleUpdate(msg({ text: '/taklif' }));
+    expect(lastText()).toContain(`start=ref_${user.id}`);
+    expect(JSON.stringify([...sent].reverse().find((s) => s.method === 'sendMessage')!.body.reply_markup)).toContain('t.me/share/url');
+  });
+
+  it("advokat ro'yxati: yo'nalish → hudud → adminga ariza → tasdiq", async () => {
+    db.admins.push(900);
+    await handleUpdate(cb('lawyer:join'));
+    expect(JSON.stringify([...sent].reverse().find((s) => s.method === 'sendMessage')!.body.reply_markup)).toContain('la:mehnat');
+    await handleUpdate(cb('la:mehnat'));
+    await handleUpdate(cb('lr:0'));
+    const toAdmin = sent.find((s) => s.body.chat_id === 900 && String(s.body.text).includes('Advokat arizasi'))!;
+    expect(JSON.stringify(toAdmin.body.reply_markup)).toContain(`law:ok:${user.id}`);
+    await handleUpdate(cb(`law:ok:${user.id}`)); // admin emas — o'zini tasdiqlay olmaydi
+    expect(lawyers.get(user.id)?.status).toBe('pending');
+    await handleUpdate(cb(`law:ok:${user.id}`, { id: 900, first_name: 'Admin' }));
+    expect(lawyers.get(user.id)?.status).toBe('approved');
+    expect(sent.some((s) => s.body.chat_id === user.id && String(s.body.text).includes("ro'yxatiga qo'shildingiz"))).toBe(true);
+  });
+
   it('advokat toifasi: ro\'yxatga yozilish taklifi va rozilik saqlanadi', async () => {
     await handleUpdate(cb('role:lawyer'));
     expect(sent.some((s) => JSON.stringify(s.body.reply_markup || '').includes('lawyer:join'))).toBe(true);
     await handleUpdate(cb('lawyer:join'));
     expect(db.accounts.get(user.id)?.lawyerLead).toBe(true);
+    expect(lastText()).toContain("yo'nalish");
   });
 
   it('chek → adminga tugmalar bilan boradi → tasdiqlansa obuna yoqiladi', async () => {

@@ -22,7 +22,7 @@ export async function getDb(): Promise<Firestore | null> {
 
 export const storeEnabled = async () => !!(await getDb());
 
-export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail', 'live_start', 'live_limit', 'sub_interest', 'payment', 'bot_text', 'bot_voice', 'guide', 'guide_fail', 'onboard', 'analyze', 'analyze_fail', 'lawyer_lead'] as const;
+export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail', 'live_start', 'live_limit', 'sub_interest', 'payment', 'bot_text', 'bot_voice', 'guide', 'guide_fail', 'onboard', 'analyze', 'analyze_fail', 'lawyer_lead', 'referral'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 const day = (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10); // Toshkent vaqti

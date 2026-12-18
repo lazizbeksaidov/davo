@@ -21,6 +21,8 @@ export interface Payment {
   createdAt: number;
   decidedAt?: number;
   decidedBy?: number;
+  /** Do'stlarni taklif qilgani uchun 50% chegirma bilan to'langan */
+  discount?: boolean;
 }
 
 // ---------- sof funksiyalar (test qilinadi) ----------
@@ -51,7 +53,7 @@ export interface PendingFile {
   isPhoto: boolean;
 }
 
-export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null } | undefined> {
+export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null; refCount?: number; refDiscountUsed?: boolean; lang?: string } | undefined> {
   const d = await getDb();
   return d ? ((await d.doc(`accounts/${tgId}`).get()).data() as never) : undefined;
 }
@@ -70,14 +72,14 @@ export async function setAwaiting(tgId: number, on: boolean) {
 /**
  * Chekni qayd etadi. Shu rasm (Telegram fayl ID'si yoki fayl tarkibi bo'yicha) oldin ishlatilgan bo'lsa — rad etiladi.
  */
-export async function createPayment(p: { tgId: number; name: string; username: string | null; fileId: string; isPhoto: boolean; keys: string[] }): Promise<{ ok: true; payment: Payment } | { ok: false; reason: 'duplicate' | 'nostore' | 'pending' }> {
+export async function createPayment(p: { tgId: number; name: string; username: string | null; fileId: string; isPhoto: boolean; keys: string[]; amount?: number; discount?: boolean }): Promise<{ ok: true; payment: Payment } | { ok: false; reason: 'duplicate' | 'nostore' | 'pending' }> {
   const d = await getDb();
   if (!d) return { ok: false, reason: 'nostore' };
   // Bitta odamdan bir vaqtda bitta tekshirilmagan chek: adminlarni cheklar bilan ko'mib tashlab bo'lmasin
   const waiting = await d.collection('payments').where('tgId', '==', p.tgId).where('status', '==', 'pending').limit(1).get();
   if (!waiting.empty) return { ok: false, reason: 'pending' };
   const id = randomBytes(6).toString('hex');
-  const payment: Payment = { id, tgId: p.tgId, name: p.name, username: p.username, amount: SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
+  const payment: Payment = { id, tgId: p.tgId, name: p.name, username: p.username, amount: p.amount ?? SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now(), ...(p.discount ? { discount: true } : {}) };
   return d.runTransaction(async (tx) => {
     const refs = p.keys.map((k) => d.doc(`receipts/${k}`));
     const snaps = await Promise.all(refs.map((r) => tx.get(r)));
@@ -110,7 +112,8 @@ export async function decidePayment(id: string, approve: boolean, adminId: numbe
       return { payment: next, changed: true };
     }
     const proUntil = extendUntil(acc?.proUntil, now);
-    tx.set(accRef, { plan: 'pro', proUntil, paidTotal: FieldValue.increment(payment.amount) }, { merge: true });
+    // Chegirma bir marta ishlaydi: tasdiqlangach ishlatilgan deb belgilanadi
+    tx.set(accRef, { plan: 'pro', proUntil, paidTotal: FieldValue.increment(payment.amount), ...(payment.discount ? { refDiscountUsed: true } : {}) }, { merge: true });
     tx.set(d.doc(`daily/${toshkentDay()}`), { date: toshkentDay(), revenue: FieldValue.increment(payment.amount), events: { payment: FieldValue.increment(1) } }, { merge: true });
     return { payment: next, changed: true, proUntil };
   });
