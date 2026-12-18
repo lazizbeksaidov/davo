@@ -444,3 +444,46 @@ select:focus-visible {
     min-height: 44px;
   }
 }
+
+/* Kirish oynasi. Faqat shu oynada qo‘llanadigan yengil fon va shisha sfera. */
+.intro-screen {
+  background-image: radial-gradient(ellipse 340px 370px at 50% 23%, var(--color-mint), transparent);
+}
+.intro-choice {
+  border-color: var(--color-sand);
+  background: var(--color-paper);
+  box-shadow: 0 8px 24px -16px color-mix(in srgb, var(--color-deep) 22%, transparent);
+}
+.intro-choice:hover { border-color: var(--color-leaf); }
+.intro-choice[aria-checked='true'] {
+  border-color: var(--color-deep);
+  --arc: color-mix(in srgb, currentColor 7%, transparent);
+  background:
+    radial-gradient(circle at 105% 118%, transparent 0 51px, var(--arc) 51px 52px, transparent 52px 75px, var(--arc) 75px 76px, transparent 76px 99px, var(--arc) 99px 100px, transparent 100px 123px, var(--arc) 123px 124px, transparent 124px),
+    linear-gradient(120deg, var(--color-deep-2), var(--color-deep));
+  box-shadow: 0 12px 28px -16px color-mix(in srgb, var(--color-deep) 60%, transparent);
+}
+.intro-orb {
+  --glint: color-mix(in srgb, currentColor 85%, transparent);
+  --edge: color-mix(in srgb, currentColor 38%, transparent);
+  --aqua: color-mix(in oklch, var(--color-leaf) 74%, currentColor);
+  --shade: color-mix(in srgb, var(--color-deep) 40%, transparent);
+  filter: saturate(1.75);
+  background:
+    radial-gradient(ellipse 35% 21% at 37% 15%, var(--glint), transparent 82%),
+    radial-gradient(ellipse 64% 40% at 57% 104%, var(--glint), transparent 84%),
+    radial-gradient(ellipse 40% 65% at 4% 78%, var(--aqua), transparent 88%),
+    radial-gradient(ellipse at 76% 10%, var(--aqua), transparent 46%),
+    linear-gradient(150deg, var(--color-leaf) 24%, var(--color-deep) 66%, var(--aqua));
+  box-shadow:
+    inset 0 0 0 1.5px var(--edge), inset 0 0 14px var(--edge),
+    inset 0 -8px 12px var(--shade), 0 15px 32px -8px var(--shade);
+}
+
+/* Telegram panellari egallagan joy ham hisobga olinadi. */
+@container (max-height: 610px) {
+  .intro-content { padding-block: 5px; }
+  .intro-content [role='radiogroup'] { margin-top: 18px; gap: 10px; }
+  .intro-content ul { margin-top: 14px; gap: 9px; }
+  .intro-content ul > li { padding-block: 10px; }
+}

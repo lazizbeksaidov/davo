@@ -1,6 +1,7 @@
 // Birinchi kirish: til → Davo nima → qanday yordam beradi → siz kimsiz. Bir marta ko'rsatiladi (Profil'dan qayta ochish mumkin).
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Briefcase, Check, Languages, ListChecks, Mic, Scale, UserRound } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { ArrowLeft, ArrowRight, Briefcase, Calculator, Check, FilePenLine, ListChecks, Mic, Scale, Sparkle, UserRound } from 'lucide-react';
 import { LANGS, type Lang } from '../domain/lang';
 import { LANG_LABEL, setLang, useLang } from '../lang';
 
@@ -79,122 +80,261 @@ const TEXT: Record<Lang, { langTitle: string; langSub: string; whatTitle: string
 
 const STEPS = 4;
 
+const SAMPLE = {
+  uz: { example: 'Misol', currency: "so'm", amount: 'Talab summasi', steps: ['Hisob', 'Ariza', 'Sud'] },
+  ru: { example: 'Пример', currency: 'сум', amount: 'Сумма требования', steps: ['Расчёт', 'Заявление', 'Суд'] },
+  en: { example: 'Example', currency: 'UZS', amount: 'Claim amount', steps: ['Calculate', 'Apply', 'Court'] },
+};
+
+function VoiceMark() {
+  const bars = [6, 10, 17, 9, 22, 34, 20, 12, 26, 46, 61, 36, 18, 31, 23, 10];
+  const wave = bars.map((height, i) => (
+    <span key={i} className="w-[3px] rounded-full bg-leaf" style={{ height, opacity: (i + 3) / 22 }} />
+  ));
+  return (
+    <div aria-hidden className="mb-6 flex items-center justify-center gap-4">
+      <div className="flex items-center gap-[3px]">{wave}</div>
+      <img src="/img/logo.webp" alt="" className="size-[clamp(68px,10dvh,88px)] rounded-[28%] shadow-xl shadow-deep/15" />
+      <div className="flex -scale-x-100 items-center gap-[3px]">{wave}</div>
+    </div>
+  );
+}
+
+function VoicePreview() {
+  return (
+    <div aria-hidden className="relative mx-auto mb-4 grid aspect-square w-[clamp(146px,calc(55cqh-145px),236px)] place-items-center">
+      <span className="absolute inset-0 rounded-full border border-leaf/10" />
+      <span className="absolute inset-[7%] rounded-full border border-leaf/20" />
+      <span className="absolute inset-[13%] rounded-full border border-leaf/25" />
+      <Sparkle className="absolute top-[9%] right-[13%] size-6 fill-gold text-gold" strokeWidth={1.25} />
+      <span className="absolute bottom-[18%] left-[16%] size-2 rounded-full bg-leaf/60" />
+      <div className="intro-orb on-deep relative grid size-[65%] place-items-center rounded-full">
+        <Mic className="size-[35%]" strokeWidth={2.25} />
+      </div>
+    </div>
+  );
+}
+
+function Choice({ active, onSelect, code, role, lang }: {
+  active: boolean;
+  onSelect(): void;
+  lang: Lang;
+} & ({ code: Lang; role?: never } | { role: Role; code?: never })) {
+  const Icon = role && ROLE_ICON[role];
+  const label = role ? ROLE_TEXT[lang][role] : LANG_LABEL[code];
+
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      tabIndex={active ? 0 : -1}
+      onClick={onSelect}
+      className={`intro-choice flex w-full items-center gap-3 rounded-[24px] border px-3.5 py-3 text-left ${active ? 'on-deep' : ''} ${role ? 'min-h-[100px]' : 'min-h-[84px]'}`}
+    >
+      <span aria-hidden className={`grid size-[50px] shrink-0 place-items-center ${active ? 'bg-current/10' : 'bg-mint text-leaf'} ${role ? 'rounded-full' : 'rounded-[16px] rounded-bl-[5px]'}`}>
+        {Icon ? <Icon size={26} strokeWidth={1.8} /> : code && <span className="text-[17px] font-extrabold">{LANG_LABEL[code].short}</span>}
+      </span>
+      <span className="min-w-0 flex-1">
+        {'hint' in label ? (
+          <>
+            <span className="block text-[19px] leading-tight font-extrabold tracking-tight">{label.title}</span>
+            <span className={`mt-1 block text-[15px] leading-snug text-balance ${active ? 'opacity-90' : 'text-muted'}`}>{label.hint}</span>
+          </>
+        ) : (
+          <span lang={code} className="text-[22px] leading-tight font-bold tracking-tight">{label.name}</span>
+        )}
+      </span>
+      <span aria-hidden className={`grid size-[26px] shrink-0 place-items-center rounded-full ${active ? 'on-gold bg-gold' : 'border-2 border-muted/35'}`}>
+        {active && <Check size={17} strokeWidth={3} />}
+      </span>
+    </button>
+  );
+}
+
+function ToolPreview({ lang }: { lang: Lang }) {
+  const { points } = TEXT[lang];
+  const sample = SAMPLE[lang];
+  const examples = [Calculator, FilePenLine, ListChecks];
+
+  return (
+    <ul className="mt-5 grid gap-3 text-left">
+      {examples.map((Icon, i) => {
+        const point = points[i];
+        const end = point.indexOf(':') + 1;
+        return (
+          <li key={i} className={`rounded-[22px] border px-3.5 py-3 ${i === 0 ? 'on-deep border-deep bg-linear-to-br from-deep-2 to-deep' : 'border-sand bg-paper'}`}>
+            <div className="flex items-center gap-3">
+              <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl ${i === 0 ? 'bg-current/10' : 'bg-mint text-leaf'}`}>
+                <Icon size={22} />
+              </span>
+              <p className="text-[16px] leading-snug">
+                <strong className="font-extrabold">{point.slice(0, end)}</strong>{point.slice(end)}
+              </p>
+            </div>
+            {i === 0 && (
+              <div className="mt-2.5 flex items-center justify-between gap-1 border-t border-current/20 pt-2">
+                <span className="text-[14px] font-semibold">{sample.example}</span>
+                <span className="font-display text-[30px] leading-tight font-bold tracking-tight text-gold">
+                  1 666 667 <span className="font-sans text-[17px] tracking-normal">{sample.currency}</span>
+                </span>
+              </div>
+            )}
+            {i === 1 && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-leaf/25 bg-mint/50 px-2.5 py-2">
+                <span className="text-[14px] leading-tight text-muted">{sample.amount}</span>
+                <span className="shrink-0 border-r-2 border-leaf pr-1 text-[16px] leading-tight font-bold tabular-nums">1 666 667</span>
+              </div>
+            )}
+            {i === 2 && (
+              <ol className="mt-3 flex items-center text-[14px] font-bold">
+                {sample.steps.map((label, index) => (
+                  <li key={label} className={`flex items-center gap-1 ${index ? 'flex-auto before:mx-0.5 before:flex-1 before:border-t before:border-dashed before:border-leaf/60' : ''}`}>
+                    <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${index === 0 ? 'on-deep bg-deep' : 'bg-mint text-leaf'}`}>
+                      {index === 0 ? <Check size={14} strokeWidth={3} /> : index + 1}
+                    </span>
+                    {label}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Radioguruhda bitta Tab bekati bor. Strelkalar ham tugmadagi tanlovni ishga tushiradi.
+function navigate(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key === 'Tab') {
+    const controls = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([tabindex="-1"])');
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && (event.target === first || event.target === event.currentTarget)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && event.target === last) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+
+  const radio = (event.target as HTMLElement).closest('button[role=radio]');
+  if (!radio) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]'));
+  const index = buttons.findIndex((b) => b === radio);
+  let next: number;
+  switch (event.key) {
+    case 'ArrowRight':
+    case 'ArrowDown': next = (index + 1) % buttons.length; break;
+    case 'ArrowLeft':
+    case 'ArrowUp': next = (index + buttons.length - 1) % buttons.length; break;
+    case 'Home': next = 0; break;
+    case 'End': next = buttons.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  buttons[next].focus();
+  buttons[next].click();
+}
+
 export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone(role: Role): void }) {
   const lang = useLang();
   const T = TEXT[lang];
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<Role>(initialRole ?? 'citizen');
   const last = step === STEPS - 1;
-  const option = (active: boolean) =>
-    `flex min-h-[4.25rem] w-full items-center gap-3.5 rounded-2xl border-2 px-4 py-3 text-left transition ${active ? 'border-leaf bg-mint/70' : 'border-sand bg-paper hover:border-leaf/50'}`;
-  const tick = (active: boolean) => (
-    <span className={`ml-auto grid size-7 shrink-0 place-items-center rounded-full ${active ? 'on-deep bg-deep' : 'border-2 border-sand'}`} aria-hidden>
-      {active && <Check className="size-4" />}
-    </span>
-  );
-  const badge = (Icon: typeof Mic) => (
-    <span className="mx-auto grid size-24 place-items-center rounded-[1.75rem] bg-linear-to-br from-deep to-deep-2">
-      <Icon className="on-deep size-11" aria-hidden />
-    </span>
-  );
+  const title = [T.langTitle, T.whatTitle, T.howTitle, T.whoTitle][step];
+  const subtitle = [T.langSub, T.whatSub, T.howSub, T.whoSub][step];
+  const dialog = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+
+  useLayoutEffect(() => {
+    dialog.current?.focus({ preventScroll: true });
+  }, [step]);
 
   return (
-    <div role="dialog" aria-modal aria-label={T.langTitle} className="tg-top fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-cream">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-4">
-        <div className="flex gap-2" aria-hidden>
+    <div
+      ref={dialog}
+      lang={lang}
+      role="dialog"
+      aria-modal
+      aria-labelledby="intro-title"
+      tabIndex={-1}
+      onKeyDown={navigate}
+      className="tg-top intro-screen fixed inset-0 z-[60] flex flex-col overflow-hidden bg-cream text-ink focus-visible:outline-none"
+    >
+      <div className="mx-auto flex min-h-0 w-full max-w-[468px] flex-1 flex-col">
+        <div aria-hidden className="flex shrink-0 gap-2 px-4 pt-[clamp(14px,3dvh,28px)] pb-2.5">
           {Array.from({ length: STEPS }, (_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= step ? 'bg-leaf' : 'bg-sand'}`} />
+            <span key={i} className={`h-[5px] flex-1 rounded-full ${i <= step ? 'bg-leaf' : 'bg-sand'}`} />
           ))}
         </div>
 
-        <div className="my-auto py-6 text-center">
-          {step === 0 && (
-            <>
-              {badge(Languages)}
-              <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">{T.langTitle}</h1>
-              <p className="mt-2 text-lg text-muted">{T.langSub}</p>
+        <motion.section
+          key={step}
+          initial={reduced ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : 0.24, ease: 'easeOut' }}
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4 text-center [container-type:size]"
+        >
+          <div className="intro-content my-auto shrink-0 py-3">
+            {step === 0 && <VoiceMark />}
+            {step === 1 && <VoicePreview />}
+            <h1 id="intro-title" className={`font-display leading-[1.1] font-bold tracking-tight text-balance ${step === 1 || step === 2 ? 'text-[clamp(32px,8.8vw,38px)]' : 'text-[clamp(36px,10vw,42px)]'}`}>
+              {title}
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-[390px] text-[17px] leading-[1.45] text-balance text-muted">{subtitle}</p>
+
+            {step === 0 && (
               <div role="radiogroup" aria-label={T.langTitle} className="mt-7 grid gap-3">
                 {LANGS.map((l) => (
-                  <button key={l} type="button" role="radio" aria-checked={lang === l} onClick={() => setLang(l)} className={option(lang === l)}>
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sand text-sm font-bold">{LANG_LABEL[l].short}</span>
-                    <span className="text-xl font-bold">{LANG_LABEL[l].name}</span>
-                    {tick(lang === l)}
-                  </button>
+                  <Choice key={l} lang={lang} code={l} active={lang === l} onSelect={() => setLang(l)} />
                 ))}
               </div>
-            </>
-          )}
+            )}
 
-          {step === 1 && (
-            <>
-              {badge(Mic)}
-              <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">{T.whatTitle}</h1>
-              <p className="mt-3 text-lg leading-relaxed text-muted">{T.whatSub}</p>
-              <div className="mt-7 grid grid-cols-3 gap-2.5">
+            {step === 1 && (
+              <div className={`mt-6 grid gap-2 ${lang === 'ru' ? 'grid-cols-[1.22fr_1.02fr_0.76fr]' : 'grid-cols-[1fr_1.1fr_1fr]'}`}>
                 {T.tiles.map(([n, label]) => (
-                  <div key={label} className="rounded-2xl border border-sand bg-paper px-2 py-4">
-                    <p className="font-display text-3xl font-bold text-leaf">{n}</p>
-                    <p className="mt-1 text-sm leading-tight font-semibold">{label}</p>
+                  <div key={label} className="min-w-0 rounded-[20px] border border-sand bg-paper/90 px-1 py-3.5">
+                    <p className="font-display text-[44px] leading-none font-bold text-leaf">{n}</p>
+                    <p className="mt-2 text-[14px] leading-tight font-semibold tracking-tight wrap-anywhere">{label}</p>
                   </div>
                 ))}
               </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              {badge(ListChecks)}
-              <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">{T.howTitle}</h1>
-              <p className="mt-3 text-lg leading-relaxed text-muted">{T.howSub}</p>
-              <ul className="mt-7 grid gap-2.5 text-left">
-                {T.points.map((p, i) => (
-                  <li key={p} className="flex items-center gap-3 rounded-2xl border border-sand bg-paper p-4 text-lg leading-snug font-semibold">
-                    <span className="on-deep grid size-9 shrink-0 place-items-center rounded-full bg-deep text-base font-bold">{i + 1}</span>
-                    {p}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {step === 3 && (
-            <>
-              {badge(UserRound)}
-              <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">{T.whoTitle}</h1>
-              <p className="mt-2 text-lg text-muted">{T.whoSub}</p>
-              <div role="radiogroup" aria-label={T.whoTitle} className="mt-7 grid gap-3">
-                {ROLES.map((r) => {
-                  const Icon = ROLE_ICON[r];
-                  return (
-                    <button key={r} type="button" role="radio" aria-checked={role === r} onClick={() => setRole(r)} className={option(role === r)}>
-                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sand">
-                        <Icon className="size-5" aria-hidden />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-lg leading-tight font-bold">{ROLE_TEXT[lang][r].title}</span>
-                        <span className="block text-[0.95rem] leading-snug text-muted">{ROLE_TEXT[lang][r].hint}</span>
-                      </span>
-                      {tick(role === r)}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="safe-bottom">
-          {last && <p className="mb-3 text-center text-sm leading-snug text-balance text-muted">{T.consent}</p>}
-          <div className="flex gap-2.5">
-            {step > 0 && (
-              <button type="button" onClick={() => setStep(step - 1)} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-sand bg-paper px-5 text-lg font-bold">
-                <ArrowLeft className="size-5" aria-hidden /> {T.back}
-              </button>
             )}
-            <button type="button" onClick={() => (last ? onDone(role) : setStep(step + 1))} className="on-deep inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-              {last ? T.start : T.next} {!last && <ArrowRight className="size-5" aria-hidden />}
-            </button>
+
+            {step === 2 && <ToolPreview lang={lang} />}
+
+            {last && (
+              <>
+                <div role="radiogroup" aria-label={T.whoTitle} className="mt-6 grid gap-3">
+                  {ROLES.map((r) => (
+                    <Choice key={r} lang={lang} role={r} active={role === r} onSelect={() => setRole(r)} />
+                  ))}
+                </div>
+                <p className="mt-5 text-[14px] leading-[1.5] text-balance text-muted">{T.consent}</p>
+              </>
+            )}
           </div>
+        </motion.section>
+
+        <div className="safe-bottom flex shrink-0 gap-2.5 px-4 pt-2.5">
+          {step > 0 && (
+            <button type="button" onClick={() => setStep(step - 1)} className="inline-flex min-h-[60px] items-center justify-center gap-1.5 rounded-[20px] border border-sand bg-paper px-3.5 text-[17px] font-bold hover:border-leaf">
+              <ArrowLeft size={19} aria-hidden /> {T.back}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => (last ? onDone(role) : setStep(step + 1))}
+            className="on-deep inline-flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-[20px] bg-deep px-3 text-[19px] font-bold shadow-lg shadow-deep/15 hover:bg-deep-2"
+          >
+            {last ? T.start : T.next} {!last && <ArrowRight size={22} aria-hidden />}
+          </button>
         </div>
       </div>
     </div>
