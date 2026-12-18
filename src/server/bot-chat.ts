@@ -1,0 +1,144 @@
+// Botning o'zida savol-javob: foydalanuvchi yozadi yoki ovozli xabar yuboradi — Davo xuddi saytdagidek javob beradi.
+// Hisob kod bilan, tayyor ariza fayl bo'lib keladi, ovozli savolga "Amaki" ovozida javob qaytadi.
+import type { Action } from '../agent/tools.js';
+import { DOCUMENTS, docFileName, renderDocHtml } from '../domain/documents.js';
+import { DISCLAIMER } from '../domain/legal.js';
+import { SERVICES } from '../domain/services.js';
+import { answer, cleanTurns, type OpenTool } from './answer.js';
+import { getAccount, isPro } from './billing.js';
+import type { ChatTurn } from './llm.js';
+import { synthesize, transcribe } from './speech.js';
+import { getDb, recordEvent, toshkentDay } from './store.js';
+import { APP_URL, tg, tgDownload } from './telegram.js';
+
+const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
+const KEEP_TURNS = 8;
+export const BOT_LIMITS = { free: { text: 15, voice: 5 }, pro: { text: 200, voice: 60 } };
+const MAX_VOICE_SEC = 90;
+
+interface ChatState {
+  messages: ChatTurn[];
+  ws?: OpenTool;
+  updated: number;
+  day: string;
+  text: number;
+  voice: number;
+}
+
+const fresh = (): ChatState => ({ messages: [], updated: Date.now(), day: toshkentDay(), text: 0, voice: 0 });
+
+// ---------- sof funksiyalar (test qilinadi) ----------
+
+/** Eski holatni tozalaydi: sutka o'tgan bo'lsa suhbat unutiladi, yangi kunda hisoblagichlar nolga tushadi */
+export function normalize(s: ChatState | undefined, now = Date.now()): ChatState {
+  if (!s) return fresh();
+  const today = toshkentDay(now);
+  const expired = now - (s.updated || 0) > STATE_TTL_MS;
+  return { messages: expired ? [] : s.messages || [], ws: expired ? undefined : s.ws, updated: now, day: today, text: s.day === today ? s.text || 0 : 0, voice: s.day === today ? s.voice || 0 : 0 };
+}
+
+export const quotaLeft = (s: ChatState, kind: 'text' | 'voice', pro: boolean) => BOT_LIMITS[pro ? 'pro' : 'free'][kind] - s[kind];
+
+/** Agent ochgan vositani botdagi "ochiq vosita"ga aylantiradi (qiymatlar ustma-ust qo'shiladi) */
+export function applyActions(ws: OpenTool | undefined, actions: Action[]): OpenTool | undefined {
+  let cur = ws;
+  for (const a of actions) {
+    if (a.type !== 'open_calculator' && a.type !== 'draft_document') continue;
+    const kind = a.type === 'open_calculator' ? 'calculator' : 'document';
+    const base = cur && cur.id === a.id ? cur.values || {} : {};
+    cur = { kind, id: a.id, values: { ...base, ...a.values } };
+  }
+  return cur;
+}
+
+/** To'liq to'ldirilgan ariza (majburiy maydonlar bo'sh emas) */
+export function readyDocument(ws: OpenTool | undefined) {
+  if (ws?.kind !== 'document') return null;
+  const doc = DOCUMENTS[ws.id];
+  if (!doc) return null;
+  const v = ws.values || {};
+  return doc.fields.every((f) => f.optional || (v[f.key] !== undefined && String(v[f.key]).trim() !== '')) ? doc : null;
+}
+
+// ---------- holat ----------
+
+async function load(tgId: number): Promise<ChatState> {
+  const d = await getDb();
+  return normalize(d ? ((await d.doc(`botChats/${tgId}`).get()).data() as ChatState | undefined) : undefined);
+}
+async function save(tgId: number, s: ChatState) {
+  const d = await getDb();
+  if (d) await d.doc(`botChats/${tgId}`).set({ ...s, ws: s.ws ?? null, messages: s.messages.slice(-KEEP_TURNS) });
+}
+export async function resetChat(tgId: number) {
+  const d = await getDb();
+  if (d) await d.doc(`botChats/${tgId}`).set({ messages: [], ws: null }, { merge: true });
+}
+
+// ---------- javob ----------
+
+const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
+  inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
+});
+
+async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean) {
+  s.messages.push({ role: 'user', text: userText });
+  const out = await answer(cleanTurns(s.messages), s.ws);
+  s.ws = applyActions(s.ws, out.actions);
+  const reply = out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.";
+  s.messages.push({ role: 'assistant', text: reply });
+  await save(tgId, s);
+  recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});
+
+  const links = out.actions.filter((a) => a.type === 'open_service').map((a) => ({ text: `🏛 ${SERVICES[a.id]?.title ?? 'Rasmiy sayt'}`, url: SERVICES[a.id]?.url ?? APP_URL }));
+  await tg('sendMessage', { chat_id: chatId, text: `${reply}\n\n${DISCLAIMER}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
+
+  if (viaVoice) {
+    const audio = await synthesize(reply.slice(0, 700), 'opus_48000_64', false);
+    if (audio) {
+      const form = new FormData();
+      form.append('chat_id', String(chatId));
+      form.append('voice', new Blob([await audio.arrayBuffer()], { type: 'audio/ogg' }), 'davo.ogg');
+      await tg('sendVoice', form);
+    }
+  }
+
+  // Ariza to'liq to'lgan bo'lsa — fayl qilib yuboriladi
+  const doc = out.actions.some((a) => a.type === 'draft_document') ? readyDocument(s.ws) : null;
+  if (doc) {
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append('caption', `${doc.title}\n\nWord'da ochib tekshiring, kerak bo'lsa tuzating va imzolang.`);
+    form.append('document', new Blob(['\ufeff', renderDocHtml(doc.render(s.ws!.values as never))], { type: 'application/msword' }), docFileName(doc));
+    await tg('sendDocument', form);
+    recordEvent('doc_telegram', { detail: doc.id }).catch(() => {});
+  }
+}
+
+const limitText = (kind: 'text' | 'voice') =>
+  `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan cheklov deyarli yo'q.`;
+const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: APP_URL } }]] };
+
+export async function chatText(chatId: number, tgId: number, text: string) {
+  const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
+  if (quotaLeft(s, 'text', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text'), reply_markup: limitKeyboard }));
+  s.text++;
+  void tg('sendChatAction', { chat_id: chatId, action: 'typing' });
+  await respond(chatId, tgId, s, text.slice(0, 1500), false);
+}
+
+export async function chatVoice(chatId: number, tgId: number, voice: { file_id: string; duration?: number; mime_type?: string }) {
+  const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
+  if (quotaLeft(s, 'voice', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice'), reply_markup: limitKeyboard }));
+  if ((voice.duration ?? 0) > MAX_VOICE_SEC) return void (await tg('sendMessage', { chat_id: chatId, text: `Ovozli xabar ${MAX_VOICE_SEC} soniyadan qisqa bo'lsin. Asosiy gapni qisqa qilib ayting.` }));
+  void tg('sendChatAction', { chat_id: chatId, action: 'record_voice' });
+  const bytes = await tgDownload(voice.file_id);
+  const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg') : { error: 'download' };
+  if ('error' in heard || !heard.text) {
+    recordEvent('stt_fail', { detail: 'bot' }).catch(() => {});
+    return void (await tg('sendMessage', { chat_id: chatId, text: "Ovozni tanib bo'lmadi. Yana bir bor, sokinroq joyda ayting yoki yozib yuboring." }));
+  }
+  s.voice++;
+  await tg('sendMessage', { chat_id: chatId, text: `🎙 «${heard.text}»` });
+  await respond(chatId, tgId, s, heard.text.slice(0, 1500), true);
+}

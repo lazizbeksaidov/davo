@@ -26,6 +26,8 @@ const LABELS: Record<string, string> = {
   signup: "Ro'yxatdan o'tish",
   login: 'Qayta kirish',
   bot_start: 'Botda /start',
+  bot_text: 'Botda yozma savol',
+  bot_voice: 'Botda ovozli savol',
   doc_telegram: "Telegram'ga yuborilgan hujjat",
   agent_request: 'AI javoblari',
   agent_fallback: 'Zaxira javoblar',

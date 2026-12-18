@@ -2,7 +2,8 @@
 //   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
-import { recordEvent, upsertAccount } from './store.js';
+import { chatText, chatVoice, resetChat } from './bot-chat.js';
+import { getDb, recordEvent, upsertAccount } from './store.js';
 import { APP_URL, tg, tgDownload } from './telegram.js';
 import { DISCLAIMER } from '../domain/legal.js';
 
@@ -20,8 +21,11 @@ interface TgMessage {
   text?: string;
   photo?: { file_id: string; file_unique_id: string; file_size?: number }[];
   document?: { file_id: string; file_unique_id: string; mime_type?: string; file_size?: number };
+  voice?: { file_id: string; duration?: number; mime_type?: string };
+  audio?: { file_id: string; duration?: number; mime_type?: string };
 }
 export interface Update {
+  update_id?: number;
   message?: TgMessage;
   callback_query?: { id: string; from: TgUser; data?: string; message?: TgMessage };
 }
@@ -35,9 +39,24 @@ const fullName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join
 const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
 
 const WELCOME =
-  "Assalomu alaykum! Men Davo — huquqiy muammoda yordam beradigan ovozli yordamchiman.\n\n" +
-  "Muammoingizni o'zbekcha ayting: hisoblab beraman, ariza yozaman va kerakli davlat xizmatiga yo'naltiraman.\n\n" +
-  `Boshlash uchun pastdagi tugmani bosing 👇\n\n${DISCLAIMER}`;
+  "<b>Assalomu alaykum! Men Davo — huquqiy muammoda yordam beradigan ovozli yordamchiman.</b>\n\n" +
+  "Muammoingizni shu yerga <b>yozing</b> yoki <b>ovozli xabar</b> yuboring — o'zbekcha, o'z so'zingiz bilan. Masalan:\n" +
+  "• «Ajrashdim, oyligim 5 million, 2 ta bolam bor»\n• «Ikki oydan beri oyligimni berishmayapti»\n• «Qo'shnim 10 million qarzini qaytarmayapti»\n\n" +
+  "Hisoblab beraman, ariza tayyorlayman va qayerga murojaat qilishni ko'rsataman.\n\n" +
+  `<i>${DISCLAIMER} Yozganlaringiz javob berish uchun AI xizmatiga yuboriladi; suhbat bir sutkadan keyin unutiladi.</i>`;
+
+/** Telegram bir yangilanishni qayta yuborsa (javob kechiksa), ikkinchi marta ishlanmaydi */
+async function firstTime(updateId: number | undefined): Promise<boolean> {
+  if (!updateId) return true;
+  const d = await getDb();
+  if (!d) return true;
+  try {
+    await d.doc(`botUpdates/${updateId}`).create({ at: Date.now() });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // ---------- matnlar (test qilinadi) ----------
 
@@ -144,6 +163,7 @@ async function showQueue(chatId: number) {
 // ---------- kirish nuqtasi ----------
 
 export async function handleUpdate(u: Update): Promise<void> {
+  if (!(await firstTime(u.update_id))) return;
   const cb = u.callback_query;
   if (cb) {
     const chatId = cb.message?.chat.id ?? cb.from.id;
@@ -151,6 +171,10 @@ export async function handleUpdate(u: Update): Promise<void> {
     const isAdmin = (decision || cb.data?.startsWith('adm:')) ? (await adminIds()).includes(cb.from.id) : false;
     if (decision) return void (isAdmin ? await onDecision(cb, decision) : await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Ruxsat yo\'q', show_alert: true }));
     await tg('answerCallbackQuery', { callback_query_id: cb.id });
+    if (cb.data === 'new') {
+      await resetChat(cb.from.id);
+      return void (await say(chatId, 'Yangi suhbat boshlandi. Muammoingizni yozing yoki ovozli xabar yuboring.'));
+    }
     if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from));
     if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
     if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
@@ -171,7 +195,13 @@ export async function handleUpdate(u: Update): Promise<void> {
       return void (await say(msg.chat.id, ok ? "Siz endi Davo adminisiz ✅\nTo'lov cheklari shu yerga keladi. Boshqaruv: /admin" : "Havola eskirgan yoki noto'g'ri."));
     }
     if (param === 'sub') return void (await showSubscription(msg.chat.id, user));
-    return void (await say(msg.chat.id, WELCOME, { reply_markup: mainKeyboard }));
+    const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg`, caption: WELCOME, parse_mode: 'HTML', reply_markup: mainKeyboard })) as { ok: boolean };
+    if (!withPhoto.ok) await say(msg.chat.id, WELCOME, { reply_markup: mainKeyboard });
+    return;
+  }
+  if (text === '/yangi') {
+    await resetChat(user.id);
+    return void (await say(msg.chat.id, 'Yangi suhbat boshlandi. Muammoingizni yozing yoki ovozli xabar yuboring.', { reply_markup: mainKeyboard }));
   }
   if (text === '/obuna') return void (await showSubscription(msg.chat.id, user));
   if (text === '/hisob') return void (await say(msg.chat.id, accountText(await getAccount(user.id)), { reply_markup: mainKeyboard }));
@@ -180,6 +210,9 @@ export async function handleUpdate(u: Update): Promise<void> {
     return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
   }
   if (msg.photo?.length || msg.document) return void (await onReceipt(msg, user));
-
-  await say(msg.chat.id, "Savolingizni Davo ilovasida ovoz bilan yoki yozib ayting — u yerda hisoblab, ariza tayyorlab beraman.", { reply_markup: mainKeyboard });
+  const voice = msg.voice ?? msg.audio;
+  if (voice) return void (await chatVoice(msg.chat.id, user.id, voice));
+  if (text.startsWith('/')) return void (await say(msg.chat.id, "Bunday buyruq yo'q. Savolingizni oddiy matn yoki ovozli xabar qilib yuboring.", { reply_markup: mainKeyboard }));
+  if (text) return void (await chatText(msg.chat.id, user.id, text));
+  await say(msg.chat.id, 'Savolingizni matn yoki ovozli xabar qilib yuboring.', { reply_markup: mainKeyboard });
 }

@@ -1,0 +1,43 @@
+// Savolga javob: sayt (/api/agent) va Telegram bot bir xil mantiqdan foydalanadi.
+import { fallbackAgent, SUBMIT_TO } from '../agent/fallback.js';
+import { executeTool, type Action } from '../agent/tools.js';
+import { runAgent, type ChatTurn } from './llm.js';
+import { maskPII } from './pii.js';
+
+export interface OpenTool {
+  kind: string;
+  id: string;
+  values?: Record<string, unknown>;
+}
+
+const MAX_TURNS = 16;
+const MAX_LEN = 2000;
+
+/** Kiruvchi yozishmani tozalaydi: faqat matnli navbatlar, oxirgi 16 tasi, shaxsiy identifikatorlar yashirilgan */
+export function cleanTurns(raw: unknown): ChatTurn[] {
+  return (Array.isArray(raw) ? (raw as ChatTurn[]) : [])
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .slice(-MAX_TURNS)
+    .map((m) => ({ role: m.role, text: maskPII(m.text.slice(0, MAX_LEN)) }));
+}
+
+export async function answer(messages: ChatTurn[], ws?: OpenTool): Promise<{ reply: string; actions: Action[]; source: 'llm' | 'fallback' }> {
+  const context = ws?.id
+    ? `\n\nHozir ekranda ochiq: ${ws.kind} "${ws.id}", maydonlar: ${maskPII(JSON.stringify(ws.values || {})).slice(0, 1500)}. Yangi ma'lumot kelsa, shu vositani yangi qiymatlar bilan qayta chaqir.`
+    : '';
+  const last = messages[messages.length - 1].text;
+  try {
+    const out = await runAgent(messages, context, ws?.id);
+    // Model "qayerga topshiraman" savoliga javob berib, xizmat oynasini ochmagan bo'lsa — kod ochadi
+    if (ws?.kind === 'document' && /qayer|topshir/.test(last.toLowerCase()) && !out.actions.some((a) => a.type === 'open_service')) {
+      const r = executeTool('open_service', { id: SUBMIT_TO[ws.id] ?? 'e_sud' });
+      if (r.action) out.actions.push(r.action);
+    }
+    if (!out.reply && !out.actions.length) throw new Error('empty');
+    return { ...out, source: 'llm' };
+  } catch (e) {
+    console.error('agent llm failed:', String(e).slice(0, 300));
+    const userText = messages.filter((m) => m.role === 'user').map((m) => m.text).join('. ');
+    return { ...fallbackAgent(userText, last, ws), source: 'fallback' };
+  }
+}

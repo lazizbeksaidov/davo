@@ -11,6 +11,8 @@ export interface DocBody {
   paragraphs: string[];
   requests: string[]; // "So'rayman:" bandlari
   attachments: string[];
+  /** Matnda foydalanuvchi nomidan aytilgan, lekin u tasdiqlamagan gaplar — imzolashdan oldin tekshirishi kerak */
+  assumes?: string[];
 }
 
 export interface DocTemplate {
@@ -65,7 +67,7 @@ export const alimentDavo: DocTemplate = {
       paragraphs: [
         `Javobgar ${s(v.defendant)} bilan bizning umumiy voyaga yetmagan farzandlarimiz bor: ${s(v.children_list)}.`,
         `Bolalar men bilan birga yashaydi va mening qaramog'imda. Javobgar bolalarni moddiy ta'minlashda ixtiyoriy ishtirok etmayapti, aliment to'lash bo'yicha kelishuv tuzilmagan.`,
-        `Javobgar ${s(v.defendant_work, "ish joyi ma'lum emas")} da ishlaydi, oylik daromadi taxminan ${money(v.income)}.`,
+        v.defendant_work ? `Javobgar ${s(v.defendant_work)} da ishlaydi, oylik daromadi taxminan ${money(v.income)}.` : `Javobgarning oylik daromadi taxminan ${money(v.income)}.`,
         `O'zbekiston Respublikasi Oila kodeksining 99-moddasiga ko'ra, voyaga yetmagan bolalar uchun aliment ota-onadan sud tomonidan har oyda ularning ish haqi va (yoki) boshqa daromadining bir bolaga — to'rtdan bir, ikki bolaga — uchdan bir, uch va undan ortiq bolaga — yarmi miqdorida undiriladi.`,
         `"Davlat boji to'g'risida"gi Qonunning 8-moddasiga ko'ra, aliment undirish to'g'risidagi da'volar bo'yicha da'vogarlar davlat bojini to'lashdan ozod qilinadi.`,
       ],
@@ -74,6 +76,7 @@ export const alimentDavo: DocTemplate = {
         "Hal qiluv qarorini aliment undirish qismida darhol ijro etishga qaratishni.",
       ],
       attachments: ["Bolalarning tug'ilganlik to'g'risidagi guvohnomalari nusxasi", "Nikoh (ajralish) to'g'risidagi guvohnoma nusxasi", "Yashash joyidan ma'lumotnoma", "Javobgarning daromadi to'g'risidagi ma'lumot (mavjud bo'lsa)", "Da'vo arizasining javobgar uchun nusxasi"],
+      assumes: ['Bolalar siz bilan yashaydi va sizning qaramog\'ingizda', 'Javobgar bolalarga ixtiyoriy yordam bermayapti', "Aliment to'lash bo'yicha kelishuv yoki sud qarori yo'q"],
     };
   },
 };
@@ -91,7 +94,7 @@ export const qarzDavo: DocTemplate = {
     { key: 'debt', label: 'Qarz summasi', type: 'money' },
     { key: 'given', label: 'Qarz berilgan sana', type: 'date' },
     { key: 'from', label: "Qaytarish kerak bo'lgan sana", type: 'date' },
-    { key: 'proof', label: 'Dalil (tilxat, o\'tkazma, guvoh)', type: 'select', optional: true },
+    { key: 'proof', label: 'Dalil (tilxat, o\'tkazma, guvoh)', type: 'select', hint: 'Masalan: 01.06.2026 dagi tilxat' },
   ]),
   render(v) {
     const calc = qarzFoiz.compute({ debt: v.debt, from: v.from });
@@ -101,8 +104,8 @@ export const qarzDavo: DocTemplate = {
       title: "DA'VO ARIZASI",
       subtitle: "qarz summasini va foizlarni undirish to'g'risida",
       paragraphs: [
-        `${dt(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${dt(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof, 'tilxat')} tasdiqlaydi.`,
-        `Belgilangan muddat o'tgan bo'lsa-da, javobgar qarzni qaytarmadi, og'zaki va yozma talablarimga javob bermayapti.`,
+        `${dt(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${dt(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof)} tasdiqlaydi.`,
+        `Belgilangan muddat o'tgan bo'lsa-da, javobgar qarzni qaytarmadi.`,
         `Fuqarolik kodeksiga ko'ra majburiyatlar lozim darajada va belgilangan muddatda bajarilishi kerak. Kodeksning 327-moddasiga ko'ra, pul mablag'larini qaytarishdan bo'yin tovlaganlik uchun qarz summasiga foiz to'lanadi. Hisob-kitobga ko'ra foiz ${interest} ni tashkil etadi.`,
       ],
       requests: [`Javobgardan mening foydamga ${money(v.debt)} asosiy qarzni undirishni.`, `Fuqarolik kodeksining 327-moddasi asosida ${interest} foizni undirishni.`, "Sud xarajatlari va davlat bojini javobgar zimmasiga yuklashni."],
@@ -181,7 +184,7 @@ export const zakalatTalab: DocTemplate = {
     { key: 'lease_start', label: 'Ijara boshlangan sana', type: 'date' },
     { key: 'lease_end', label: 'Uy topshirilgan (ijara tugagan) sana', type: 'date' },
     { key: 'deposit', label: 'Zakalat summasi', type: 'money' },
-    { key: 'contract', label: 'Shartnoma bormi?', type: 'select', optional: true, hint: "Masalan: yozma shartnoma, tilxat yoki og'zaki kelishuv" },
+    { key: 'contract', label: 'Zakalat berilganini nima tasdiqlaydi?', type: 'select', hint: "Masalan: yozma shartnoma, tilxat, o'tkazma cheki" },
   ]),
   render(v) {
     const calc = qarzFoiz.compute({ debt: v.deposit, from: v.lease_end });
@@ -191,8 +194,8 @@ export const zakalatTalab: DocTemplate = {
       title: 'TALABNOMA',
       subtitle: "zakalat (garov) pulini qaytarish to'g'risida",
       paragraphs: [
-        `${dt(v.lease_start)} dan boshlab men sizdan ${s(v.property)} manzilidagi uyni ijaraga oldim. Ijara boshida sizga ${money(v.deposit)} miqdorida zakalat (garov puli) to'ladim. Buni ${s(v.contract, 'tomonlar kelishuvi')} tasdiqlaydi.`,
-        `${dt(v.lease_end)} kuni ijara tugadi va uy sizga topshirildi. Ijara haqi bo'yicha qarzim yo'q. Shunga qaramay, zakalat hozirgacha qaytarilmadi.`,
+        `${dt(v.lease_start)} dan boshlab men sizdan ${s(v.property)} manzilidagi uyni ijaraga oldim. Ijara boshida sizga ${money(v.deposit)} miqdorida zakalat (garov puli) to'ladim. Buni ${s(v.contract)} tasdiqlaydi.`,
+        `${dt(v.lease_end)} kuni ijara tugadi va uy sizga topshirildi. Zakalat hozirgacha qaytarilmadi.`,
         `Zakalat ijara majburiyatlari bajarilishini ta'minlash uchun berilgan pul bo'lib, majburiyat bajarilgach qaytarilishi lozim. Uni asossiz ushlab turish Fuqarolik kodeksiga zid. Kodeksning 327-moddasiga ko'ra, pulni qaytarishdan bo'yin tovlanganda unga foiz hisoblanadi: hozircha taxminan ${interest}.`,
         "Talabim qondirilmasa, sudga murojaat qilib, zakalatni, foizlarni va sud xarajatlarini undirishni so'rashga majbur bo'laman.",
       ],

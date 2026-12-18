@@ -70,6 +70,18 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         )}
       </div>
 
+      {body.assumes?.length ? (
+        <div className="rounded-3xl border-2 border-gold bg-gold-soft/50 p-4 text-base">
+          <p className="font-bold">Arizada sizning nomingizdan shular yozilgan. To'g'riligini tekshiring:</p>
+          <ul className="mt-1.5 list-disc pl-5">
+            {body.assumes.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-muted">Biror gap sizga to'g'ri kelmasa, uni Word faylda tuzating yoki advokatga murojaat qiling.</p>
+        </div>
+      ) : null}
+
       <article className="print-area paper mx-auto w-full max-w-[720px] rounded-2xl px-5 py-8 shadow-[0_16px_44px_-24px_rgba(0,0,0,0.5)] sm:px-8 md:px-12 md:py-10">
         <div className="ml-auto w-full max-w-[300px] text-right text-[14px] leading-6">
           {body.header.filter(Boolean).map((h, i) => (
@@ -78,6 +90,7 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
             </div>
           ))}
         </div>
+        {missing.length > 0 && <p className="mt-4 text-center text-[13px] font-bold uppercase tracking-[0.3em] text-[#b23c27] print:hidden">Qoralama — to'ldirilmagan</p>}
         <h3 className="mt-8 text-center font-bold tracking-wide">{body.title}</h3>
         {body.subtitle && <p className="text-center">{body.subtitle}</p>}
         <div className="mt-5 space-y-3 text-left sm:text-justify">

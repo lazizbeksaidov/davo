@@ -17,6 +17,12 @@ vi.mock('../src/server/telegram.js', () => ({
   }),
   tgDownload: vi.fn(async (fileId: string) => new TextEncoder().encode('bytes-of-' + fileId)),
 }));
+const chat = { text: [] as string[], voice: [] as string[], reset: 0 };
+vi.mock('../src/server/bot-chat.js', () => ({
+  chatText: vi.fn(async (_c: number, _u: number, t: string) => void chat.text.push(t)),
+  chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
+  resetChat: vi.fn(async () => void chat.reset++),
+}));
 vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
@@ -60,6 +66,9 @@ const lastText = () => [...sent].reverse().find((s) => s.method === 'sendMessage
 
 beforeEach(() => {
   sent.length = 0;
+  chat.text.length = 0;
+  chat.voice.length = 0;
+  chat.reset = 0;
   db.accounts.clear();
   db.payments.clear();
   db.receipts.clear();
@@ -104,10 +113,25 @@ describe('sof hisob-kitob', () => {
 });
 
 describe('bot oqimi', () => {
-  it('/start — salom va uchta tugma', async () => {
+  it('/start — rasm bilan salom va tugmalar', async () => {
     await handleUpdate(msg({ text: '/start' }));
-    expect(lastText()).toContain('Davo');
-    expect(JSON.stringify(sent[0].body.reply_markup)).toContain('Obuna');
+    const hello = sent.find((s) => s.method === 'sendPhoto')!;
+    expect(hello.body.caption).toContain('Davo');
+    expect(JSON.stringify(hello.body.reply_markup)).toContain('Obuna');
+  });
+
+  it('oddiy matn va ovozli xabar savol sifatida Davoga boradi', async () => {
+    await handleUpdate(msg({ text: 'Ikki oydan beri oyligimni berishmayapti' }));
+    await handleUpdate(msg({ voice: { file_id: 'V1', duration: 7 } }));
+    expect(chat.text).toEqual(['Ikki oydan beri oyligimni berishmayapti']);
+    expect(chat.voice).toEqual(['V1']);
+  });
+
+  it("noma'lum buyruq savol sifatida yuborilmaydi; /yangi suhbatni tozalaydi", async () => {
+    await handleUpdate(msg({ text: '/nimadir' }));
+    expect(chat.text.length).toBe(0);
+    await handleUpdate(msg({ text: '/yangi' }));
+    expect(chat.reset).toBe(1);
   });
 
   it("Obuna → karta ko'rsatiladi va chek kutiladi", async () => {
