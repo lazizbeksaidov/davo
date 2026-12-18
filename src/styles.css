@@ -1,38 +1,44 @@
 @import 'tailwindcss';
 
-/* Ranglar: kunduzgi rejim. Tungi rejimda xuddi shu nomlar pastda qayta belgilanadi. */
+/* RANG TIZIMI
+   G'oya: ariza qog'ozi + yashil siyoh. Bitta urg'u rangi — zumrad (leaf): barcha tugma, havola va yorliqlar.
+   Oltin urg'u emas, faqat "Davo javobi" belgisi: natija raqami, keyingi qadam tugmasi, agent to'ldirgan maydon.
+   Asos neytral qog'oz rangi (bej emas), matn sof qora emas — to'q zumrad.
+   Har matn/fon juftligi WCAG AA (4.5:1) dan yuqori: keksalar ham bemalol o'qiydi.
+   Tungi rejimda xuddi shu nomlar pastda qayta belgilanadi; urg'u neon emas, tinch yashil. */
 @theme {
   --color-ink: #0b3d2e; /* asosiy matn */
   --color-deep: #0b3d2e; /* to'q yuzalar (ustida oq matn) */
   --color-deep-2: #12523e;
-  --color-leaf: #1f8a63; /* urg'u */
-  --color-mint: #d9efe4;
-  --color-cream: #f8f4ec; /* sahifa foni */
-  --color-sand: #efe6d4; /* chegara, yumshoq fon */
-  --color-paper: #fffdf8; /* karta yuzasi */
+  --color-leaf: #17704f; /* urg'u: fonda 5.5:1 */
+  --color-mint: #dcefe5; /* urg'uning och foni */
+  --color-cream: #f5f4ee; /* sahifa foni: qog'oz */
+  --color-sand: #e3e6db; /* chiziq, yumshoq fon */
+  --color-paper: #fdfdf9; /* karta yuzasi */
   --color-field: #ffffff; /* kiritish maydoni */
-  --color-gold: #d9a520;
-  --color-gold-soft: #f6e7b8; /* ogohlantirish foni */
+  --color-gold: #d9a520; /* "Davo javobi" belgisi */
+  --color-gold-soft: #f6e7b8;
   --color-shine: #f6e7b8; /* to'q yuza ustidagi oltin matn */
-  --color-coral: #e0603f;
-  --color-muted: #5f6f68;
+  --color-coral: #b23c27; /* xato matni: fonda 5.3:1 */
+  --color-muted: #55665f; /* ikkinchi darajali matn: 5.5:1 */
   --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  /* Serif sarlavha ataylab: huquq — an'ana va ishonch sohasi, rasmiy hujjat ohangi */
   --font-display: 'Fraunces', Georgia, serif;
 }
 
 :root {
   color-scheme: light;
-  --glass: rgba(255, 255, 255, 0.62);
-  --glass-line: rgba(255, 255, 255, 0.8);
+  --glass: rgba(255, 255, 255, 0.66);
+  --glass-line: rgba(255, 255, 255, 0.85);
   --glass-hi: rgba(255, 255, 255, 0.9);
-  --card: rgba(255, 253, 248, 0.84);
-  --shadow: rgba(11, 61, 46, 0.3);
-  --page-a: #f8f4ec;
-  --page-b: #f3eee2;
-  --blob-1: #9fd8bf;
-  --blob-2: #f3d78b;
-  --blob-3: #6fbf9c;
-  --blob-o: 0.55;
+  --card: rgba(253, 253, 249, 0.88);
+  --shadow: rgba(11, 61, 46, 0.28);
+  --page-a: #f5f4ee;
+  --page-b: #eef0e8;
+  --blob-1: #a9dcc5;
+  --blob-2: #cfe6d6;
+  --blob-3: #7fc4a6;
+  --blob-o: 0.5;
 }
 
 [data-theme='dark'] {
@@ -40,7 +46,7 @@
   --color-ink: #e9f3ee;
   --color-deep: #135740;
   --color-deep-2: #1a6c50;
-  --color-leaf: #45c795;
+  --color-leaf: #6dbb9a;
   --color-mint: #173a2e;
   --color-cream: #08120f;
   --color-sand: #21372f;
@@ -50,17 +56,17 @@
   --color-gold-soft: #3d3112;
   --color-coral: #ff8f73;
   --color-muted: #9bb3a8;
-  --glass: rgba(22, 40, 33, 0.72);
+  --glass: rgba(22, 40, 33, 0.74);
   --glass-line: rgba(255, 255, 255, 0.09);
   --glass-hi: rgba(255, 255, 255, 0.07);
-  --card: rgba(18, 33, 28, 0.86);
+  --card: rgba(18, 33, 28, 0.88);
   --shadow: rgba(0, 0, 0, 0.6);
   --page-a: #08120f;
   --page-b: #0a1713;
   --blob-1: #14694c;
-  --blob-2: #6b5210;
+  --blob-2: #1a4d3c;
   --blob-3: #0f5a45;
-  --blob-o: 0.4;
+  --blob-o: 0.38;
 }
 
 html {
@@ -77,8 +83,11 @@ body {
 button {
   cursor: pointer;
 }
+button:not(.orb):active {
+  transform: scale(0.98);
+}
 :focus-visible {
-  outline: 3px solid var(--color-gold);
+  outline: 3px solid var(--color-ink);
   outline-offset: 3px;
   border-radius: 10px;
 }

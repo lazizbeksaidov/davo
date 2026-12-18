@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
-import { Check, LogOut, Moon, RotateCcw, Send, ShieldCheck, Sun } from 'lucide-react';
+import { LogOut, Moon, RotateCcw, Send, ShieldCheck, Sun } from 'lucide-react';
 import { loginFromMiniApp, logout, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
@@ -24,8 +24,6 @@ function Logo() {
     </span>
   );
 }
-
-const TRUST = ['Bepul boshlang', 'lex.uz moddalari asosida', "Shaxsiy ma'lumot AI'ga yuborilmaydi"];
 
 export default function App() {
   const { state, dispatch, send, toggleMic } = useAgent();
@@ -77,13 +75,13 @@ export default function App() {
           </button>
           {account ? (
             <button type="button" onClick={() => confirm('Hisobdan chiqasizmi?') && logout()} title="Chiqish" className="glass inline-flex h-11 max-w-44 items-center gap-2 rounded-full pl-1.5 pr-3 font-semibold">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-leaf to-deep text-sm text-white">{account.name.slice(0, 1).toUpperCase()}</span>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep text-sm text-white">{account.name.slice(0, 1).toUpperCase()}</span>
               <span className="hidden truncate sm:inline">{account.name.split(' ')[0]}</span>
               <LogOut className="h-4 w-4 shrink-0 text-muted" />
             </button>
           ) : (
-            <button type="button" onClick={() => setLogin({ open: true })} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#229ED9] px-4 font-semibold text-white shadow-md transition hover:brightness-110">
-              <Send className="h-4 w-4" /> Kirish
+            <button type="button" onClick={() => setLogin({ open: true })} className="glass inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">
+              <Send className="h-4 w-4 text-[#229ED9]" /> Kirish
             </button>
           )}
         </div>
@@ -96,13 +94,13 @@ export default function App() {
               <p className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold md:text-base">
                 <span className="h-2 w-2 rounded-full bg-leaf" /> O'zbekcha ovozli huquqiy yordamchi
               </p>
-              <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="mt-4 font-display text-[2.1rem] font-bold leading-[1.1] tracking-tight md:text-[2.7rem] xl:text-[3rem]">
+              <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="mt-4 font-display text-[clamp(1.45rem,7.3vw,2.1rem)] font-bold leading-[1.12] tracking-tight md:text-[2.7rem] xl:text-[3rem]">
                 Muammoingizni <span className="text-leaf">ayting</span>.<br />
                 Davo{' '}
                 <span className="relative whitespace-nowrap">
                   yo'lini ko'rsatadi
-                  <svg aria-hidden viewBox="0 0 300 14" className="absolute -bottom-2 left-0 w-full">
-                    <path d="M3 10 Q150 0 297 9" fill="none" stroke="#e9c46a" strokeWidth="5" strokeLinecap="round" />
+                  <svg aria-hidden viewBox="0 0 300 14" className="absolute -bottom-2 left-0 w-full text-leaf/45">
+                    <path d="M3 10 Q150 0 297 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
                   </svg>
                 </span>
                 .
@@ -118,13 +116,6 @@ export default function App() {
               </div>
               {state.error && <p className="mt-5 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
 
-              <ul className="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-base text-ink/80 lg:justify-start">
-                {TRUST.map((t) => (
-                  <li key={t} className="inline-flex items-center gap-1.5">
-                    <Check className="h-4 w-4 text-leaf" strokeWidth={3} /> {t}
-                  </li>
-                ))}
-              </ul>
             </div>
 
             <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5 }} className="relative mx-1 lg:mx-0">
@@ -158,7 +149,7 @@ export default function App() {
           </section>
 
           <p className="mt-10 flex items-center justify-center gap-2 text-center text-sm text-muted">
-            <ShieldCheck className="h-4 w-4 shrink-0" /> {DISCLAIMER} JShShIR va pasport raqami AI'ga yuborilmaydi.
+            <ShieldCheck className="h-4 w-4 shrink-0" /> {DISCLAIMER} Hisob-kitoblar lex.uz moddalari asosida. JShShIR va pasport raqami AI'ga yuborilmaydi.
           </p>
         </main>
       ) : (

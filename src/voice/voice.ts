@@ -68,7 +68,10 @@ export async function startRecording(opts: { onLevel(l: number): void; onDone(bl
 
 export async function transcribe(blob: Blob): Promise<string> {
   const res = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
-  if (!res.ok) throw new Error('stt');
+  if (!res.ok) {
+    const reason = (await res.json().catch(() => ({}))).error;
+    throw new Error(res.status === 429 ? 'rate' : reason === 'too_short' ? 'short' : 'stt');
+  }
   return (await res.json()).text as string;
 }
 

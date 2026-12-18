@@ -108,7 +108,7 @@ export function CategoryGrid({ onPick }: { onPick(c: Category): void }) {
           whileHover={{ y: -3 }}
           className="card group relative flex flex-col overflow-hidden p-4 text-left transition-shadow hover:shadow-[0_24px_60px_-24px_rgba(11,61,46,0.45)] md:p-6"
         >
-          <span aria-hidden className="absolute -right-6 -top-6 h-36 w-36 rounded-full bg-gradient-to-br from-mint/80 to-gold-soft/60 blur-2xl transition group-hover:scale-125" />
+          <span aria-hidden className="absolute -right-6 -top-6 h-36 w-36 rounded-full bg-gradient-to-br from-mint to-mint/40 blur-2xl transition group-hover:scale-125" />
           <img src={c.image} alt="" aria-hidden loading="lazy" width={240} height={240} className="relative -mr-1 -mt-1 h-20 w-20 self-end drop-shadow-[0_14px_18px_rgba(11,61,46,0.28)] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110 md:h-28 md:w-28" />
           <span className="relative mt-1 block text-lg font-bold leading-tight md:-mt-6 md:text-xl">{c.title}</span>
           <span className="relative mt-1 block text-base leading-snug text-muted">{c.desc}</span>

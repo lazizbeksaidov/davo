@@ -23,7 +23,7 @@ export function Dock({ status, onMic, onSend }: { status: VoiceStatus; onMic(): 
             className="h-14 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted"
             aria-label='Savolingizni yozing'
           />
-          <button type="button" onClick={submit} aria-label="Yuborish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-leaf to-deep text-white shadow-md transition disabled:opacity-35" disabled={!text.trim()}>
+          <button type="button" onClick={submit} aria-label="Yuborish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep text-white shadow-md transition disabled:opacity-35" disabled={!text.trim()}>
             <SendHorizonal className="h-5 w-5" />
           </button>
         </div>

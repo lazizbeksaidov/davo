@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   service_open: 'Davlat saytiga o\'tish',
   lawyer_request: 'Advokatga so\'rov',
   rate_limited: 'Cheklovga tushgan',
+  stt_fail: 'Ovoz tanilmadi',
 };
 
 const fmt = (t: number) => (t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');

@@ -114,13 +114,13 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
         <button type="button" onClick={() => {
             track('doc_print', ws.id);
             window.print();
-          }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-ink px-5 py-4 text-lg font-bold sm:flex-none">
+          }} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold sm:flex-none">
           <Printer className="h-5 w-5" /> PDF / chop etish
         </button>
-        <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#229ED9] px-5 py-4 text-lg font-bold text-white disabled:opacity-60 sm:flex-none">
-          <Send className="h-5 w-5" /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? "Telegram'ga yuborildi ✓" : "Telegram'ga yuborish"}
+        <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold disabled:opacity-60 sm:flex-none">
+          <Send className="h-5 w-5 text-[#229ED9]" /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? "Telegram'ga yuborildi ✓" : "Telegram'ga yuborish"}
         </button>
-        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e] sm:flex-none">
+        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold sm:flex-none">
           <MapPin className="h-5 w-5" /> Qayerga topshiraman?
         </button>
       </div>

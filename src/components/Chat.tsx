@@ -15,7 +15,7 @@ export function Chat({ messages, status, error }: { messages: Message[]; status:
         {messages.map((m) => (
           <motion.div key={m.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={m.role === 'user' ? 'self-end max-w-[85%]' : 'self-start max-w-[92%]'}>
             {m.role === 'user' ? (
-              <div className="rounded-3xl rounded-br-lg bg-gradient-to-br from-leaf to-deep px-5 py-3 text-lg text-white shadow-[0_12px_30px_-14px_rgba(11,61,46,0.7)]">{m.text}</div>
+              <div className="rounded-3xl rounded-br-lg bg-gradient-to-br from-deep-2 to-deep px-5 py-3 text-lg text-white shadow-[0_12px_30px_-14px_rgba(11,61,46,0.7)]">{m.text}</div>
             ) : (
               <div className="flex gap-3">
                 <img src="/img/logo.webp" alt="Davo" className="mt-1 h-9 w-9 shrink-0 drop-shadow" />

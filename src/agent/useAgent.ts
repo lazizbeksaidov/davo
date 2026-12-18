@@ -96,8 +96,17 @@ export function useAgent() {
             const text = await transcribe(blob);
             if (!text) return dispatch({ t: 'error', error: "Ovozingiz eshitilmadi. Yana bir bor gapiring." });
             await send(text, { voice: true });
-          } catch {
-            dispatch({ t: 'error', error: "Ovozni tanib bo'lmadi. Yozib yuborishingiz mumkin." });
+          } catch (e) {
+            const why = (e as Error).message;
+            dispatch({
+              t: 'error',
+              error:
+                why === 'short'
+                  ? "Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing."
+                  : why === 'rate'
+                    ? "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring."
+                    : "Ovozni tanib bo'lmadi. Yana bir bor gapirib ko'ring yoki yozib yuboring.",
+            });
           }
         },
       });
