@@ -157,11 +157,11 @@ export default function App() {
           {pageTitle ? (
             // Ichki bo'limlarda logo o'rnida sahifa nomi turadi: kontent bir qator yuqoriroqdan boshlanadi
             <h1 className="truncate font-display text-[clamp(1.35rem,6.4vw,1.75rem)] leading-tight font-bold tracking-tight">{pageTitle}</h1>
-          ) : (
-            <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
-              <Logo compact={session} />
+          ) : session ? (
+            <button type="button" onClick={reset} aria-label="Bosh sahifa">
+              <Logo compact />
             </button>
-          )}
+          ) : null}
         </div>
         <div className="flex items-center gap-1.5">
           {session && (
@@ -203,7 +203,6 @@ export default function App() {
             <br />
             <span className="text-leaf">{T.head2}</span>
           </motion.h1>
-          <p className="mt-2 text-lg text-muted">{T.sub}</p>
 
           <div className="orb-stage my-auto">
             <LiquidOrb status={state.status} live={!!state.live} onClick={toggleVoice} />
