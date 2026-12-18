@@ -14,6 +14,7 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: 'bad json' }, { status: 400 });
   }
+  if (!body || typeof body !== 'object') return Response.json({ error: 'bad json' }, { status: 400 });
   if (body.action === 'me') {
     // Obuna holatini yangilash (to'lov tasdiqlangach sayt buni o'zi ko'radi)
     const tgId = verifySession(body.session);

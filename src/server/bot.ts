@@ -107,8 +107,11 @@ async function firstTime(updateId: number | undefined): Promise<boolean> {
   try {
     await d.doc(`botUpdates/${updateId}`).create({ at: Date.now() });
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    // 6 = ALREADY_EXISTS: shu yangilanish oldin ishlangan. Boshqa xato (baza ishlamayapti) — javob beraveramiz.
+    if ((e as { code?: number }).code === 6) return false;
+    console.error('bot dedupe', String(e).slice(0, 160));
+    return true;
   }
 }
 
@@ -176,7 +179,7 @@ async function onReceipt(msg: TgMessage, user: TgUser) {
   const keys = [fileKey(file.file_unique_id), ...(bytes ? [contentKey(bytes)] : [])];
   const r = await createPayment({ tgId: user.id, name: fullName(user), username: user.username ?? null, fileId: file.file_id, isPhoto: !!photo, keys });
   if (!r.ok) {
-    return say(msg.chat.id, r.reason === 'duplicate' ? "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring." : "Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.");
+    return say(msg.chat.id, r.reason === 'pending' ? "Oldingi chekingiz hali tekshirilyapti. Natijasini shu yerga yozamiz — yana yuborish shart emas." : r.reason === 'duplicate' ? "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring." : "Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.");
   }
   const sent = await sendReceiptToAdmins(r.payment);
   if (!sent) console.error('bot: admin sozlanmagan, to\'lov kutmoqda', r.payment.id);

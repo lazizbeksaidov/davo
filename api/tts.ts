@@ -1,10 +1,10 @@
 // POST /api/tts — { text } → audio/mpeg (oqim). ElevenLabs, "Amaki" ovozi.
 import { asLang } from '../src/domain/lang.js';
-import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
+import { allow, LIMITS, tooMany, withinBudget } from '../src/server/ratelimit.js';
 import { synthesize } from '../src/server/speech.js';
 
 export async function POST(req: Request) {
-  if (!(await allow(req, LIMITS.tts))) return tooMany();
+  if (!(await allow(req, LIMITS.tts)) || !(await withinBudget('tts'))) return tooMany();
   if (!process.env.ELEVENLABS_API_KEY) return Response.json({ error: 'tts not configured' }, { status: 503 });
   let text = '';
   let lang: unknown;

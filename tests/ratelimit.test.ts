@@ -45,4 +45,8 @@ describe('PII yashirish', () => {
     expect(maskPII('JShShIR 31234567890123, pasport AA1234567, karta 8600 1234 5678 9012')).toBe('JShShIR [JSHSHIR], pasport [PASPORT], karta [KARTA]');
   });
   it('oddiy summalarni buzmaydi', () => expect(maskPII('oyligim 5000000 so\'m')).toBe("oyligim 5000000 so'm"));
+  it('ikki harfli so\'zdan keyingi summa pasport deb olinmaydi', () => {
+    expect(maskPII('har oy 3500000 topadi')).toBe('har oy 3500000 topadi');
+    expect(maskPII('My salary is 4500000')).toBe('My salary is 4500000');
+  });
 });

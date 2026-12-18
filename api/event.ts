@@ -1,10 +1,15 @@
 // POST /api/event — { uid, type, detail? }. Faqat anonim hisoblagichlar; matn va shaxsiy ma'lumot qabul qilinmaydi.
 import { EVENT_TYPES, recordEvent, setAccountRole, touchAccount, touchUser, type EventType } from '../src/server/store.js';
 import { allow } from '../src/server/ratelimit.js';
+import { CALCULATORS } from '../src/domain/calculators/index.js';
+import { DOCUMENTS } from '../src/domain/documents.js';
+import { SERVICES } from '../src/domain/services.js';
 import { verifySession } from '../src/server/telegram.js';
 
 const CLIENT_EVENTS = new Set<EventType>(['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'onboard']);
 const ROLES = new Set(['citizen', 'lawyer', 'business']);
+// Statistikada faqat shu nomlar bo'yicha hisob yuritiladi; boshqa har qanday matn tashlab yuboriladi
+const DETAILS = new Set<string>([...Object.keys(CALCULATORS), ...Object.keys(DOCUMENTS), ...Object.keys(SERVICES), ...Object.keys(SERVICES).map((k) => `${k}_link`), ...ROLES, 'guide', 'live', 'oila', 'qarz', 'mehnat', 'uy-joy', "iste'molchi", 'jinoyat', 'boshqa']);
 
 export async function POST(req: Request) {
   if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600, shared: false }]))) return new Response(null, { status: 429 });
@@ -14,10 +19,12 @@ export async function POST(req: Request) {
   } catch {
     return new Response(null, { status: 400 });
   }
+  if (!body || typeof body !== 'object') return new Response(null, { status: 400 });
   const type = body.type as EventType;
   if (!EVENT_TYPES.includes(type) || !CLIENT_EVENTS.has(type)) return new Response(null, { status: 400 });
   const uid = typeof body.uid === 'string' ? body.uid : undefined;
-  const detail = typeof body.detail === 'string' ? body.detail.slice(0, 40) : undefined;
+  const raw = typeof body.detail === 'string' ? body.detail.slice(0, 40) : undefined;
+  const detail = raw && DETAILS.has(raw) ? raw : undefined;
   try {
     if (type === 'visit' && uid) await touchUser(uid);
     await recordEvent(type, { uid, detail });

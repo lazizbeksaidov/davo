@@ -15,7 +15,12 @@ const SESSION_DAYS = 30;
 const botToken = () => process.env.TELEGRAM_BOT_TOKEN || '';
 export const telegramEnabled = () => !!botToken();
 
-const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** Doimiy vaqtli taqqoslash. Uzunlik BAYTDA solishtiriladi: lotin bo'lmagan harflar xato chiqarmasin. */
+export const safeEq = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 export interface TgUser {
   id: number;
@@ -38,7 +43,9 @@ const fresh = (authDate: unknown, nowMs: number) => {
 
 /** Login Widget: hash = HMAC_SHA256(data_check_string, SHA256(bot_token)) */
 export function verifyWidget(data: Record<string, unknown>, nowMs = Date.now(), token = botToken()): TgUser | null {
-  if (!token || !data || typeof data.hash !== 'string') return null;
+  if (!token || !data || typeof data !== 'object' || typeof data.hash !== 'string') return null;
+  // Faqat oddiy qiymatlar va qator uzilishisiz: imzolanadigan satrga soxta "kalit=qiymat" qatori qo'shib bo'lmasin
+  for (const v of Object.values(data)) if ((typeof v !== 'string' && typeof v !== 'number') || /[\r\n]/.test(String(v))) return null;
   const check = Object.keys(data)
     .filter((k) => k !== 'hash' && data[k] !== undefined && data[k] !== null)
     .sort()

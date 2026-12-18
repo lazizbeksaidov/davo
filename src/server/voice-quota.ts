@@ -11,7 +11,14 @@ export const QUOTA = {
   proPeriodSec: 1800, // obuna davri (30 kun) uchun jami
   sessionMaxSec: 240, // bitta suhbat uzunligi (keyin qaytadan boshlash mumkin)
   minGrantSec: 15,
-  globalDailySec: Number(process.env.LIVE_DAILY_CAP_SEC || 5400), // umumiy kunlik chegara: API balansini himoya qiladi
+  globalDailySec: Number(process.env.LIVE_DAILY_CAP_SEC || 14_400), // umumiy kunlik chegara: API balansini himoya qiladi
+  // Token berilgach uni bekor qilib bo'lmaydi: "boshladi — darhol tugatdi — vaqt qaytdi" usuli bilan cheksiz gaplashilmasin
+  startsPerDay: { guest: 8, user: 12, pro: 30 },
+  // Mehmon brauzer ID'sini o'zi tanlaydi, shuning uchun IP bo'yicha ham chegara bor (bitta Wi-Fi'da ko'p odam bo'lishi mumkin)
+  ipGuestSec: 1800,
+  ipGuestStarts: 60,
+  // Mehmonlar umumiy vaqtning shu qismidan oshira olmaydi — qolgani ro'yxatdan o'tganlar va obunachilar uchun
+  guestPoolShare: 0.6,
 };
 
 export type Tier = 'guest' | 'user' | 'pro';
@@ -52,22 +59,37 @@ export function computeRefund(granted: number, issuedAtMs: number, nowMs: number
 
 export type Reservation = { ok: true; sid: string; granted: number; left: number } | { ok: false; reason: 'limit' | 'busy'; left: number };
 
-export async function reserveVoice(id: Identity): Promise<Reservation> {
+/**
+ * Suhbat uchun vaqt ajratadi. `ipKey` — mehmonning IP manzili xeshi (IP o'zi saqlanmaydi).
+ */
+export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reservation> {
   const d = await getDb();
   if (!d) return { ok: true, sid: 'nostore', granted: Math.min(id.limit, QUOTA.sessionMaxSec), left: id.limit };
   const { FieldValue } = await import('firebase-admin/firestore');
   const userRef = d.doc(`voice/${id.who}`);
-  const dayRef = d.doc(`daily/${toshkentDay()}`);
+  const today = toshkentDay();
+  const dayRef = d.doc(`daily/${today}`);
+  const ipRef = id.tier === 'guest' && ipKey && /^[0-9a-f]{16,64}$/.test(ipKey) ? d.doc(`voice/ip_${ipKey}_${today}`) : null;
   return d.runTransaction(async (tx) => {
-    const [u, g] = await Promise.all([tx.get(userRef), tx.get(dayRef)]);
+    const [u, g, ip] = await Promise.all([tx.get(userRef), tx.get(dayRef), ipRef ? tx.get(ipRef) : null]);
     const used = (u.get('used') as number) || 0;
-    const { granted, reason } = computeGrant(id.limit, used, (g.get('voiceSec') as number) || 0);
-    if (!granted) return { ok: false as const, reason: reason!, left: Math.max(0, id.limit - used) };
+    const left = Math.max(0, id.limit - used);
+    // Kuniga boshlash soni
+    const starts = u.get('startsDay') === today ? (u.get('starts') as number) || 0 : 0;
+    if (starts >= QUOTA.startsPerDay[id.tier]) return { ok: false as const, reason: 'limit' as const, left };
+    const globalUsed = (g.get('voiceSec') as number) || 0;
+    if (id.tier === 'guest') {
+      if (globalUsed >= QUOTA.globalDailySec * QUOTA.guestPoolShare) return { ok: false as const, reason: 'busy' as const, left };
+      if (ip && (((ip.get('used') as number) || 0) >= QUOTA.ipGuestSec || ((ip.get('starts') as number) || 0) >= QUOTA.ipGuestStarts)) return { ok: false as const, reason: 'busy' as const, left };
+    }
+    const { granted, reason } = computeGrant(id.limit, used, globalUsed);
+    if (!granted) return { ok: false as const, reason: reason!, left };
     const sid = randomUUID();
-    tx.set(userRef, { used: FieldValue.increment(granted), tier: id.tier, updated: Date.now() }, { merge: true });
-    tx.set(dayRef, { date: toshkentDay(), voiceSec: FieldValue.increment(granted) }, { merge: true });
-    tx.set(d.doc(`voiceSessions/${sid}`), { who: id.who, granted, issuedAt: Date.now(), ended: false });
-    return { ok: true as const, sid, granted, left: id.limit - used };
+    tx.set(userRef, { used: FieldValue.increment(granted), tier: id.tier, updated: Date.now(), startsDay: today, starts: starts + 1 }, { merge: true });
+    tx.set(dayRef, { date: today, voiceSec: FieldValue.increment(granted) }, { merge: true });
+    if (ipRef) tx.set(ipRef, { used: FieldValue.increment(granted), starts: FieldValue.increment(1), expireAt: new Date(Date.now() + 2 * 86_400_000) }, { merge: true });
+    tx.set(d.doc(`voiceSessions/${sid}`), { who: id.who, granted, issuedAt: Date.now(), ended: false, ip: ipRef ? ipRef.id : null });
+    return { ok: true as const, sid, granted, left };
   });
 }
 
@@ -87,6 +109,8 @@ export async function releaseVoice(sid: string, who: string, full = false): Prom
     if (refund > 0) {
       tx.set(d.doc(`voice/${who}`), { used: FieldValue.increment(-refund) }, { merge: true });
       tx.set(d.doc(`daily/${day}`), { voiceSec: FieldValue.increment(-refund) }, { merge: true });
+      const ip = s.get('ip') as string | null;
+      if (ip && /^ip_[0-9a-f]+_[\d-]+$/.test(ip)) tx.set(d.doc(`voice/${ip}`), { used: FieldValue.increment(-refund) }, { merge: true });
     }
   });
 }

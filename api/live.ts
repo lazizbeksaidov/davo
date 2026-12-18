@@ -4,7 +4,8 @@
 //   { action: 'interest', session } → 204 (obunaga qiziqish)
 import { asLang } from '../src/domain/lang.js';
 import { LIVE_MODEL, createLiveToken, createSpeakerToken } from '../src/server/live.js';
-import { allow, tooMany } from '../src/server/ratelimit.js';
+import { createHash } from 'node:crypto';
+import { allow, clientIp, tooMany } from '../src/server/ratelimit.js';
 import { recordEvent, touchAccount } from '../src/server/store.js';
 import { verifySession } from '../src/server/telegram.js';
 import { identify, markInterest, releaseVoice, reserveVoice } from '../src/server/voice-quota.js';
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
   } catch {
     return json({ error: 'bad json' }, 400);
   }
+  if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   const tgId = verifySession(body.session);
   const uid = typeof body.uid === 'string' ? body.uid : undefined;
 
@@ -33,6 +35,7 @@ export async function POST(req: Request) {
   if (!id) return json({ error: 'no identity' }, 400);
 
   if (body.action === 'end') {
+    if (!(await allow(req, [{ name: 'live-end-10m', max: 30, windowSec: 600, shared: false }]))) return tooMany();
     if (typeof body.sid === 'string') await releaseVoice(body.sid, id.who).catch((e) => console.error('live end', String(e).slice(0, 200)));
     return new Response(null, { status: 204 });
   }
@@ -42,7 +45,7 @@ export async function POST(req: Request) {
   if (!(await allow(req, [{ name: 'live-10m', max: 12, windowSec: 600 }]))) return tooMany();
   let r;
   try {
-    r = await reserveVoice(id);
+    r = await reserveVoice(id, createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 24));
   } catch (e) {
     console.error('live reserve', String(e).slice(0, 200));
     return json({ error: 'unavailable' }, 503);

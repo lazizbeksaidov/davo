@@ -1,10 +1,10 @@
 // POST /api/stt — audio (webm/mp4/wav) → { text }. ElevenLabs Scribe (o'zbek tili).
 import { asLang } from '../src/domain/lang.js';
-import { allow, LIMITS, tooMany } from '../src/server/ratelimit.js';
+import { allow, LIMITS, tooMany, withinBudget } from '../src/server/ratelimit.js';
 import { transcribe } from '../src/server/speech.js';
 import { recordEvent } from '../src/server/store.js';
 
-const MAX = 8 * 1024 * 1024;
+const MAX = 2 * 1024 * 1024; // 2 MB: bir-ikki daqiqalik nutq uchun yetarli, uzun audio bilan balansni yeb bo'lmaydi
 
 // Nega tanilmaganini admin statistikada ko'rish uchun (audio va matn saqlanmaydi, faqat sabab kodi)
 const fail = (reason: string, status: number) => {
@@ -17,6 +17,7 @@ export async function POST(req: Request) {
     recordEvent('stt_fail', { detail: 'rate_limit' }).catch(() => {});
     return tooMany();
   }
+  if (!(await withinBudget('stt'))) return tooMany();
   const audio = await req.arrayBuffer();
   if (audio.byteLength < 1200) return fail('too_short', 400);
   if (audio.byteLength > MAX) return fail('too_large', 400);

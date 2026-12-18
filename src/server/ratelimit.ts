@@ -75,6 +75,17 @@ export async function allow(req: Request, limits: Limit[], now = Date.now()): Pr
   return true;
 }
 
+/**
+ * Kunlik umumiy chegara (barcha foydalanuvchilar jami): brauzer ID'sini almashtirib ham, ko'p IP'dan ham
+ * to'lovli xizmatlar balansini bir kunda tugatib bo'lmaydi. Hisob Firestore'da; baza ishlamasa ruxsat beriladi.
+ */
+export const DAILY_BUDGET = { agent: 6000, guide: 800, tts: 2500, stt: 2500 } as const;
+export async function withinBudget(name: keyof typeof DAILY_BUDGET, now = Date.now()): Promise<boolean> {
+  const day = new Date(now + 5 * 3600_000).toISOString().slice(0, 10);
+  const n = await incrementWindow(`budget:${name}:${day}`, 86_400).catch(() => null);
+  return n === null || n <= DAILY_BUDGET[name];
+}
+
 export const tooMany = () =>
   Response.json(
     { error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." },

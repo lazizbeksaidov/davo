@@ -15,9 +15,10 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: 'bad json' }, { status: 400 });
   }
+  if (!body || typeof body !== 'object') return Response.json({ error: 'bad json' }, { status: 400 });
   const tgId = verifySession(body.session);
   if (!tgId) return Response.json({ error: 'Avval Telegram orqali kiring.' }, { status: 401 });
-  const doc = DOCUMENTS[String(body.id)];
+  const doc = Object.hasOwn(DOCUMENTS, String(body.id)) ? DOCUMENTS[String(body.id)] : undefined;
   if (!doc) return Response.json({ error: 'unknown document' }, { status: 400 });
 
   const allowed = new Set(doc.fields.map((f) => f.key));
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   form.append('chat_id', String(tgId));
   form.append('caption', `${doc.title}\n\nWord'da ochib, bo'sh joylarni to'ldiring va imzolang. ${DISCLAIMER}`);
   form.append('document', new Blob(['\ufeff', html], { type: 'application/msword' }), docFileName(doc));
-  const r = await tg('sendDocument', form);
+  const r = await tg('sendDocument', form).catch(() => ({ ok: false, description: 'timeout' }) as { ok: boolean; description?: string });
   if (!r.ok) {
     console.error('send-doc', r.description);
     // Foydalanuvchi botni hali ishga tushirmagan bo'lsa, bot unga yoza olmaydi

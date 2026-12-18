@@ -1,5 +1,6 @@
 // Anonim statistika: har bir brauzerga tasodifiy ID (ism, telefon, matn yuborilmaydi).
 const KEY = 'davo_uid';
+let memoryUid: string | undefined;
 
 export function uid(): string {
   try {
@@ -10,7 +11,7 @@ export function uid(): string {
     }
     return id;
   } catch {
-    return 'anon-session';
+    return (memoryUid ??= crypto.randomUUID()); // saqlab bo'lmasa — shu sahifa uchun tasodifiy ID
   }
 }
 

@@ -58,9 +58,12 @@ export async function setAwaiting(tgId: number, on: boolean) {
 /**
  * Chekni qayd etadi. Shu rasm (Telegram fayl ID'si yoki fayl tarkibi bo'yicha) oldin ishlatilgan bo'lsa — rad etiladi.
  */
-export async function createPayment(p: { tgId: number; name: string; username: string | null; fileId: string; isPhoto: boolean; keys: string[] }): Promise<{ ok: true; payment: Payment } | { ok: false; reason: 'duplicate' | 'nostore' }> {
+export async function createPayment(p: { tgId: number; name: string; username: string | null; fileId: string; isPhoto: boolean; keys: string[] }): Promise<{ ok: true; payment: Payment } | { ok: false; reason: 'duplicate' | 'nostore' | 'pending' }> {
   const d = await getDb();
   if (!d) return { ok: false, reason: 'nostore' };
+  // Bitta odamdan bir vaqtda bitta tekshirilmagan chek: adminlarni cheklar bilan ko'mib tashlab bo'lmasin
+  const waiting = await d.collection('payments').where('tgId', '==', p.tgId).where('status', '==', 'pending').limit(1).get();
+  if (!waiting.empty) return { ok: false, reason: 'pending' };
   const id = randomBytes(6).toString('hex');
   const payment: Payment = { id, tgId: p.tgId, name: p.name, username: p.username, amount: SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
   return d.runTransaction(async (tx) => {

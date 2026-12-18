@@ -8,7 +8,7 @@ import { answer, cleanTurns, type OpenTool } from './answer.js';
 import { getAccount, isPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
 import { synthesize, transcribe } from './speech.js';
-import { getDb, recordEvent, toshkentDay } from './store.js';
+import { getDb, recordEvent, toshkentDay, incrementWindow } from './store.js';
 import { GUIDE_LABELS, guideToText } from '../domain/guide.js';
 import type { Lang } from '../domain/lang.js';
 import { researchGuide } from './guide.js';
@@ -107,7 +107,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});
 
   const links = out.actions.filter((a) => a.type === 'open_service').map((a) => ({ text: `🏛 ${SERVICES[a.id]?.title ?? 'Rasmiy sayt'}`, url: SERVICES[a.id]?.url ?? APP_URL }));
-  await tg('sendMessage', { chat_id: chatId, text: `${reply}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
+  await tg('sendMessage', { chat_id: chatId, text: `${reply.slice(0, 3800)}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
 
   if (viaVoice) {
     const audio = await synthesize(reply.slice(0, 700), 'opus_48000_64', false, lang);
@@ -122,7 +122,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   // Qadam-baqadam qo'llanma: lex.uz bilan solishtirilib, alohida xabar qilib yuboriladi
   const ask = out.actions.find((a) => a.type === 'show_guide');
   if (ask?.type === 'show_guide') {
-    void tg('sendChatAction', { chat_id: chatId, action: 'typing' });
+    tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
     const guide = await researchGuide(ask.question, lang);
     await tg('sendMessage', { chat_id: chatId, text: guide ? `${guideToText(ask.title, guide, lang)}\n\n${GUIDE_LABELS[lang].notice}` : GUIDE_LABELS[lang].failed, disable_web_page_preview: true });
     recordEvent(guide ? 'guide' : 'guide_fail').catch(() => {});
@@ -140,15 +140,21 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
   }
 }
 
+/** Kunlik limitdan bittasini atomar oladi. true = ruxsat. Baza ishlamasa — suhbat holatidagi hisobga tayanamiz. */
+async function takeQuota(tgId: number, kind: 'text' | 'voice', pro: boolean): Promise<boolean> {
+  const n = await incrementWindow(`botq:${kind}:${tgId}:${toshkentDay()}`, 86_400).catch(() => null);
+  return n === null || n <= BOT_LIMITS[pro ? 'pro' : 'free'][kind];
+}
+
 const limitText = (kind: 'text' | 'voice') =>
   `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan kuniga ${BOT_LIMITS.pro[kind]} tagacha so'rashingiz mumkin.`;
 const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }]] };
 
 export async function chatText(chatId: number, tgId: number, text: string) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
-  if (quotaLeft(s, 'text', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text'), reply_markup: limitKeyboard }));
+  if (quotaLeft(s, 'text', isPro(acc)) <= 0 || !(await takeQuota(tgId, 'text', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text'), reply_markup: limitKeyboard }));
   s.text++;
-  void tg('sendChatAction', { chat_id: chatId, action: 'typing' });
+  tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   await respond(chatId, tgId, s, text.slice(0, 1500), false);
 }
 
@@ -156,7 +162,9 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
   if (quotaLeft(s, 'voice', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice'), reply_markup: limitKeyboard }));
   if ((voice.duration ?? 0) > MAX_VOICE_SEC) return void (await tg('sendMessage', { chat_id: chatId, text: `Ovozli xabar ${MAX_VOICE_SEC} soniyadan qisqa bo'lsin. Asosiy gapni qisqa qilib ayting.` }));
-  void tg('sendChatAction', { chat_id: chatId, action: 'record_voice' });
+  tg('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
+  // Tanib bo'lmagan ovoz ham hisobga kiradi: aks holda shovqin yuborib tanish xizmatini cheksiz ishlatish mumkin edi
+  if (!(await takeQuota(tgId, 'voice', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice'), reply_markup: limitKeyboard }));
   const bytes = await tgDownload(voice.file_id);
   const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg') : { error: 'download' };
   if ('error' in heard || !heard.text) {

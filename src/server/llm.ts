@@ -76,10 +76,12 @@ async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
         generationConfig: { temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
       }),
     });
+  const t0 = Date.now();
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
     let res: Response | undefined;
     let lastErr = '';
     for (const model of models) {
+      if (Date.now() - t0 > 40_000) break; // jami vaqt 60 soniyalik funksiya chegarasidan oshmasin
       try {
         res = await request(model);
         if (res.ok) break;

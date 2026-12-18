@@ -17,7 +17,7 @@ const MAX_LEN = 2000;
 /** Kiruvchi yozishmani tozalaydi: faqat matnli navbatlar, oxirgi 16 tasi, shaxsiy identifikatorlar yashirilgan */
 export function cleanTurns(raw: unknown): ChatTurn[] {
   return (Array.isArray(raw) ? (raw as ChatTurn[]) : [])
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
     .slice(-MAX_TURNS)
     .map((m) => ({ role: m.role, text: maskPII(m.text.slice(0, MAX_LEN)) }));
 }

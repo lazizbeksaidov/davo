@@ -25,6 +25,8 @@ interface Chunk {
 
 /** Qidiruv qaytargan vaqtinchalik havolani haqiqiy manzilga aylantiradi (lex.uz/... ko'rinsin) */
 async function resolve(url: string): Promise<string> {
+  // Faqat qidiruv xizmatining o'z yo'naltiruvchi manzili: server ixtiyoriy manzilga so'rov yubormasin
+  if (!url.startsWith('https://vertexaisearch.cloud.google.com/')) return url;
   try {
     const res = await fetch(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(2500) });
     const to = res.headers.get('location');
@@ -50,12 +52,12 @@ async function sources(chunks: Chunk[]): Promise<GuideSource[]> {
   const out: GuideSource[] = [];
   for (const s of resolved) {
     const h = host(s.url);
-    if (!h || h.includes('vertexaisearch') || out.some((o) => o.url === s.url)) continue;
+    if (!h || !s.url.startsWith('https://') || h.includes('vertexaisearch') || out.some((o) => o.url === s.url)) continue;
     out.push({ title: h || s.title, url: s.url });
   }
   // Rasmiy sayt topilgan bo'lsa, faqat rasmiylar ko'rsatiladi (vikipediya va bloglar emas)
-  const official = out.filter((o) => OFFICIAL.test(host(o.url)));
-  return (official.length ? official : out).slice(0, 5);
+  // Faqat rasmiy saytlar manba sifatida ko'rsatiladi: blog yoki vikipediya "tekshirildi" degan belgini bermaydi
+  return out.filter((o) => OFFICIAL.test(host(o.url))).slice(0, 5);
 }
 
 const NUDGE = "\n\n(Javob yozishdan oldin albatta Google qidiruvi bilan lex.uz dan tegishli amaldagi hujjatni top va faqat o'shanga tayan.)";
@@ -91,8 +93,11 @@ export async function researchGuide(question: string, lang: Lang): Promise<Guide
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
   const models = (process.env.GEMINI_GUIDE_MODEL || 'gemini-3.5-flash,gemini-flash-latest').split(',').map((m) => m.trim());
   let unsourced: Guide | null = null;
+  const t0 = Date.now();
   for (const model of models) {
     for (const q of [question, question + NUDGE]) {
+      // Funksiya 60 soniyada to'xtatiladi: yangi urinishga 25 soniya qolmagan bo'lsa, bor natija qaytariladi
+      if (Date.now() - t0 > 28_000) return unsourced;
       try {
         const guide = await attempt(model, key, q, lang, today);
         if (guide?.sources.length) return guide;
