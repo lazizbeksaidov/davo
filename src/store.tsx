@@ -27,7 +27,8 @@ export type Paywall = 'guest' | 'user' | 'pro' | 'busy';
 export interface State {
   messages: Message[];
   workspace?: Workspace;
-  history: Workspace[];
+  // Yopilgan qoralama faqat shu sahifa xotirasida turadi, "orqaga" zanjiriga kirmaydi.
+  history: (Workspace & { closed?: true })[];
   status: VoiceStatus;
   level: number;
   error?: string;
@@ -60,7 +61,10 @@ function reducer(s: State, a: Act): State {
       return { ...s, messages: [...s.messages, { id: seq++, role: a.role, text: a.text }], error: undefined };
     case 'open': {
       const same = s.workspace && s.workspace.kind === a.ws.kind && s.workspace.id === a.ws.id;
-      const history = s.workspace && !same ? [s.workspace, ...s.history.filter((h) => !(h.kind === s.workspace!.kind && h.id === s.workspace!.id))].slice(0, 5) : s.history;
+      const stack = a.ws.kind === 'document' ? s.history.filter((item) => !item.closed) : s.history;
+      const history = s.workspace && !same
+        ? [s.workspace, ...stack.filter((h) => !(h.kind === s.workspace!.kind && h.id === s.workspace!.id))].slice(0, 5)
+        : stack;
       return { ...s, workspace: same ? { ...s.workspace!, ...a.ws, values: { ...s.workspace!.values, ...a.ws.values } } : a.ws, history };
     }
     case 'set':
@@ -73,6 +77,10 @@ function reducer(s: State, a: Act): State {
     case 'error':
       return { ...s, error: a.error, status: 'idle' };
     case 'close':
+      if (s.workspace?.kind === 'document' && !s.messages.length && !s.history.length) {
+        return { ...s, workspace: undefined, history: [{ ...s.workspace, closed: true }] };
+      }
+      if (s.history[0]?.closed) return { ...s, workspace: undefined };
       return { ...s, workspace: s.history[0], history: s.history.slice(1) };
     case 'live':
       return { ...s, live: a.left === null ? undefined : { left: a.left } };

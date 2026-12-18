@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
-import { Calculator, FilePenLine, Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User } from 'lucide-react';
+import { Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User } from 'lucide-react';
 import { loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
-import { ToolSheet, type ToolList } from './components/ToolSheet';
+import { BottomNav, type Tab } from './components/BottomNav';
+import { Calculators } from './pages/Calculators';
+import { Documents } from './pages/Documents';
+import { Profile } from './pages/Profile';
 import { Chat } from './components/Chat';
 import { Dock } from './components/Dock';
 import { LimitSheet } from './components/LimitSheet';
@@ -17,18 +20,21 @@ import { toggleTheme, useTheme } from './theme';
 function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
-      <img src="/img/logo.webp" alt="Davo" className="h-11 w-11 drop-shadow-[0_6px_10px_rgba(11,61,46,0.35)]" />
-      <span className={`font-display text-3xl font-bold tracking-tight ${compact ? 'hidden sm:inline' : ''}`}>Davo</span>
+      <img src="/img/logo.webp" alt="Davo" className="size-11 rounded-2xl" />
+      <span aria-hidden className={`davo-word ${compact ? 'hidden sm:inline-block' : ''}`} />
     </span>
   );
 }
 
 export default function App() {
   const { state, dispatch, send, toggleVoice, stopVoice } = useAgent();
-  const [sheet, setSheet] = useState<ToolList>();
+  const [tab, setTab] = useState<Tab>('home');
   const [typing, setTyping] = useState(false); // bosh sahifada "Savolni yozish" bosilgach maydon ochiladi
   const [draft, setDraft] = useState('');
   const session = state.messages.length > 0 || !!state.workspace;
+  // Birinchi xabargacha vosita yopilsa ham sfera orqali ovozni to‘xtatish mumkin.
+  const voiceActive = state.status !== 'idle' || !!state.live;
+  const showHome = tab === 'home' || voiceActive;
   const account = useAccount();
   const theme = useTheme();
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
@@ -46,7 +52,6 @@ export default function App() {
   }, []);
 
   const open = (ws: Workspace) => {
-    setSheet(undefined);
     track(ws.kind === 'service' ? 'service_open' : 'tool_open', ws.id);
     dispatch({ t: 'open', ws });
   };
@@ -56,9 +61,22 @@ export default function App() {
     setDraft('');
     setTyping(false);
   };
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    setTyping(false);
+    window.scrollTo(0, 0);
+  };
   const reset = () => {
     stopVoice();
     dispatch({ t: 'reset' });
+    setDraft('');
+    selectTab('home');
+  };
+  const signOut = () => {
+    if (account && confirm(`${account.name}\nHisobdan chiqasizmi?`)) {
+      reset();
+      logout();
+    }
   };
   // Telefonda vosita ochilganda ekran tepasiga qaytamiz (natija ko'rinsin); javob esa pastdagi tasmada turadi
   const chatRef = useRef<HTMLElement>(null);
@@ -78,13 +96,13 @@ export default function App() {
         <span className="a3" />
       </div>
 
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4">
-        <button type="button" onClick={reset} aria-label="Bosh sahifa">
+      <header className={`mx-auto flex w-full items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4 ${session ? 'max-w-6xl' : 'max-w-md'}`}>
+        <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
           <Logo compact={session} />
         </button>
         <div className="flex items-center gap-1.5">
           {session && (
-            <button type="button" onClick={reset} className="glass mr-1 inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">
+            <button type="button" onClick={reset} aria-label="Yangi savol" className="glass mr-1 inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition hover:ring-2 hover:ring-leaf">
               <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Yangi savol</span>
             </button>
           )}
@@ -92,9 +110,9 @@ export default function App() {
             {theme === 'dark' ? <Sun className="h-[22px] w-[22px]" /> : <Moon className="h-[22px] w-[22px]" />}
           </button>
           {account ? (
-            <button type="button" onClick={() => confirm(`${account.name}\nHisobdan chiqasizmi?`) && logout()} title={`${account.name} — chiqish`} aria-label="Hisob" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold text-white">
+            <button type="button" onClick={signOut} title={`${account.name} — chiqish`} aria-label="Hisob" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold on-deep">
               {account.name.slice(0, 1).toUpperCase()}
-              {account.pro && <span className="absolute -bottom-1 -right-1 rounded-full bg-gold px-1 py-0.5 text-[9px] font-bold leading-none text-[#0b3d2e]">PRO</span>}
+              {account.pro && <span className="absolute -bottom-1 -right-1 rounded-full bg-gold px-1 py-0.5 text-[9px] font-bold leading-none on-gold">PRO</span>}
             </button>
           ) : (
             <button type="button" onClick={() => setLogin({ open: true })} aria-label="Kirish" title="Telegram orqali kirish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-sand bg-paper transition hover:border-leaf">
@@ -104,20 +122,28 @@ export default function App() {
         </div>
       </header>
 
-      {!session ? (
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center px-5 pb-4 text-center">
-          <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 font-display text-[clamp(2.05rem,11vw,2.55rem)] font-bold leading-[1.08] tracking-tight sm:mt-10 sm:text-5xl">
+      {!session && !showHome && (
+        <main className="mx-auto w-full max-w-md flex-1 px-4 pt-3 pb-2">
+          {tab === 'calculators' && <Calculators onOpen={open} />}
+          {tab === 'documents' && <Documents draft={state.history.find((item) => item.kind === 'document')} onOpen={open} />}
+          {tab === 'profile' && <Profile onLogout={signOut} />}
+        </main>
+      )}
+
+      {!session && showHome && (
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center px-5 pb-1 text-center">
+          <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-[clamp(4px,calc(12dvh-80px),40px)] font-display text-[clamp(2rem,10.7vw,2.6rem)] font-bold leading-[1.08] tracking-tight">
             Muammoingizni
             <br />
             <span className="text-leaf">ayting.</span>
           </motion.h1>
-          <p className="mt-3 text-lg text-muted">O'zbekcha, o'z shevangizda.</p>
+          <p className="mt-2 text-lg text-muted">O‘zbekcha, o‘z shevangizda.</p>
 
-          <div className="orb-stage mt-4 sm:mt-8">
+          <div className="orb-stage my-auto">
             <LiquidOrb status={state.status} live={!!state.live} onClick={toggleVoice} />
           </div>
 
-          <div aria-live="polite" className="mt-3 min-h-[4rem]">
+          <div aria-live="polite" className="mt-1 min-h-[4rem]">
             <p className="text-2xl font-bold tracking-tight">{state.status === 'idle' ? 'Bosib gapiring' : statusLabel(state.status)}</p>
             <p className={`mt-1 text-base ${state.live && state.live.left <= 20 ? 'font-bold text-coral' : 'text-muted'}`}>
               {state.live ? `${clock(state.live.left)} qoldi · ${statusHint(state.status, true)}` : state.status === 'idle' ? '3 daqiqa bepul' : statusHint(state.status)}
@@ -137,7 +163,7 @@ export default function App() {
                 aria-label="Savolingizni yozing"
                 className="h-12 min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted"
               />
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label="Yuborish" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep text-white disabled:opacity-35">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label="Yuborish" className="on-deep grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
                 <SendHorizonal className="h-5 w-5" />
               </button>
             </div>
@@ -147,19 +173,11 @@ export default function App() {
             </button>
           )}
 
-          <div className="mt-5 flex items-center justify-center whitespace-nowrap text-[1.02rem] font-semibold sm:text-lg">
-            <button type="button" onClick={() => setSheet('calculator')} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 transition hover:bg-sand/70 sm:px-4">
-              <Calculator className="h-5 w-5 text-leaf" /> Hisoblash
-            </button>
-            <span aria-hidden className="h-6 w-px bg-sand" />
-            <button type="button" onClick={() => setSheet('document')} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 transition hover:bg-sand/70 sm:px-4">
-              <FilePenLine className="h-5 w-5 text-leaf" /> Ariza yozish
-            </button>
-          </div>
-
-          <p className="mt-auto pt-4 text-sm text-muted">Davo ma'lumot beradi. Bu yuridik maslahat emas.</p>
+          <p className="pt-3 text-center text-[14px] leading-5 text-balance text-muted">Davo ma'lumot beradi. Bu yuridik maslahat emas.</p>
         </main>
-      ) : (
+      )}
+
+      {session && (
         <main className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-4 pb-10 md:px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <section ref={chatRef} className="order-2 min-w-0 scroll-mt-4 lg:order-1">
             <Chat messages={state.messages} status={state.status} error={state.error} autoScroll={!state.workspace || window.matchMedia('(min-width: 1024px)').matches} />
@@ -170,7 +188,7 @@ export default function App() {
               <div className="lg:sticky lg:top-4">
                 <WorkspacePanel
                   ws={state.workspace}
-                  history={state.history}
+                  history={state.history.filter((entry) => !entry.closed)}
                   onChange={(key, value) => dispatch({ t: 'set', key, value })}
                   onAsk={(t) => send(t)}
                   onOpen={open}
@@ -187,12 +205,13 @@ export default function App() {
         </main>
       )}
 
+      {!session && !voiceActive && <BottomNav active={tab} onSelect={selectTab} />}
+
       {/* Suhbat ochilgach mikrofon va yozish maydoni pastda turadi */}
       {session && <Dock status={state.status} live={state.live?.left} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
 
       <LimitSheet tier={state.paywall} onClose={() => dispatch({ t: 'paywall' })} />
       <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />
-      <ToolSheet list={sheet} onClose={() => setSheet(undefined)} onOpen={open} />
     </div>
   );
 }
