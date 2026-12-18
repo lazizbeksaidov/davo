@@ -20,7 +20,7 @@ function devApi(): Plugin {
             res.statusCode = 405;
             return res.end();
           }
-          const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+          const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : new Uint8Array(await readBody(req));
           const request = new Request(url, { method: req.method, headers: req.headers as HeadersInit, body });
           const response: Response = await handler(request);
           res.statusCode = response.status;

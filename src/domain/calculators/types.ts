@@ -1,6 +1,6 @@
 import type { Source } from '../legal';
 
-export type FieldType = 'money' | 'int' | 'date' | 'select' | 'percent';
+export type FieldType = 'money' | 'int' | 'date' | 'select' | 'percent' | 'text';
 
 export interface CalcField {
   key: string;

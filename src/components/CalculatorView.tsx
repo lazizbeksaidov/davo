@@ -1,0 +1,70 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { BookOpen, FileText, Info } from 'lucide-react';
+import { CALCULATORS } from '../domain/calculators';
+import type { CalcResult } from '../domain/calculators/types';
+import { DOCUMENTS } from '../domain/documents';
+import type { Workspace } from '../store';
+import { Field } from './Field';
+
+export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(text: string): void }) {
+  const calc = CALCULATORS[ws.id];
+  if (!calc) return null;
+  const r = calc.compute(ws.values);
+  const result = 'missing' in r ? null : (r as CalcResult);
+  const fields = calc.fields.filter((f) => !f.showIf || f.showIf(ws.values));
+
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {fields.map((f) => (
+          <Field key={f.key} f={f} value={ws.values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
+        ))}
+      </div>
+
+      <AnimatePresence mode="wait">
+        {result ? (
+          <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="overflow-hidden rounded-3xl bg-ink text-white">
+            <div className="p-6 md:p-7">
+              <p className="text-base text-mint/80">{result.headlineLabel}</p>
+              <p className="mt-1 font-display text-5xl font-bold tracking-tight text-gold-soft md:text-6xl">{result.headline}</p>
+              <dl className="mt-5 grid gap-2 sm:grid-cols-2">
+                {result.lines.map((l) => (
+                  <div key={l.label} className="rounded-2xl bg-white/8 px-4 py-2.5">
+                    <dt className="text-sm text-mint/70">{l.label}</dt>
+                    <dd className="text-lg font-semibold">{l.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            {result.nextDocument && DOCUMENTS[result.nextDocument] && (
+              <button type="button" onClick={() => onAsk('Ha, ariza tayyorlab bering')} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-ink transition hover:brightness-105">
+                <FileText className="h-5 w-5" /> {DOCUMENTS[result.nextDocument].title}ni tayyorlash
+              </button>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-3xl border-2 border-dashed border-sand p-6 text-center text-lg text-muted">
+            Maydonlarni to'ldiring yoki Davoga ayting — natija shu yerda chiqadi.
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {result && (
+        <div className="grid gap-3">
+          {result.notes?.map((n) => (
+            <p key={n} className="flex gap-2 text-base text-ink/80">
+              <Info className="mt-1 h-4 w-4 shrink-0 text-leaf" /> {n}
+            </p>
+          ))}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {result.sources.map((s) => (
+              <a key={s.title} href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-sm font-medium text-ink hover:bg-mint/70">
+                <BookOpen className="h-4 w-4" /> {s.title}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

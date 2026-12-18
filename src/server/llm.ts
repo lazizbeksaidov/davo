@@ -1,0 +1,132 @@
+// LLM provayderlari (Gemini, OpenAI) bitta interfeys bilan + vosita chaqirish sikli.
+import { executeTool, TOOL_SPECS, type Action } from '../agent/tools';
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export const SYSTEM_PROMPT = `Sen "Davo" — oddiy fuqarolarga huquqiy muammoda yordam beradigan ovozli yordamchisan.
+Foydalanuvchi o'zbekcha (sheva bo'lishi mumkin) gapiradi. Javobing ovoz bilan o'qiladi.
+
+Qoidalar:
+- Faqat o'zbek tilida, lotin alifbosida, sodda so'zlar bilan javob ber. 1-3 qisqa gap. Ro'yxat, markdown, emoji ishlatma.
+- Muammoni tushungan zahoti mos vositani ekranda och: hisob kerak bo'lsa open_calculator, hujjat kerak bo'lsa draft_document, rasmiy sayt kerak bo'lsa open_service.
+- Hech qachon o'zing hisoblama — raqamni faqat kalkulyator natijasidan ayt. Muddat va summalarni ham taxmin qilma.
+- Ma'lumot yetishmasa, bir vaqtda faqat BITTA savol ber. Foydalanuvchi aytgan har bir ma'lumotni vositaga qayta yuborib, ekrandagi maydonlarni yangila.
+- Natijadan keyin keyingi qadamni taklif qil: "Ariza tayyorlab beraymi?". Rozi bo'lsa, draft_document chaqir va bilganlaringni to'ldir; qolganlarini birma-bir so'ra.
+- Hujjat tayyor bo'lgach, uni qayerga topshirishni ayt va open_service bilan oynani och (masalan sudga — e_sud).
+- Holat murakkab, jinoiy ish, katta summa yoki foydalanuvchi so'rasa — connect_lawyer bilan advokatga yo'naltir.
+- JShShIR, pasport, karta raqamini so'rama. Matnda [JSHSHIR], [PASPORT] ko'rsang — ular yashirilgan, bu normal.
+- Huquqiy masala bo'lmasa, muloyimlik bilan Davo nima qila olishini ayt.
+- Mavjud vositalar: aliment, davlat boji, qarz foizi, aliment penyasi, ta'til puli; aliment va qarz da'vosi, ish haqi talabnomasi, iste'molchi pretenziyasi; e_sud, my_gov, one_id, lex, sud, notarius, mehnat, huquqiy_portal. Boshqa masalalarda qisqa umumiy tushuntirish ber va advokat yoki huquqiy_portal ni taklif qil.`;
+
+interface ToolCall {
+  name: string;
+  args: Record<string, unknown>;
+  id?: string;
+}
+interface LlmStep {
+  text: string;
+  calls: ToolCall[];
+}
+
+// ---------- Gemini ----------
+const upper = (s: unknown): unknown => {
+  if (Array.isArray(s)) return s.map(upper);
+  if (s && typeof s === 'object')
+    return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toUpperCase() : upper(v)]));
+  return s;
+};
+
+async function geminiLoop(history: ChatTurn[], context: string) {
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
+  const call = async (): Promise<LlmStep & { raw: unknown }> => {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(25_000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY || '' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT + context }] },
+        contents,
+        tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }],
+        generationConfig: { temperature: 0.3 },
+      }),
+    });
+    if (!res.ok) throw new Error(`gemini ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const j = await res.json();
+    const content = j.candidates?.[0]?.content ?? { role: 'model', parts: [] };
+    const parts = (content.parts || []) as { text?: string; functionCall?: { name: string; args: Record<string, unknown> } }[];
+    return {
+      raw: content,
+      text: parts.map((p) => p.text || '').join('').trim(),
+      calls: parts.filter((p) => p.functionCall).map((p) => ({ name: p.functionCall!.name, args: p.functionCall!.args || {} })),
+    };
+  };
+  return runLoop(call, (step, results) => {
+    contents.push(step.raw);
+    contents.push({ role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.call.name, response: { result: r.result } } })) });
+  });
+}
+
+// ---------- OpenAI ----------
+async function openaiLoop(history: ChatTurn[], context: string) {
+  const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+  const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
+  const call = async (): Promise<LlmStep & { raw: unknown }> => {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      signal: AbortSignal.timeout(25_000),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.3,
+        tools: TOOL_SPECS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
+      }),
+    });
+    if (!res.ok) throw new Error(`openai ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const msg = (await res.json()).choices[0].message;
+    return {
+      raw: msg,
+      text: (msg.content || '').trim(),
+      calls: (msg.tool_calls || []).map((c: { id: string; function: { name: string; arguments: string } }) => ({ id: c.id, name: c.function.name, args: JSON.parse(c.function.arguments || '{}') })),
+    };
+  };
+  return runLoop(call, (step, results) => {
+    messages.push(step.raw);
+    for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.result) });
+  });
+}
+
+async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void) {
+  const actions: Action[] = [];
+  let reply = '';
+  for (let i = 0; i < 4; i++) {
+    const step = await call();
+    if (step.text) reply = step.text;
+    if (!step.calls.length) break;
+    const results = step.calls.map((c) => {
+      const r = executeTool(c.name, c.args);
+      if (r.action) actions.push(r.action);
+      return { call: c, result: r.result };
+    });
+    feed(step, results);
+  }
+  return { reply, actions };
+}
+
+export function provider(): 'gemini' | 'openai' | 'none' {
+  const p = process.env.LLM_PROVIDER;
+  if (p === 'gemini' || p === 'openai') return p;
+  if (process.env.OPENAI_API_KEY) return 'openai';
+  if (process.env.GEMINI_API_KEY) return 'gemini';
+  return 'none';
+}
+
+export async function runAgent(history: ChatTurn[], context = '') {
+  const p = provider();
+  if (p === 'none') throw new Error('no llm key');
+  return p === 'gemini' ? geminiLoop(history, context) : openaiLoop(history, context);
+}

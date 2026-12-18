@@ -1,0 +1,170 @@
+// Hujjat shablonlari. Agent maydonlarni suhbatdan to'ldiradi, foydalanuvchi qo'lda tuzatadi.
+// Bo'sh maydon hujjatda "____" bo'lib ko'rinadi — taxmin qilinmaydi.
+import { aliment as alimentCalc, qarzFoiz } from './calculators';
+import { som } from './legal';
+import type { CalcField, CalcValues } from './calculators/types';
+
+export interface DocBody {
+  header: string[]; // o'ng yuqori burchak: kimga, kimdan
+  title: string;
+  subtitle?: string;
+  paragraphs: string[];
+  requests: string[]; // "So'rayman:" bandlari
+  attachments: string[];
+}
+
+export interface DocTemplate {
+  id: string;
+  title: string;
+  short: string;
+  category: string;
+  fields: CalcField[];
+  render(v: CalcValues): DocBody;
+}
+
+const B = '________';
+const s = (v: unknown, fallback = B) => (v === undefined || v === null || String(v).trim() === '' ? fallback : String(v).trim());
+const money = (v: unknown) => (v === undefined || v === '' ? B : som(Number(String(v).replace(/\D/g, ''))));
+const today = () => new Date().toLocaleDateString('ru-RU');
+
+const PERSON: CalcField[] = [
+  { key: 'plaintiff', label: "Sizning F.I.Sh.", type: 'select' },
+  { key: 'plaintiff_address', label: 'Sizning manzilingiz', type: 'select' },
+  { key: 'plaintiff_phone', label: 'Telefon', type: 'select', optional: true },
+];
+const text = (f: CalcField[]): CalcField[] => f.map((x) => ({ ...x, type: x.type === 'select' && !x.options ? ('text' as const) : x.type }));
+
+export const alimentDavo: DocTemplate = {
+  id: 'aliment_davo',
+  title: "Aliment undirish to'g'risida da'vo arizasi",
+  short: 'Bolalar uchun aliment undirish',
+  category: 'oila',
+  fields: text([
+    { key: 'court', label: 'Sud nomi', type: 'select', hint: "Masalan: Yunusobod tumanlararo fuqarolik ishlari sudi" },
+    ...PERSON,
+    { key: 'defendant', label: "Javobgar (bolalar otasi/onasi) F.I.Sh.", type: 'select' },
+    { key: 'defendant_address', label: 'Javobgar manzili', type: 'select' },
+    { key: 'defendant_work', label: 'Javobgar ish joyi', type: 'select', optional: true },
+    { key: 'income', label: 'Javobgarning oylik daromadi', type: 'money' },
+    { key: 'children_list', label: "Bolalar (ism, tug'ilgan sana)", type: 'select', hint: 'Masalan: Ali, 12.03.2018; Zarina, 05.07.2020' },
+    { key: 'children', label: 'Bolalar soni', type: 'int' },
+  ]),
+  render(v) {
+    const calc = alimentCalc.compute({ income: v.income, children: v.children });
+    const share = 'missing' in calc ? B : calc.lines[0].value;
+    const amount = 'missing' in calc ? B : calc.headline;
+    return {
+      header: [s(v.court), `Da'vogar: ${s(v.plaintiff)}`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`, `Javobgar: ${s(v.defendant)}`, `Manzil: ${s(v.defendant_address)}`],
+      title: "DA'VO ARIZASI",
+      subtitle: "voyaga yetmagan bolalar uchun aliment undirish to'g'risida",
+      paragraphs: [
+        `Javobgar ${s(v.defendant)} bilan bizning umumiy voyaga yetmagan farzandlarimiz bor: ${s(v.children_list)}.`,
+        `Bolalar men bilan birga yashaydi va mening qaramog'imda. Javobgar bolalarni moddiy ta'minlashda ixtiyoriy ishtirok etmayapti, aliment to'lash bo'yicha kelishuv tuzilmagan.`,
+        `Javobgar ${s(v.defendant_work, "ish joyi ma'lum emas")} da ishlaydi, oylik daromadi taxminan ${money(v.income)}.`,
+        `O'zbekiston Respublikasi Oila kodeksining 99-moddasiga ko'ra, voyaga yetmagan bolalar uchun aliment ota-onadan sud tomonidan har oyda ularning ish haqi va (yoki) boshqa daromadining bir bolaga — to'rtdan bir, ikki bolaga — uchdan bir, uch va undan ortiq bolaga — yarmi miqdorida undiriladi.`,
+        `"Davlat boji to'g'risida"gi Qonunning 8-moddasiga ko'ra, aliment undirish to'g'risidagi da'volar bo'yicha da'vogarlar davlat bojini to'lashdan ozod qilinadi.`,
+      ],
+      requests: [
+        `Javobgar ${s(v.defendant)} dan voyaga yetmagan farzandlar foydasiga ish haqi va boshqa daromadining ${share} qismi miqdorida (taxminan oyiga ${amount}) aliment undirishni, bolalar voyaga yetgunga qadar.`,
+        "Hal qiluv qarorini aliment undirish qismida darhol ijro etishga qaratishni.",
+      ],
+      attachments: ["Bolalarning tug'ilganlik to'g'risidagi guvohnomalari nusxasi", "Nikoh (ajralish) to'g'risidagi guvohnoma nusxasi", "Yashash joyidan ma'lumotnoma", "Javobgarning daromadi to'g'risidagi ma'lumot (mavjud bo'lsa)", "Da'vo arizasining javobgar uchun nusxasi"],
+    };
+  },
+};
+
+export const qarzDavo: DocTemplate = {
+  id: 'qarz_davo',
+  title: "Qarzni undirish to'g'risida da'vo arizasi",
+  short: "Qaytarilmagan qarzni sud orqali undirish",
+  category: 'qarz',
+  fields: text([
+    { key: 'court', label: 'Sud nomi', type: 'select' },
+    ...PERSON,
+    { key: 'defendant', label: 'Qarzdor F.I.Sh.', type: 'select' },
+    { key: 'defendant_address', label: 'Qarzdor manzili', type: 'select' },
+    { key: 'debt', label: 'Qarz summasi', type: 'money' },
+    { key: 'given', label: 'Qarz berilgan sana', type: 'date' },
+    { key: 'from', label: "Qaytarish kerak bo'lgan sana", type: 'date' },
+    { key: 'proof', label: 'Dalil (tilxat, o\'tkazma, guvoh)', type: 'select', optional: true },
+  ]),
+  render(v) {
+    const calc = qarzFoiz.compute({ debt: v.debt, from: v.from });
+    const interest = 'missing' in calc ? B : calc.headline;
+    return {
+      header: [s(v.court), `Da'vogar: ${s(v.plaintiff)}`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`, `Javobgar: ${s(v.defendant)}`, `Manzil: ${s(v.defendant_address)}`],
+      title: "DA'VO ARIZASI",
+      subtitle: "qarz summasini va foizlarni undirish to'g'risida",
+      paragraphs: [
+        `${s(v.given)} kuni men javobgar ${s(v.defendant)} ga ${money(v.debt)} miqdorida qarz berdim. Javobgar qarzni ${s(v.from)} gacha qaytarish majburiyatini oldi. Buni ${s(v.proof, 'tilxat')} tasdiqlaydi.`,
+        `Belgilangan muddat o'tgan bo'lsa-da, javobgar qarzni qaytarmadi, og'zaki va yozma talablarimga javob bermayapti.`,
+        `Fuqarolik kodeksining 236-moddasiga ko'ra majburiyatlar lozim darajada bajarilishi kerak. 327-moddaga ko'ra, pul mablag'larini qaytarishdan bo'yin tovlaganlik uchun qarz summasiga foiz to'lanadi. Hisob-kitobga ko'ra foiz ${interest} ni tashkil etadi.`,
+      ],
+      requests: [`Javobgardan mening foydamga ${money(v.debt)} asosiy qarzni undirishni.`, `Fuqarolik kodeksining 327-moddasi asosida ${interest} foizni undirishni.`, "Sud xarajatlari va davlat bojini javobgar zimmasiga yuklashni."],
+      attachments: ["Tilxat yoki pul o'tkazilganini tasdiqlovchi hujjat nusxasi", "Talabnoma yuborilganini tasdiqlovchi hujjat (mavjud bo'lsa)", "Davlat boji to'langanligi to'g'risida kvitansiya", "Da'vo arizasining javobgar uchun nusxasi"],
+    };
+  },
+};
+
+export const ishHaqiTalab: DocTemplate = {
+  id: 'ish_haqi_talab',
+  title: "Ish haqini to'lash to'g'risida talabnoma",
+  short: "Ish beruvchiga yoziladigan rasmiy talab",
+  category: 'mehnat',
+  fields: text([
+    { key: 'employer', label: 'Ish beruvchi (tashkilot nomi)', type: 'select' },
+    { key: 'director', label: 'Rahbar F.I.Sh.', type: 'select', optional: true },
+    ...PERSON,
+    { key: 'position', label: 'Lavozimingiz', type: 'select' },
+    { key: 'months', label: "To'lanmagan oylar", type: 'select', hint: 'Masalan: oktabr–noyabr 2026' },
+    { key: 'debt', label: "To'lanmagan summa", type: 'money' },
+  ]),
+  render(v) {
+    return {
+      header: [`${s(v.employer)} rahbari`, s(v.director, ''), `${s(v.position)} ${s(v.plaintiff)} dan`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`],
+      title: 'TALABNOMA',
+      subtitle: "ish haqini to'lash to'g'risida",
+      paragraphs: [
+        `Men ${s(v.employer)} da ${s(v.position)} lavozimida ishlaganman (ishlayman). ${s(v.months)} uchun ish haqim ${money(v.debt)} miqdorida hozirgacha to'lanmagan.`,
+        `Mehnat kodeksiga ko'ra ish beruvchi ish haqini o'z vaqtida va to'liq to'lashi shart, kechiktirilgan har bir kun uchun javobgar bo'ladi.`,
+        `Talabim qondirilmagan taqdirda Davlat mehnat inspeksiyasiga, prokuraturaga va sudga murojaat qilishga majbur bo'laman. Mehnat nizolari bo'yicha xodim davlat bojidan ozod.`,
+      ],
+      requests: [`${money(v.debt)} ish haqi qarzini 10 kun ichida to'lashni.`, "Kechiktirilgan kunlar uchun kompensatsiya to'lashni."],
+      attachments: ["Mehnat shartnomasi yoki buyruq nusxasi (mavjud bo'lsa)", "Ish haqi to'g'risida ma'lumot yoki bank ko'chirmasi"],
+    };
+  },
+};
+
+export const istemolchiPretenziya: DocTemplate = {
+  id: 'istemolchi_pretenziya',
+  title: "Sotuvchiga pretenziya (iste'molchi huquqi)",
+  short: "Sifatsiz tovar yoki xizmat uchun pulni qaytarish",
+  category: 'istemolchi',
+  fields: text([
+    { key: 'seller', label: 'Sotuvchi (do\'kon, kompaniya)', type: 'select' },
+    ...PERSON,
+    { key: 'product', label: 'Tovar yoki xizmat', type: 'select' },
+    { key: 'date', label: 'Xarid sanasi', type: 'date' },
+    { key: 'price', label: 'Narxi', type: 'money' },
+    { key: 'problem', label: 'Muammo', type: 'select', hint: "Masalan: 2 haftada buzildi" },
+  ]),
+  render(v) {
+    return {
+      header: [`${s(v.seller)} rahbariga`, `${s(v.plaintiff)} dan`, `Manzil: ${s(v.plaintiff_address)}`, `Tel: ${s(v.plaintiff_phone)}`],
+      title: 'PRETENZIYA',
+      paragraphs: [
+        `${s(v.date)} kuni sizdan ${s(v.product)} ni ${money(v.price)} ga sotib oldim. ${s(v.problem)}.`,
+        `"Iste'molchilarning huquqlarini himoya qilish to'g'risida"gi Qonunga ko'ra, sifatsiz tovar sotilganda iste'molchi uni almashtirishni, narxini kamaytirishni yoki pulini qaytarishni talab qilishga haqli.`,
+        "Talabim qondirilmasa, sudga murojaat qilaman (iste'molchilar davlat bojidan ozod) va yetkazilgan zarar hamda ma'naviy zararni undirishni so'rayman.",
+      ],
+      requests: [`To'langan ${money(v.price)} ni qaytarishni yoki tovarni sifatlisiga almashtirishni.`],
+      attachments: ['Chek yoki to\'lov tasdig\'i nusxasi', 'Kafolat taloni (mavjud bo\'lsa)'],
+    };
+  },
+};
+
+export const DOCUMENTS: Record<string, DocTemplate> = Object.fromEntries(
+  [alimentDavo, qarzDavo, ishHaqiTalab, istemolchiPretenziya].map((d) => [d.id, d]),
+);
+
+export const docDate = today;
