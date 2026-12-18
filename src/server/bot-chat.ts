@@ -9,7 +9,7 @@ import { getAccount, isPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
 import { synthesize, transcribe } from './speech.js';
 import { getDb, recordEvent, toshkentDay } from './store.js';
-import { APP_URL, tg, tgDownload } from './telegram.js';
+import { APP_URL, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
 const KEEP_TURNS = 8;
@@ -87,7 +87,7 @@ export async function resetChat(tgId: number) {
 // ---------- javob ----------
 
 const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
-  inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
+  inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
 });
 
 async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean) {
@@ -126,7 +126,7 @@ async function respond(chatId: number, tgId: number, s: ChatState, userText: str
 
 const limitText = (kind: 'text' | 'voice') =>
   `Bugungi bepul ${kind === 'voice' ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan cheklov deyarli yo'q.`;
-const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: APP_URL } }]] };
+const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: 'sub' }], [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }]] };
 
 export async function chatText(chatId: number, tgId: number, text: string) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);

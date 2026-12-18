@@ -4,6 +4,11 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 export const BOT_USERNAME = 'mydavo_bot';
 export const APP_URL = process.env.APP_URL || 'https://davo-rho.vercel.app';
 
+// Telegram Mini App'ni qattiq keshlaydi: har deployda manzilga yangi ?v= qo'shiladi, shunda eski ko'rinish qolib ketmaydi.
+const buildId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_URL || 'dev';
+export const BUILD_TAG = [...buildId].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+export const MINI_APP_URL = `${APP_URL}/?v=${BUILD_TAG}`;
+
 const MAX_AUTH_AGE_SEC = 86_400;
 const SESSION_DAYS = 30;
 

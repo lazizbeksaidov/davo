@@ -4,7 +4,7 @@
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
 import { chatText, chatVoice, resetChat } from './bot-chat.js';
 import { getDb, recordEvent, upsertAccount } from './store.js';
-import { APP_URL, tg, tgDownload } from './telegram.js';
+import { APP_URL, BUILD_TAG, MINI_APP_URL, tg, tgDownload } from './telegram.js';
 import { DISCLAIMER } from '../domain/legal.js';
 
 interface TgUser {
@@ -36,7 +36,7 @@ const PAY_OWNER = () => (process.env.PAY_OWNER || '').trim();
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fullName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || `ID ${u.id}`;
 
-const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
+const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: MINI_APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
 
 const WELCOME =
   "<b>Assalomu alaykum! Men Davo — huquqiy muammoda yordam beradigan ovozli yordamchiman.</b>\n\n" +
@@ -195,7 +195,7 @@ export async function handleUpdate(u: Update): Promise<void> {
       return void (await say(msg.chat.id, ok ? "Siz endi Davo adminisiz ✅\nTo'lov cheklari shu yerga keladi. Boshqaruv: /admin" : "Havola eskirgan yoki noto'g'ri."));
     }
     if (param === 'sub') return void (await showSubscription(msg.chat.id, user));
-    const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg`, caption: WELCOME, parse_mode: 'HTML', reply_markup: mainKeyboard })) as { ok: boolean };
+    const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg?v=${BUILD_TAG}`, caption: WELCOME, parse_mode: 'HTML', reply_markup: mainKeyboard })) as { ok: boolean };
     if (!withPhoto.ok) await say(msg.chat.id, WELCOME, { reply_markup: mainKeyboard });
     return;
   }

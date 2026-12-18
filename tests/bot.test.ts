@@ -11,6 +11,8 @@ const db = {
 
 vi.mock('../src/server/telegram.js', () => ({
   APP_URL: 'https://example.test',
+  MINI_APP_URL: 'https://example.test/?v=test',
+  BUILD_TAG: 'test',
   tg: vi.fn(async (method: string, body: Record<string, any>) => {
     sent.push({ method, body });
     return { ok: true };

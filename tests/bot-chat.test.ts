@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/server/store.js', () => ({ getDb: async () => null, recordEvent: async () => {}, toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
-vi.mock('../src/server/telegram.js', () => ({ APP_URL: 'https://example.test', tg: async () => ({ ok: true }), tgDownload: async () => null }));
+vi.mock('../src/server/telegram.js', () => ({ APP_URL: 'https://example.test', MINI_APP_URL: 'https://example.test/?v=test', tg: async () => ({ ok: true }), tgDownload: async () => null }));
 
 const { applyActions, normalize, quotaLeft, readyDocument, BOT_LIMITS } = await import('../src/server/bot-chat');
 
