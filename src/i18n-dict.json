@@ -1,0 +1,1366 @@
+{
+ "\"Davlat boji to'g'risida\"gi Qonun (O'RQ-#), #-modda va ilova": [
+  "Закон «О государственной пошлине» (ЗРУ-#), статья # и приложение",
+  "Law \"On State Duty\" (ZRU-#), Article # and Annex"
+ ],
+ "\"Sudlar\" bo'limidan hududingizni tanlang": [
+  "Выберите свой регион в разделе «Суды»",
+  "Select your region in the \"Courts\" section"
+ ],
+ "# (# kundan # yakshanba chiqarildi)": [
+  "# (из # дней исключено # воскресений)",
+  "# (# sundays excluded from # days)"
+ ],
+ "# (# to'liq oy va # kun)": [
+  "# (# полных месяцев и # дней)",
+  "# (# full months and # days)"
+ ],
+ "# (# to'liq oy)": [
+  "# (# полных месяцев)",
+  "# (# full months)"
+ ],
+ "# BHM (# BHM = # so'm)": [
+  "# БРВ (# БРВ = # сум)",
+  "# BHM (# BHM = # UZS)"
+ ],
+ "# dan": [
+  "С #",
+  "From #"
+ ],
+ "# kalendar kun": [
+  "# календарных дней",
+  "# calendar days"
+ ],
+ "# kalendar kun (uzaytirilgan)": [
+  "# календарных дней (удлиненный)",
+  "# calendar days (extended)"
+ ],
+ "# kun": [
+  "# дн.",
+  "# days"
+ ],
+ "# kun (# / # × #)": [
+  "# дней (# / # × #)",
+  "# days (# / # × #)"
+ ],
+ "# kun (# kundan ortig'i)": [
+  "# дн. (более # дн.)",
+  "# days (more than # days)"
+ ],
+ "# kun × #%": [
+  "# дн. × #%",
+  "# days × #%"
+ ],
+ "# kun, shundan # kunga haq to'lanadi": [
+  "# дней, из них выплачивается за # дней",
+  "# days, of which paid for # days"
+ ],
+ "# kun, shundan # kunlik haq": [
+  "# дней, из них оплата за # дней",
+  "# days, of which pay for # days"
+ ],
+ "# so'm": [
+  "# сум",
+  "# UZS"
+ ],
+ "# yoshga to‘lmaganmisiz": [
+  "Вам меньше # лет?",
+  "Are you under # years old?"
+ ],
+ "# yoshgacha ikki va undan ortiq farzand bormi": [
+  "Есть ли двое и более детей в возрасте до # лет?",
+  "Do you have two or more children under # years old?"
+ ],
+ "# – #": [
+  "# – #",
+  "# – #"
+ ],
+ "#%": [
+  "#%",
+  "#%"
+ ],
+ "#%, kamida # BHM": [
+  "#%, не менее # БРВ",
+  "#%, at least # BHM"
+ ],
+ "#, # — ta'til shuncha kunga uzaydi": [
+  "#,# — отпуск продлевается на столько дней",
+  "#, # — leave is extended by this number of days"
+ ],
+ "#, #, #…": [
+  "#, #, #…",
+  "#, #, #…"
+ ],
+ "#/# (# ta bola)": [
+  "#/# (# реб.)",
+  "#/# (# child(ren))"
+ ],
+ "+# kun (# yil)": [
+  "+# дней (# года)",
+  "+# days (# years)"
+ ],
+ "+# kun (kamida)": [
+  "+# дн. (минимум)",
+  "+# days (at least)"
+ ],
+ ", keyin tugmani qayta bosing.": [
+  ", затем нажмите кнопку снова.",
+  ", then press the button again."
+ ],
+ "Advokat": [
+  "Адвокат",
+  "Lawyer"
+ ],
+ "Advokat kerak — so'rov qoldirish": [
+  "Нужен адвокат — оставить запрос",
+  "Need a lawyer — leave a request"
+ ],
+ "Advokat uchun ish xulosasi": [
+  "Резюме дела для адвоката",
+  "Case summary for lawyer"
+ ],
+ "Advokatga ulanish": [
+  "Связаться с адвокатом",
+  "Connect with a lawyer"
+ ],
+ "Advokatmisiz?": [
+  "Вы адвокат?",
+  "Are you a lawyer?"
+ ],
+ "Agar ish doirasida mol-mulk bo'lish ham so'ralsa, mulkiy talabga alohida #% boj hisoblanadi.": [
+  "Если в рамках дела также просится раздел имущества, на имущественное требование отдельно начисляется пошлина #%.",
+  "If division of property is also requested, a separate #% fee applies to the property claim."
+ ],
+ "Aliment da'vosi bo'yicha da'vogar davlat bojidan ozod.": [
+  "Истец по иску об алиментах освобожден от уплаты госпошлины.",
+  "The claimant in an alimony case is exempt from court fee."
+ ],
+ "Aliment kalkulyatori": [
+  "Калькулятор алиментов",
+  "Alimony calculator"
+ ],
+ "Aliment miqdori": [
+  "Размер алиментов",
+  "Alimony amount"
+ ],
+ "Aliment qarzi": [
+  "Задолженность по алиментам",
+  "Alimony arrears"
+ ],
+ "Aliment qarzi penyasi": [
+  "Пеня по задолженности по алиментам",
+  "Penalty on alimony arrears"
+ ],
+ "Aliment qarzi uchun penya": [
+  "Пеня за задолженность по алиментам",
+  "Penalty for alimony arrears"
+ ],
+ "Aliment to'lash bo'yicha kelishuv yoki sud qarori yo'q": [
+  "Соглашение или решение суда об уплате алиментов отсутствует",
+  "There is no alimony agreement or court order"
+ ],
+ "Aliment undirish": [
+  "Взыскание алиментов",
+  "Alimony recovery"
+ ],
+ "Aliment undirish bo'yicha da'vogar davlat bojidan ozod (#-modda, #-qism, #-band).": [
+  "Истец по взысканию алиментов освобожден от государственной пошлины (статья #, часть #, пункт #).",
+  "The claimant for alimony recovery is exempt from court fee (Article #, Part #, Clause #)."
+ ],
+ "Aliment undirish to'g'risida da'vo arizasi": [
+  "Исковое заявление о взыскании алиментов",
+  "Statement of claim for alimony recovery"
+ ],
+ "Aloqa uzildi. Qaytadan urinib ko'ring.": [
+  "Соединение прервано. Попробуйте снова.",
+  "Connection lost. Please try again."
+ ],
+ "Apellyatsiya shikoyati": [
+  "Апелляционная жалоба",
+  "Appeal"
+ ],
+ "Arizada sizning nomingizdan shular yozilgan. To'g'riligini tekshiring:": [
+  "В заявлении от вашего имени указано следующее. Проверьте правильность:",
+  "The following information is stated on your behalf in the application. Please check its accuracy:"
+ ],
+ "Arizani Telegram'ingizga yuborish uchun bir marta kiring.": [
+  "Войдите один раз, чтобы отправить заявление в ваш Telegram.",
+  "Log in once to send the application to your Telegram."
+ ],
+ "Arizani tayyorlash": [
+  "Подготовка заявления",
+  "Drafting the application"
+ ],
+ "Arizani to'ldirib yuboring": [
+  "Заполните и отправьте заявление",
+  "Fill out and submit the application"
+ ],
+ "Asosiy ta'til": [
+  "Основной отпуск",
+  "Main leave"
+ ],
+ "Avans olingan ta'til": [
+  "Отпуск, взятый авансом",
+  "Leave taken in advance"
+ ],
+ "Barcha ma'lumotlar to'ldirildi": [
+  "Все данные заполнены",
+  "All details completed"
+ ],
+ "Barcha ta'tillar jami bir ish yilida # kalendar kundan oshmaydi.": [
+  "Все отпуска в совокупности за один рабочий год не должны превышать # календарных дней.",
+  "All leaves combined for one working year cannot exceed # calendar days."
+ ],
+ "Bayram kunlari": [
+  "Праздничные дни",
+  "Holidays"
+ ],
+ "Bayram kunlari ta'til muddatiga kirmaydi. Ta'til bo'lib berilsa, bir qismi kamida # kalendar kun bo'lishi kerak.": [
+  "Праздничные дни не включаются в продолжительность отпуска. При разделении отпуска одна часть должна быть не менее # календарных дней.",
+  "Holidays are not included in the duration of leave. When dividing leave, one part must be at least # calendar days."
+ ],
+ "Bepul davlat huquqiy yordami": [
+  "Бесплатная юридическая помощь от государства",
+  "Free state legal aid"
+ ],
+ "Bepul huquqiy yordam": [
+  "Бесплатная юридическая помощь",
+  "Free legal aid"
+ ],
+ "Bepul vaqtingiz tugadi": [
+  "Ваше бесплатное время закончилось",
+  "Your free time has ended"
+ ],
+ "Bir marta bosing — ro'yxatdan o'tasiz. Parol ham, telefon raqam ham kerak emas.": [
+  "Один клик — и вы зарегистрированы. Ни пароль, ни номер телефона не нужны.",
+  "One click to sign up. No password or phone number required."
+ ],
+ "Bir to'lovdan ushlab qolinadigan jami summa hisoblangan ish haqining # foizidan oshmaydi.": [
+  "Общая сумма, удерживаемая из одной выплаты, не может превышать # процентов от начисленной заработной платы.",
+  "The total amount deducted from a single payment cannot exceed # percent of the accrued salary."
+ ],
+ "Birinchi ish yilida ta'til huquqi olti oy uzluksiz ishlagandan keyin paydo bo'ladi; kelishuv bilan oldinroq ham berilishi mumkin.": [
+  "Право на отпуск за первый рабочий год возникает после шести месяцев непрерывной работы; по соглашению сторон он может быть предоставлен и раньше.",
+  "Right to leave for the first working year arises after six months of continuous work; by agreement, it may be granted earlier."
+ ],
+ "Biror gap sizga to'g'ri kelmasa, uni Word faylda tuzating yoki advokatga murojaat qiling.": [
+  "Если что-то вам не подходит, отредактируйте это в файле Word или обратитесь к адвокату.",
+  "If anything does not apply to you, correct it in the Word document or consult a lawyer."
+ ],
+ "Bitta suhbat vaqti tugadi. Davom etish uchun sferani qayta bosing.": [
+  "Время сеанса беседы истекло. Нажмите на сферу снова, чтобы продолжить.",
+  "The single conversation limit has expired. Tap the sphere again to continue."
+ ],
+ "Bo'sh qolsa — bugun": [
+  "Если пусто — сегодня",
+  "If empty — today"
+ ],
+ "Bo'shaganda kompensatsiya": [
+  "Компенсация при увольнении",
+  "Compensation upon dismissal"
+ ],
+ "Bolalar (ism, tug'ilgan sana)": [
+  "Дети (имя, дата рождения)",
+  "Children (name, date of birth)"
+ ],
+ "Bolalar siz bilan yashaydi va sizning qaramog'ingizda": [
+  "Дети проживают с вами и находятся на вашем иждивении",
+  "The children live with you and are in your care"
+ ],
+ "Bolalar soni": [
+  "Количество детей",
+  "Number of children"
+ ],
+ "Bosh sahifa": [
+  "Главная",
+  "Home"
+ ],
+ "Boshlanish sanasini kiritsangiz, yakshanba va bayram kunlari aniq sanaladi va ta'til tugaydigan kun chiqadi.": [
+  "Если вы введете дату начала, воскресные и праздничные дни будут рассчитаны точно и отобразится дата окончания отпуска.",
+  "If you enter the start date, Sundays and holidays will be accurately counted to show the exact vacation end date."
+ ],
+ "Bot ochildi: u yerda karta raqami va keyingi qadam yozilgan.": [
+  "Бот открыт: там указаны номер карты и следующий шаг.",
+  "Bot opened: card number and the next step are shown there."
+ ],
+ "Bot sizga yoza olishi uchun avval uni ishga tushiring:": [
+  "Чтобы бот мог писать вам, сначала запустите его:",
+  "To allow the bot to message you, start it first:"
+ ],
+ "Bu ma'lumot uchun, yuridik maslahat emas.": [
+  "Для информации, не юридическая консультация.",
+  "For informational purposes, not legal advice."
+ ],
+ "Bu yo'nalishda hozircha tasdiqlangan advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.": [
+  "В этом направлении пока нет проверенных адвокатов. Оставьте запрос — мы уведомим вас в боте, когда найдется подходящий адвокат.",
+  "There are no verified lawyers in this category yet. Leave a request — we will notify you in the bot when a suitable lawyer is found."
+ ],
+ "Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring.": [
+  "Сегодня запущено слишком много живых диалогов. Попробуйте чуть позже или напишите вопрос.",
+  "Too many live sessions started today. Try again shortly or type your question."
+ ],
+ "Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.": [
+  "Общее время голосового чата на сегодня закончилось. Отправьте ваш вопрос текстом.",
+  "Today's total live chat time has ended. Send your question in writing."
+ ],
+ "Da'vo arizasi tayyor bo'lsa, sudga bormasdan onlayn topshirish uchun": [
+  "Для подачи искового заявления онлайн без визита в суд",
+  "To submit a statement of claim online without visiting the court"
+ ],
+ "Da'vo rad etilgan qismi uchun boj mutanosib ravishda undiriladi.": [
+  "За отказанную часть иска пошлина взыскивается пропорционально.",
+  "Court fee for the rejected part of the claim is charged proportionally."
+ ],
+ "Da'vo summasi": [
+  "Сумма иска",
+  "Claim amount"
+ ],
+ "Da'vo turi": [
+  "Вид иска",
+  "Claim type"
+ ],
+ "Dalil (tilxat, o'tkazma, guvoh)": [
+  "Доказательство (расписка, перевод, свидетель)",
+  "Evidence (receipt, transfer, witness)"
+ ],
+ "Daromad ulushi qonuniy eng kam miqdordan past, shuning uchun eng kam miqdor olindi: har bir bolaga # so'm.": [
+  "Доля от дохода ниже законного минимума, поэтому взят минимум: # сум на каждого ребенка.",
+  "The income share is below the legal minimum, so the minimum was applied: # UZS per child."
+ ],
+ "Daromaddan": [
+  "От дохода",
+  "Of income"
+ ],
+ "Davlat boji": [
+  "Госпошлина",
+  "State duty"
+ ],
+ "Davlat boji kalkulyatori": [
+  "Калькулятор госпошлины",
+  "State duty calculator"
+ ],
+ "Davlat bojini to'lang (ozod bo'lsangiz — kerak emas)": [
+  "Оплатите государственную пошлину (не требуется, если освобождены)",
+  "Pay the state duty (not required if exempt)"
+ ],
+ "Davlat saytlariga kirish uchun login kerak bo'lsa": [
+  "Если нужен логин для входа на государственные сайты",
+  "If you need a login to access government websites"
+ ],
+ "Davlat tomonidan bepul huquqiy maslahat olish uchun": [
+  "Для получения бесплатной юридической консультации от государства",
+  "To get free state legal advice"
+ ],
+ "Davlat xizmatlari portali": [
+  "Портал государственных услуг",
+  "Public services portal"
+ ],
+ "Davo PRO — # kunga # so'm: # daqiqa jonli suhbat va to'liq hujjat tahlili. Kalkulyatorlar va arizalar bepul qoladi.": [
+  "Davo PRO — # дн. за # сум: # мин. голосового чата и полный анализ документов. Калькуляторы и заявления остаются бесплатными.",
+  "Davo PRO — # days for # UZS: # min. live chat and full document analysis. Calculators and applications remain free."
+ ],
+ "Davo advokatlar uchun kafolat bermaydi. Kelishishdan oldin advokatlik guvohnomasini so'rang.": [
+  "Davo не дает гарантий за адвокатов. Перед заключением договоренности попросите предъявить удостоверение адвоката.",
+  "Davo does not guarantee lawyers. Ask for a lawyer's license before making an agreement."
+ ],
+ "Davo kerakli vositani shu yerda ochadi.": [
+  "Davo откроет нужный инструмент здесь.",
+  "Davo will open the required tool here."
+ ],
+ "Davo tayyorlagan arizani va ilovalarni yuklang": [
+  "Загрузите подготовленное Davo заявление и приложения",
+  "Upload the claim and attachments prepared by Davo"
+ ],
+ "Davo tayyorlagan talabnomani ilova qiling": [
+  "Прикрепите претензию, подготовленную Davo",
+  "Attach the claim prepared by Davo"
+ ],
+ "Davom ettirish": [
+  "Продолжить",
+  "Continue"
+ ],
+ "Elektron notarius": [
+  "Электронный нотариус",
+  "E-Notary"
+ ],
+ "Farzandlar uchun": [
+  "На детей",
+  "For children"
+ ],
+ "Farzandlar uchun oylik to‘lov": [
+  "Ежемесячная выплата на детей",
+  "Monthly payment for children"
+ ],
+ "Foiz": [
+  "Проценты",
+  "Interest"
+ ],
+ "Foydalanilmagan ta'til": [
+  "Неиспользованный отпуск",
+  "Unused leave"
+ ],
+ "Fuqarolik kodeksi, #-modda (pul majburiyatini bajarmaganlik uchun javobgarlik)": [
+  "Гражданский кодекс, статья # (ответственность за неисполнение денежного обязательства)",
+  "Civil Code, Article # (liability for failure to fulfill monetary obligation)"
+ ],
+ "Gapirish": [
+  "Говорить",
+  "Speak"
+ ],
+ "Ha": [
+  "Да",
+  "Yes"
+ ],
+ "Hammasi": [
+  "Все",
+  "All"
+ ],
+ "Haq to'lanadigan kunlar": [
+  "Оплачиваемые дни",
+  "Paid days"
+ ],
+ "Har # yilga # kun": [
+  "# дня за каждые # лет",
+  "# days for every # years"
+ ],
+ "Har bir bolaga": [
+  "На каждого ребенка",
+  "Per child"
+ ],
+ "Hisob": [
+  "Аккаунт",
+  "Account"
+ ],
+ "Hisob sanasi": [
+  "Дата расчета",
+  "Calculation date"
+ ],
+ "Hisob: qarz × stavka × kun / #. Shartnomada boshqa stavka bo'lsa, o'sha qo'llanadi.": [
+  "Расчет: долг × ставка × дн. / #. Если в договоре указана другая ставка, применяется она.",
+  "Calculation: debt × rate × days / #. If the contract specifies another rate, that rate applies."
+ ],
+ "Hisobdan chiqasizmi?": [
+  "Выйти из аккаунта?",
+  "Log out?"
+ ],
+ "Hisoblash": [
+  "Рассчитать",
+  "Calculate"
+ ],
+ "Holat": [
+  "Статус",
+  "Status"
+ ],
+ "Hujjat": [
+  "Документ",
+  "Document"
+ ],
+ "Hujjat tahlili": [
+  "Анализ документа",
+  "Document analysis"
+ ],
+ "Hujjatni tekshirish": [
+  "Проверить документ",
+  "Check document"
+ ],
+ "I yoki II guruh nogironligi bormi": [
+  "Имеется ли инвалидность I или II группы?",
+  "Do you have Group I or II disability?"
+ ],
+ "Ijara boshlangan sana": [
+  "Дата начала аренды",
+  "Lease start date"
+ ],
+ "Ijara garovini qaytarish": [
+  "Возврат арендного залога",
+  "Return of rental deposit"
+ ],
+ "Ijaraga olingan uy manzili": [
+  "Адрес арендованного жилья",
+  "Rented property address"
+ ],
+ "Ish beruvchi (tashkilot nomi)": [
+  "Работодатель (название организации)",
+  "Employer (organization name)"
+ ],
+ "Ish haqi to'lanmasa yoki noqonuniy ishdan bo'shatilsa, mehnat inspeksiyasiga murojaat uchun": [
+  "Если не выплачивают зарплату или незаконно уволили — для обращения в трудовую инспекцию",
+  "If wages are unpaid or in case of unlawful dismissal, to apply to the labour inspection"
+ ],
+ "Ish haqi va mehnat munosabatlaridan kelib chiqqan da'volar bo'yicha xodim ozod (#-modda, #-band).": [
+  "Работники освобождены по искам, вытекающим из заработной платы и трудовых отношений (статья #, пункт #).",
+  "Employees are exempt from claims arising from wages and labour relations (Article #, Clause #)."
+ ],
+ "Ish haqi va mehnat nizolari (xodim tomonidan)": [
+  "Заработная плата и трудовые споры (от работника)",
+  "Wages and labour disputes (by employee)"
+ ],
+ "Ish haqini talab qilish": [
+  "Требование заработной платы",
+  "Claim for unpaid wages"
+ ],
+ "Ish haqini to'lash to'g'risida talabnoma": [
+  "Претензия о выплате заработной платы",
+  "Demand for payment of wages"
+ ],
+ "Ish staji uchun": [
+  "За стаж работы",
+  "For length of service"
+ ],
+ "Ish yili": [
+  "Рабочий год",
+  "Working year"
+ ],
+ "Ish yili kalendar yil emas — ishga kirgan kundan boshlanadi. To'liq oylardan ortgan # va undan ko'p kun bir oy deb olinadi, kami hisobga olinmaydi.": [
+  "Рабочий год не равен календарному году — он начинается со дня приема на работу. Дни, оставшиеся сверх полных месяцев, равные # и более дням, округляются до месяца, а менее — не учитываются.",
+  "A working year is not a calendar year — it starts from the date of employment. Days remaining over full months that are # or more are counted as a month, less than that are disregarded."
+ ],
+ "Ish yili shu kundan boshlanadi": [
+  "Рабочий год начинается с этой даты",
+  "The working year starts from this date"
+ ],
+ "Ishdan bo'shash sanasi": [
+  "Дата увольнения",
+  "Dismissal date"
+ ],
+ "Ishga kirgan sana": [
+  "Дата приема на работу",
+  "Employment start date"
+ ],
+ "Ishlab berilgan oylar": [
+  "Отработанные месяцы",
+  "Months worked"
+ ],
+ "Ishlab turib faqat # kundan ortiq qismini pulga almashtirish mumkin; # yoshgacha va I–II guruh nogironligi bo'lganlarning uzaytirilgan ta'tili almashtirilmaydi.": [
+  "В период работы заменить деньгами можно только часть, превышающую # дней; удлиненный отпуск лиц до # лет и инвалидов I–II групп замене не подлежит.",
+  "During employment, only the part exceeding # days can be substituted with money; extended leave for persons under # years old and disabled of groups I–II cannot be substituted."
+ ],
+ "Ishonchnoma, meros, shartnomalarni notarial tasdiqlash uchun": [
+  "Для нотариального удостоверения доверенностей, наследства и договоров",
+  "For notarizing power of attorney, inheritance, and contracts"
+ ],
+ "Iste'molchi huquqlari": [
+  "Права потребителей",
+  "Consumer rights"
+ ],
+ "Iste'molchilar o'z huquqlarini himoya qilish da'volari bo'yicha ozod (#-modda, #-band).": [
+  "Потребители освобождены по искам о защите своих прав (статья #, пункт #).",
+  "Consumers are exempt from claims regarding the protection of their rights (Article #, Clause #)."
+ ],
+ "Jami": [
+  "Итого",
+  "Total"
+ ],
+ "Jami talab": [
+  "Общее требование",
+  "Total claim"
+ ],
+ "Javobgar (bolalar otasi/onasi) F.I.Sh.": [
+  "Ф.И.О. ответчика (отца/матери детей)",
+  "Defendant's (father/mother of children) full name"
+ ],
+ "Javobgar bolalarga ixtiyoriy yordam bermayapti": [
+  "Ответчик не оказывает добровольную помощь детям",
+  "The defendant does not provide voluntary support for the children"
+ ],
+ "Javobgar ish joyi": [
+  "Место работы ответчика",
+  "Defendant's workplace"
+ ],
+ "Javobgar manzili": [
+  "Адрес ответчика",
+  "Defendant's address"
+ ],
+ "Javobgarning oylik daromadi": [
+  "Ежемесячный доход ответчика",
+  "Defendant's monthly income"
+ ],
+ "Javobni yopish": [
+  "Закрыть ответ",
+  "Close answer"
+ ],
+ "Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring.": [
+  "Прямое соединение прервано. Нажмите на сферу снова или напишите.",
+  "Live connection lost. Tap the sphere again or type your message."
+ ],
+ "Jonli suhbat hozir band": [
+  "Голосовой чат сейчас занят",
+  "Live chat is currently busy"
+ ],
+ "Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.": [
+  "Не удалось подключить живой диалог. Нажмите на сферу снова — она сработает в обычном голосовом режиме.",
+  "Live chat failed to connect now. Tap the sphere again to use standard voice mode."
+ ],
+ "Jonli suhbat vaqti": [
+  "Время голосового чата",
+  "Live chat time"
+ ],
+ "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.": [
+  "Слишком много запросов. Повторите попытку через несколько минут.",
+  "Too many requests. Please try again in a few minutes."
+ ],
+ "Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing.": [
+  "Слишком короткая запись. Нажмите на сферу, говорите и после завершения немного помолчите.",
+  "The recording is too short. Tap the sphere, speak, and pause briefly when finished."
+ ],
+ "Kalkulyator": [
+  "Калькулятор",
+  "Calculator"
+ ],
+ "Kamida # kun": [
+  "Не менее # дней",
+  "At least # days"
+ ],
+ "Kechikish": [
+  "Просрочка",
+  "Delay"
+ ],
+ "Kechikkan har kun uchun #%": [
+  "За каждый день просрочки #%",
+  "#% for each day of delay"
+ ],
+ "Kechiktirilgan kunlar": [
+  "Просроченные дни",
+  "Days overdue"
+ ],
+ "Kechiktirilgan qarz": [
+  "Просроченный долг",
+  "Overdue debt"
+ ],
+ "Kechiktirilgan qarz uchun foiz": [
+  "Проценты за просрочку долга",
+  "Interest on delayed debt"
+ ],
+ "Kirganingizdan keyin tayyor arizani Telegram'ingizga fayl qilib yubora olamiz.": [
+  "После входа мы сможем отправить готовое заявление файлом в ваш Telegram.",
+  "After logging in, we can send the ready application as a file to your Telegram."
+ ],
+ "Kiring — yana # daqiqa jonli suhbat bepul.": [
+  "Войдите — и получите еще # мин. бесплатного голосового чата.",
+  "Log in to get another # min. of free live chat."
+ ],
+ "Kirish": [
+  "Войти",
+  "Log in"
+ ],
+ "Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi; botdagi suhbat bir sutkadan keyin o'chiriladi.": [
+  "Входя на сайт, вы даете согласие на сохранение вашего имени и username в Telegram сервисом Davo. Текст ваших вопросов на сайте не сохраняется; чат в боте удаляется через сутки.",
+  "By logging in, you agree to allow Davo to save your name and Telegram username. The text of your questions on the site is not saved; the chat in the bot is deleted after 24 hours."
+ ],
+ "Kompensatsiya": [
+  "Компенсация",
+  "Compensation"
+ ],
+ "Kunduzgi rejim": [
+  "Дневной режим",
+  "Light mode"
+ ],
+ "Lavozimingiz": [
+  "Ваша должность",
+  "Your position"
+ ],
+ "Ma'lumotlar to'ldirildi": [
+  "Данные заполнены",
+  "Data filled in"
+ ],
+ "Ma'lumotlarni to'ldiring": [
+  "Заполните данные",
+  "Fill in the details"
+ ],
+ "Ma'lumotnoma, guvohnoma nusxasi va boshqa davlat xizmatlari uchun": [
+  "Для получения справок, копий свидетельств и других госуслуг",
+  "For certificates, copy of documents, and other public services"
+ ],
+ "Markaziy bank: asosiy stavka #% (#)": [
+  "Центральный банк: основная ставка #% (#)",
+  "Central Bank: main rate #% (#)"
+ ],
+ "Masalan: #": [
+  "Например: #",
+  "For example: #"
+ ],
+ "Masalan: # dagi tilxat": [
+  "Например: расписка от #",
+  "For example: receipt dated #"
+ ],
+ "Masalan: # haftada buzildi": [
+  "Например: сломался через # нед.",
+  "For example: broke down in # weeks"
+ ],
+ "Masalan: Ali, #; Zarina, #": [
+  "Например: Али, #; Зарина, #",
+  "For example: Ali, #; Zarina, #"
+ ],
+ "Masalan: Yunusobod tumanlararo fuqarolik ishlari sudi": [
+  "Например: Юнусабадский межрайонный суд по гражданским делам",
+  "For example: Yunusabad Interdistrict Civil Court"
+ ],
+ "Masalan: oktabr–noyabr #": [
+  "Например: октябрь–ноябрь #",
+  "For example: October–November #"
+ ],
+ "Masalan: yozma shartnoma, tilxat, o'tkazma cheki": [
+  "Например: письменный договор, расписка, чек перевода",
+  "For example: written agreement, receipt, transfer receipt"
+ ],
+ "Maydonlarni to'ldiring yoki Davoga ayting — natija shu yerda chiqadi.": [
+  "Заполните поля или скажите Davo — результат появится здесь.",
+  "Fill in the fields or tell Davo — the result will appear here."
+ ],
+ "Mehmonlar uchun bepul vaqt tugadi": [
+  "Бесплатное время для гостей закончилось",
+  "Free time for guests has ended"
+ ],
+ "Mehnat kodeksi: #, #, #, #, #, #, #-moddalar (ta'til kunlari)": [
+  "Трудовой кодекс: статьи #, #, #, #, #, #, # (дни отпуска)",
+  "Labour Code: Articles #, #, #, #, #, #, # (leave days)"
+ ],
+ "Mehnat kodeksi: #, #, #, #, #, #-moddalar (kompensatsiya, mutanosib hisob, ushlab qolish)": [
+  "Трудовой кодекс: статьи #, #, #, #, #, # (компенсация, пропорциональный расчет, удержание)",
+  "Labour Code: Articles #, #, #, #, #, # (compensation, proportional calculation, deduction)"
+ ],
+ "Mehnat kodeksi: #, #, #, #-moddalar (ta'til muddati, ta'til puli, o'rtacha ish haqi)": [
+  "Трудовой кодекс: статьи #, #, #, # (продолжительность отпуска, отпускные, средняя зарплата)",
+  "Labour Code: Articles #, #, #, # (vacation duration, vacation pay, average salary)"
+ ],
+ "Mehnat vazirligi xizmatlari": [
+  "Услуги Министерства занятости",
+  "Ministry of Employment services"
+ ],
+ "Mikrofonga ruxsat bering yoki yozib yuboring.": [
+  "Разрешите доступ к микрофону или напишите.",
+  "Allow microphone access or type your message."
+ ],
+ "Muammo": [
+  "Проблема",
+  "Issue"
+ ],
+ "Murojaat (da'vo arizasi) yuborish bo'limini tanlang": [
+  "Выберите раздел подачи обращения (искового заявления)",
+  "Select the section to submit an application (statement of claim)"
+ ],
+ "Murojaat bo'limini tanlang": [
+  "Выберите раздел обращений",
+  "Select the application section"
+ ],
+ "Narxi": [
+  "Цена",
+  "Price"
+ ],
+ "Navbatga yoziling yoki onlayn ariza qoldiring": [
+  "Запишитесь на прием или оставьте онлайн-заявку",
+  "Book an appointment or submit an online application"
+ ],
+ "Necha kun ta'til tegishli": [
+  "Количество дней отпуска",
+  "Number of vacation days due"
+ ],
+ "Nikohdan ajratish": [
+  "Расторжение брака",
+  "Divorce"
+ ],
+ "Nimani hisoblaymiz": [
+  "Что рассчитываем",
+  "What to calculate"
+ ],
+ "Notariusni tanlang": [
+  "Выберите нотариуса",
+  "Select a notary"
+ ],
+ "Nusxalandi": [
+  "Скопировано",
+  "Copied"
+ ],
+ "Nusxalash": [
+  "Скопировать",
+  "Copy"
+ ],
+ "O'rtacha kunlik = o'rtacha oylik / #. O'rtacha oylik — so'nggi # oyda (kam ishlagan bo'lsangiz, ishlagan davrda) hisoblangan ish haqi va soliq solinadigan mukofotlarning bir oyga to'g'ri keladigan qismi; kasallik varaqasi va oldingi ta'til puli kirmaydi.": [
+  "Среднедневной = среднемесячный / #. Среднемесячный — зарплата за последние # месяцев (или за фактически отработанное время) и облагаемые налогом премии в расчете на один месяц; больничные и предыдущие отпускные не учитываются.",
+  "Average daily = average monthly / #. Average monthly is the salary calculated for the last # months (or actual period worked) plus taxable bonuses allocated per month; sick leave and previous vacation pay are excluded."
+ ],
+ "O'rtacha kunlik ish haqi": [
+  "Среднедневной заработок",
+  "Average daily wage"
+ ],
+ "O'rtacha oylik ish haqi": [
+  "Среднемесячная заработная плата",
+  "Average monthly salary"
+ ],
+ "Obunadagi # daqiqa tugadi": [
+  "Закончилось # мин. из подписки",
+  "Subscription # min. ran out"
+ ],
+ "Obunani Telegram'da yoqish": [
+  "Включить подписку в Telegram",
+  "Enable subscription in Telegram"
+ ],
+ "Odatda #": [
+  "Обычно #",
+  "Usually #"
+ ],
+ "Odatda Markaziy bank stavkasi: #%": [
+  "Обычно ставка Центрального банка: #%",
+  "Usually Central Bank rate: #%"
+ ],
+ "Oila kodeksi, #-modda (aliment to'lashni kechiktirganlik uchun javobgarlik)": [
+  "Семейный кодекс, статья # (ответственность за несвоевременную уплату алиментов)",
+  "Family Code, Article # (responsibility for delay in alimony payment)"
+ ],
+ "Oila kodeksi, #-modda (voyaga yetmagan bolalar uchun aliment)": [
+  "Семейный кодекс, статья # (алименты на несовершеннолетних детей)",
+  "Family Code, Article # (alimony for minor children)"
+ ],
+ "Oldingi ish yillarida olinmagan ta'til qolgan bo'lsa, uning uchun ham kompensatsiya to'lanadi — bu hisobga kirmagan.": [
+  "Если остался неиспользованный отпуск за предыдущие рабочие года, за него также выплачивается компенсация — это не включено в расчет.",
+  "If there is unused leave left from previous working years, compensation is also paid for it — this is not included in the calculation."
+ ],
+ "Olingan ta'til": [
+  "Использованный отпуск",
+  "Leave taken"
+ ],
+ "Olinmagan bo'lsa #": [
+  "Если не берегли — #",
+  "If not taken, #"
+ ],
+ "Oliy xo'jalik sudi Plenumi qarori №#, #, #-band (yil = # kun)": [
+  "Постановление Пленума Высшего хозяйственного суда №#, #, пункт # (год = # дн.)",
+  "Resolution of the Plenum of the Supreme Economic Court No. #, #, Clause # (year = # days)"
+ ],
+ "OneID orqali kiring": [
+  "Войдите через OneID",
+  "Log in via OneID"
+ ],
+ "OneID — yagona identifikatsiya": [
+  "OneID — единая система идентификации",
+  "OneID — single sign-on system"
+ ],
+ "Ovoz bilan to'ldirish": [
+  "Голосовой ввод",
+  "Voice input"
+ ],
+ "Ovozingiz eshitilmadi. Yana bir bor gapiring.": [
+  "Вас не было слышно. Повторите ещё раз.",
+  "Your voice was not heard. Please speak again."
+ ],
+ "Ovozni tanib bo'lmadi. Yana bir bor gapirib ko'ring yoki yozib yuboring.": [
+  "Голос не распознан. Попробуйте сказать ещё раз или напишите.",
+  "Voice not recognized. Please try speaking again or type your message."
+ ],
+ "Oxirgi ish kuni": [
+  "Последний рабочий день",
+  "Last working day"
+ ],
+ "Oyiga taxminan": [
+  "Примерно в месяц",
+  "Approximately per month"
+ ],
+ "Ozod": [
+  "Освобожден",
+  "Exempt"
+ ],
+ "PDF / chop etish": [
+  "PDF / печать",
+  "PDF / Print"
+ ],
+ "Pedagoglar, zararli yoki og'ir iqlim sharoitida ishlovchilar uchun qo'shimcha ta'til alohida hujjatlar bilan belgilanadi — bu hisobga kirmagan.": [
+  "Дополнительный отпуск для педагогов, работающих во вредных или тяжелых климатических условиях, устанавливается отдельными документами — это не включено в расчет.",
+  "Additional leave for educators, employees working in harmful or severe climate conditions is set by separate documents — this is not included in the calculation."
+ ],
+ "Penya": [
+  "Пеня",
+  "Late penalty"
+ ],
+ "Penya qarz to'lovchining aybi bilan yuzaga kelgan bo'lsa undiriladi. Qonunda yuqori chegara yo'q.": [
+  "Пеня взыскивается, если задолженность возникла по вине плательщика. Законодательством верхний предел не установлен.",
+  "The penalty is collected if the arrears arose through the fault of the payer. There is no upper limit by law."
+ ],
+ "Prezident farmoni PF-#, #, #(b)-band (BHM, eng kam ish haqi)": [
+  "Указ Президента УП-#, п. #, #(б) (БРВ, минимальная зарплата)",
+  "Presidential Decree UP-#, clause #, #(b) (BHM, minimum wage)"
+ ],
+ "Pul yoki mulk undirish (qarz va h.k.)": [
+  "Взыскание денег или имущества (долг и т. д.)",
+  "Recovery of money or property (debt, etc.)"
+ ],
+ "Pulga almashtirish mumkin": [
+  "Можно заменить денежной компенсацией",
+  "Can be substituted with money"
+ ],
+ "Puli, kompensatsiya, kunlar": [
+  "Выплаты, компенсация, дни",
+  "Pay, compensation, days"
+ ],
+ "Qarz": [
+  "Долг",
+  "Debt"
+ ],
+ "Qarz berilgan sana": [
+  "Дата выдачи займа",
+  "Date debt was incurred"
+ ],
+ "Qarz foizi": [
+  "Проценты по долгу",
+  "Interest on debt"
+ ],
+ "Qarz summasi": [
+  "Сумма долга",
+  "Debt amount"
+ ],
+ "Qarzdor F.I.Sh.": [
+  "Ф.И.О. должника",
+  "Debtor's full name"
+ ],
+ "Qarzdor manzili": [
+  "Адрес должника",
+  "Debtor's address"
+ ],
+ "Qarzni undirish": [
+  "Взыскание долга",
+  "Debt recovery"
+ ],
+ "Qarzni undirish to'g'risida da'vo arizasi": [
+  "Исковое заявление о взыскании долга",
+  "Statement of claim for debt recovery"
+ ],
+ "Qayerga topshiraman?": [
+  "Куда подавать?",
+  "Where do I submit?"
+ ],
+ "Qaysi sudga murojaat qilishni, sud manzili va telefonini bilish uchun": [
+  "Чтобы узнать, в какой суд обратиться, его адрес и телефон",
+  "To find out which court to apply to, its address and phone number"
+ ],
+ "Qaytarish kerak bo'lgan sana": [
+  "Дата возврата",
+  "Due date"
+ ],
+ "Qidiruvga kodeks yoki modda nomini yozing": [
+  "Введите название кодекса или статьи в поиск",
+  "Enter the code or article name in the search bar"
+ ],
+ "Qidiruvga xizmat nomini yozing": [
+  "Введите название услуги в поиск",
+  "Enter the service name in the search bar"
+ ],
+ "Qo'llanma": [
+  "Руководство",
+  "Guide"
+ ],
+ "Qo'shilish": [
+  "Присоединиться",
+  "Join"
+ ],
+ "Qonun yoki moddani o'zingiz o'qib chiqish uchun": [
+  "Чтобы самостоятельно ознакомиться с законом или статьей",
+  "To read a law or article by yourself"
+ ],
+ "Qonunchilik ma'lumotlari bazasi": [
+  "База данных законодательства",
+  "Legislation database"
+ ],
+ "Qonuniy eng kam miqdor": [
+  "Законный минимум",
+  "Legal minimum"
+ ],
+ "Qoralama": [
+  "Черновик",
+  "Draft"
+ ],
+ "Rahbar F.I.Sh.": [
+  "Ф.И.О. руководителя",
+  "Manager's full name"
+ ],
+ "Rasmiy davlat sayti yangi oynada ochiladi.": [
+  "Официальный государственный сайт откроется в новом окне.",
+  "The official government website will open in a new window."
+ ],
+ "Rasmiy xizmat": [
+  "Официальная услуга",
+  "Official service"
+ ],
+ "Ro'yxat to'ldirilmoqda": [
+  "Список пополняется",
+  "The list is being updated"
+ ],
+ "Ro'yxatga bepul qo'shiling: mijozlar sizga Telegram orqali yozadi.": [
+  "Присоединяйтесь к списку бесплатно: клиенты будут писать вам в Telegram.",
+  "Join the list for free: clients will write to you via Telegram."
+ ],
+ "Ro'za va Qurbon hayitining birinchi kuni ham bayram, lekin sanasi har yili alohida e'lon qilinadi. Ta'tilga to'g'ri kelsa, ta'til yana bir kunga uzayadi.": [
+  "Первый день праздников Руза хаит и Курбан хаит также является праздничным днем, но его дата объявляется отдельно каждый год. Если он совпадает с отпуском, отпуск продлевается еще на один день.",
+  "The first day of Ramadan Hayit and Kurban Hayit is also a holiday, but its date is announced separately each year. If it falls on leave, the leave is extended by one more day."
+ ],
+ "Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.": [
+  "Задайте или напишите ваш вопрос — Davo поможет этим инструментом.",
+  "Say or type your question — Davo will help using this tool."
+ ],
+ "Savolingizni yozib qoldiring yoki ishonch telefoniga qo'ng'iroq qiling": [
+  "Оставьте свой вопрос или позвоните на горячую линию",
+  "Leave your question or call the helpline"
+ ],
+ "Savolingizni yozing": [
+  "Напишите ваш вопрос",
+  "Type your question"
+ ],
+ "Sessiya eskirgan. Qaytadan kiring.": [
+  "Сессия истекла. Войдите снова.",
+  "Session expired. Please log in again."
+ ],
+ "Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman": [
+  "Загрузите договор или судебный документ — я укажу на риски",
+  "Upload a contract or court letter — I will point out risky parts"
+ ],
+ "Shu ish yilida olingan ta'til kunlari": [
+  "Дни отпуска, использованные в этом рабочем году",
+  "Vacation days taken in this working year"
+ ],
+ "Shu login bilan my.gov.uz va E-SUD ga kirasiz": [
+  "Используйте этот логин для входа на my.gov.uz и E-SUD",
+  "Use this login to access my.gov.uz and E-SUD"
+ ],
+ "Shu tashkilot yoki sohadagi staj (yil)": [
+  "Стаж в этой организации или сфере (лет)",
+  "Tenure in this organization or sector (years)"
+ ],
+ "Shu yerga yozing…": [
+  "Пишите сюда…",
+  "Type here…"
+ ],
+ "Sizning F.I.Sh.": [
+  "Ваше Ф.И.О.",
+  "Your full name"
+ ],
+ "Sizning manzilingiz": [
+  "Ваш адрес",
+  "Your address"
+ ],
+ "So'nggi # oy bo'yicha, mukofotlar bilan": [
+  "За последние # месяцев, с учетом премий",
+  "For the last # months, including bonuses"
+ ],
+ "Sotuvchi (do'kon, kompaniya)": [
+  "Продавец (магазин, компания)",
+  "Seller (store, company)"
+ ],
+ "Sotuvchiga pretenziya (iste'molchi huquqi)": [
+  "Претензия продавцу (права потребителя)",
+  "Consumer claim to seller"
+ ],
+ "Sotuvchiga shikoyat": [
+  "Жалоба на продавца",
+  "Complaint against seller"
+ ],
+ "Stavka": [
+  "Ставка",
+  "Rate"
+ ],
+ "Stavka sifatida Markaziy bank asosiy stavkasi odatiy amaliyot; qonunda u to'g'ridan-to'g'ri nomlanmagan.": [
+  "Использование основной ставки Центрального банка в качестве ставки является обычной практикой; в законе она прямо не названа.",
+  "Using the Central Bank main rate as the rate is standard practice; it is not explicitly named in the law."
+ ],
+ "Sud nomi": [
+  "Наименование суда",
+  "Court name"
+ ],
+ "Sud tomonlarning moddiy va oilaviy ahvolini hisobga olib ulushni kamaytirishi yoki oshirishi mumkin.": [
+  "Суд может уменьшить или увеличить долю с учетом материального и семейного положения сторон.",
+  "The court may reduce or increase the share taking into account the financial and family status of the parties."
+ ],
+ "Sudga ariza berish": [
+  "Подача заявления в суд",
+  "Filing a claim with court"
+ ],
+ "Sudga onlayn murojaat": [
+  "Онлайн-обращение в суд",
+  "Online court application"
+ ],
+ "Sudlar haqida ma'lumot": [
+  "Информация о судах",
+  "Court information"
+ ],
+ "Suhbatni tugatish": [
+  "Завершить разговор",
+  "End chat"
+ ],
+ "Ta'til boshlanadigan sana": [
+  "Дата начала отпуска",
+  "Vacation start date"
+ ],
+ "Ta'til davri": [
+  "Период отпуска",
+  "Leave period"
+ ],
+ "Ta'til kalkulyatori": [
+  "Калькулятор отпускных",
+  "Vacation calculator"
+ ],
+ "Ta'til kunlari (kalendar)": [
+  "Дни отпуска (календарные)",
+  "Vacation days (calendar)"
+ ],
+ "Ta'til puli": [
+  "Отпускные",
+  "Vacation pay"
+ ],
+ "Ta'til puli ta'til boshlanishidan oldingi oxirgi ish kunidan kechiktirmay to'lanadi.": [
+  "Отпускные выплачиваются не позднее последнего рабочего дня до начала отпуска.",
+  "Vacation pay is paid no later than the last working day before the vacation starts."
+ ],
+ "Takroriy nikohdan ajratish": [
+  "Повторное расторжение брака",
+  "Repeated divorce"
+ ],
+ "Tanlang…": [
+  "Выберите…",
+  "Select…"
+ ],
+ "Tasdiqlangan": [
+  "Проверенные",
+  "Verified"
+ ],
+ "Tasdiqlangan advokatlar ro'yxati «Advokat» bo'limida. Mosini topmasangiz, botda so'rov qoldiring — xulosani advokatga yuborishingiz mumkin.": [
+  "Список проверенных адвокатов находится в разделе «Адвокат». Если не найдете подходящего, оставьте запрос в боте — вы сможете отправить заключение адвокату.",
+  "The list of verified lawyers is in the \"Lawyer\" section. If you can't find a suitable one, leave a request in the bot — you can send the conclusion to a lawyer."
+ ],
+ "Tayyor. Ekranga qarang.": [
+  "Готово. Посмотрите на экран.",
+  "Done. Look at the screen."
+ ],
+ "Ta’til": [
+  "Отпуск",
+  "Vacation"
+ ],
+ "Tegishli ta'til": [
+  "Положенный отпуск",
+  "Due leave"
+ ],
+ "Telefon": [
+  "Телефон",
+  "Phone"
+ ],
+ "Telefon raqamingiz yoki pasportingiz bilan ro'yxatdan o'ting": [
+  "Зарегистрируйтесь по номеру телефона или паспорту",
+  "Register using your phone number or passport"
+ ],
+ "Telegram orqali kirish": [
+  "Войти через Telegram",
+  "Log in via Telegram"
+ ],
+ "Telegram orqali kirsangiz, yana # daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.": [
+  "Войдите через Telegram, чтобы получить еще # мин. бесплатного голосового чата. Вы также можете задать вопрос текстом.",
+  "Log in via Telegram to get another # min. of free live chat. You can also ask in writing."
+ ],
+ "Telegram'ga yuborish": [
+  "Отправить в Telegram",
+  "Send to Telegram"
+ ],
+ "Telegramda yozish": [
+  "Написать в Telegram",
+  "Write on Telegram"
+ ],
+ "To'lanmagan aliment summasi": [
+  "Сумма неуплаченных алиментов",
+  "Unpaid alimony amount"
+ ],
+ "To'lanmagan oylar": [
+  "Невыплаченные месяцы",
+  "Unpaid months"
+ ],
+ "To'lanmagan summa": [
+  "Невыплаченная сумма",
+  "Unpaid amount"
+ ],
+ "To'ldirish": [
+  "Заполнить",
+  "Fill in"
+ ],
+ "To'lov kartaga o'tkazma orqali: chekni botga yuborasiz, tekshirilgach obuna yoqiladi.": [
+  "Оплата переводом на карту: отправьте чек в бот, после проверки подписка будет включена.",
+  "Payment via card transfer: send the receipt to the bot, and the subscription will be activated after verification."
+ ],
+ "To'lovchining oylik daromadi": [
+  "Ежемесячный доход плательщика",
+  "Payer's monthly income"
+ ],
+ "To'xtatish": [
+  "Остановить",
+  "Stop"
+ ],
+ "Tovar yoki xizmat": [
+  "Товар или услуга",
+  "Product or service"
+ ],
+ "Tugma ko'rinmasa, botni oching:": [
+  "Если кнопка не видна, откройте бота:",
+  "If the button is not visible, open the bot:"
+ ],
+ "Tungi rejim": [
+  "Ночной режим",
+  "Dark mode"
+ ],
+ "Ulush": [
+  "Доля",
+  "Share"
+ ],
+ "Ushlab qolinishi mumkin": [
+  "Может быть удержано",
+  "May be deducted"
+ ],
+ "Ushlab qolinmaydigan holatlar bor: tashkilot tugatilishi, shtat qisqarishi, harbiy xizmatga chaqirilish, o'qishga kirish yoki pensiyaga chiqish sababli bo'shash va boshqalar.": [
+  "Существуют случаи, когда удержание не производится: ликвидация организации, сокращение штата, призыв на военную службу, увольнение в связи с поступлением на учебу или выходом на пенсию и др.",
+  "There are cases when deductions are not made: liquidation of the organization, staff reduction, military draft, resignation due to enrollment in studies or retirement, etc."
+ ],
+ "Uy egasi F.I.Sh.": [
+  "Ф.И.О. собственника жилья",
+  "Landlord's full name"
+ ],
+ "Uy egasining manzili": [
+  "Адрес собственника жилья",
+  "Landlord's address"
+ ],
+ "Uy topshirilgan (ijara tugagan) sana": [
+  "Дата возврата жилья (окончания аренды)",
+  "Move-out date (lease end date)"
+ ],
+ "Vazirlar Mahkamasining # yildagi #-son qarori, #-ilova, #-band (yakshanba va bayramlarsiz kunlar)": [
+  "Постановление Кабинета Министров от # года № #, приложение № #, пункт # (дни без учета воскресений и праздников)",
+  "Resolution of the Cabinet of Ministers No. # of year #, Appendix #, paragraph # (days excluding Sundays and holidays)"
+ ],
+ "Voyaga yetmagan bolalar soni": [
+  "Количество несовершеннолетних детей",
+  "Number of minor children"
+ ],
+ "Word yuklab olish": [
+  "Скачать Word",
+  "Download Word"
+ ],
+ "Xarid sanasi": [
+  "Дата покупки",
+  "Purchase date"
+ ],
+ "Yakshanba va bayramlar aniq sanaladi": [
+  "Воскресенья и праздники рассчитываются точно",
+  "Sundays and holidays are strictly calculated"
+ ],
+ "Yakshanbalar uchun haq to'lanmaydi. Ular soni taxminiy olindi (har # kunda bittadan): qonunda sanash usuli aniq yozilmagan, buxgalteriya boshqacha sanashi mumkin.": [
+  "Воскресенья не оплачиваются. Их количество взято приблизительно (одно на каждые # дней): в законе метод подсчета точно не прописан, бухгалтерия может считать иначе.",
+  "Sundays are not paid. Their number is taken approximately (one every # days): the law does not specify an exact counting method, accounting may calculate differently."
+ ],
+ "Yana # ta ma'lumot kerak": [
+  "Осталось заполнить полей: #",
+  "# more fields to fill in"
+ ],
+ "Yangi hujjat": [
+  "Новый документ",
+  "New document"
+ ],
+ "Yillik asosiy ta'til # kalendar kundan kam bo'lmaydi; bo'lib berilganda bir qismi kamida # kun bo'lishi kerak.": [
+  "Ежегодный основной отпуск не может быть менее # календарных дней; при разделении одна часть должна быть не менее # дней.",
+  "Annual main leave cannot be less than # calendar days; when divided, one part must be at least # days."
+ ],
+ "Yillik stavka": [
+  "Годовая ставка",
+  "Annual rate"
+ ],
+ "Yillik stavka, %": [
+  "Годовая ставка, %",
+  "Annual rate, %"
+ ],
+ "Yillik ta'til": [
+  "Ежегодный отпуск",
+  "Annual leave"
+ ],
+ "Yillik ta'til kunlari": [
+  "Дни ежегодного отпуска",
+  "Annual vacation days"
+ ],
+ "Yo'q": [
+  "Нет",
+  "No"
+ ],
+ "Yopish": [
+  "Закрыть",
+  "Close"
+ ],
+ "Yozib davom etaman": [
+  "Продолжу текстом",
+  "Continue in text"
+ ],
+ "Yuborib bo'lmadi. Hozircha Word faylni yuklab oling.": [
+  "Не удалось отправить. Пока скачайте файл Word.",
+  "Could not send. Please download the Word file for now."
+ ],
+ "Yuborildi ✓": [
+  "Отправлено ✓",
+  "Sent ✓"
+ ],
+ "Yuborilmoqda…": [
+  "Отправка…",
+  "Sending…"
+ ],
+ "Yuborish": [
+  "Отправить",
+  "Send"
+ ],
+ "Zakalat berilganini nima tasdiqlaydi?": [
+  "Чем подтверждается передача задатка?",
+  "What confirms the deposit payment?"
+ ],
+ "Zakalat summasi": [
+  "Сумма задатка",
+  "Deposit amount"
+ ],
+ "Zakalatni (garov pulini) qaytarish to'g'risida talabnoma": [
+  "Требование о возврате задатка",
+  "Demand for return of deposit"
+ ],
+ "e-notarius.uz": [
+  "e-notarius.uz",
+  "e-notarius.uz"
+ ],
+ "huquqiyportal.uz — Adliya vazirligi": [
+  "huquqiyportal.uz — Министерство юстиции",
+  "huquqiyportal.uz — Ministry of Justice"
+ ],
+ "id.egov.uz": [
+  "id.egov.uz",
+  "id.egov.uz"
+ ],
+ "ixtiyoriy": [
+  "необязательно",
+  "optional"
+ ],
+ "lex.uz — rasmiy qonunlar bazasi": [
+  "lex.uz — официальная база законов",
+  "lex.uz — official database of laws"
+ ],
+ "mehnat.uz": [
+  "mehnat.uz",
+  "mehnat.uz"
+ ],
+ "my.gov.uz — Yagona interaktiv davlat xizmatlari portali": [
+  "my.gov.uz — Единый портал интерактивных государственных услуг",
+  "my.gov.uz — Single Interactive State Services Portal"
+ ],
+ "my.sud.uz — sudlarning interaktiv xizmatlari": [
+  "my.sud.uz — интерактивные услуги судов",
+  "my.sud.uz — interactive court services"
+ ],
+ "saytni ochish": [
+  "открыть сайт",
+  "open site"
+ ],
+ "so'm": [
+  "сум",
+  "UZS"
+ ],
+ "sud.uz — Oliy sud": [
+  "sud.uz — Верховный суд",
+  "sud.uz — Supreme Court"
+ ],
+ "yo'q": [
+  "нет",
+  "no"
+ ]
+}

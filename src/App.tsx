@@ -20,6 +20,8 @@ import { LANG_LABEL, nextLang, UI, useLang } from './lang';
 import { Onboarding } from './components/Onboarding';
 import { getRole, isOnboarded, saveRole } from './role';
 import { setMiniAppBack } from './miniapp';
+import { Lawyers } from './pages/Lawyers';
+import { t } from './i18n';
 
 function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -85,7 +87,7 @@ export default function App() {
     selectTab('home');
   };
   const signOut = () => {
-    if (account && confirm(`${account.name}\nHisobdan chiqasizmi?`)) {
+    if (account && confirm(`${account.name}\n${t('Hisobdan chiqasizmi?')}`)) {
       reset();
       logout();
     }
@@ -136,7 +138,7 @@ export default function App() {
   }, [wsKey]);
   const lastMsg = state.messages[state.messages.length - 1];
   const mobileReply = state.workspace && lastMsg?.role === 'assistant' ? lastMsg.text : undefined;
-  const pageTitle = !session && !showHome ? { calculators: T.calc, documents: T.docs, profile: T.profile }[tab as 'calculators' | 'documents' | 'profile'] : undefined;
+  const pageTitle = !session && !showHome ? { calculators: T.calc, documents: T.docs, lawyers: T.lawyersTitle, profile: T.profile }[tab as 'calculators' | 'documents' | 'lawyers' | 'profile'] : undefined;
   const plainBtn = 'grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:bg-sand/70';
 
   return (
@@ -158,7 +160,7 @@ export default function App() {
             // Ichki bo'limlarda logo o'rnida sahifa nomi turadi: kontent bir qator yuqoriroqdan boshlanadi
             <h1 className="truncate font-display text-[clamp(1.35rem,6.4vw,1.75rem)] leading-tight font-bold tracking-tight">{pageTitle}</h1>
           ) : session ? (
-            <button type="button" onClick={reset} aria-label="Bosh sahifa">
+            <button type="button" onClick={reset} aria-label={t('Bosh sahifa')}>
               <Logo compact />
             </button>
           ) : null}
@@ -172,16 +174,16 @@ export default function App() {
           <button type="button" onClick={nextLang} className={`${plainBtn} text-[15px] font-bold tracking-tight`} aria-label={`${T.language}: ${LANG_LABEL[lang].name}`} title={LANG_LABEL[lang].name}>
             {LANG_LABEL[lang].short}
           </button>
-          <button type="button" onClick={toggleTheme} className={plainBtn} aria-label={theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'} title={theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'}>
+          <button type="button" onClick={toggleTheme} className={plainBtn} aria-label={theme === 'dark' ? t('Kunduzgi rejim') : t('Tungi rejim')} title={theme === 'dark' ? t('Kunduzgi rejim') : t('Tungi rejim')}>
             {theme === 'dark' ? <Sun className="h-[22px] w-[22px]" /> : <Moon className="h-[22px] w-[22px]" />}
           </button>
           {account ? (
-            <button type="button" onClick={signOut} title={`${account.name} — chiqish`} aria-label="Hisob" className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold on-deep">
+            <button type="button" onClick={signOut} title={`${account.name} — chiqish`} aria-label={t('Hisob')} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold on-deep">
               {account.name.slice(0, 1).toUpperCase()}
               {account.pro && <span className="absolute -bottom-1 -right-1 rounded-full bg-gold px-1 py-0.5 text-[9px] font-bold leading-none on-gold">PRO</span>}
             </button>
           ) : (
-            <button type="button" onClick={() => setLogin({ open: true })} aria-label="Kirish" title="Telegram orqali kirish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-sand bg-paper transition hover:border-leaf">
+            <button type="button" onClick={() => setLogin({ open: true })} aria-label={t('Kirish')} title={t('Telegram orqali kirish')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-sand bg-paper transition hover:border-leaf">
               <User className="h-5 w-5" />
             </button>
           )}
@@ -192,6 +194,7 @@ export default function App() {
         <main key={tab} className="rise mx-auto w-full max-w-md flex-1 px-4 pt-1 pb-2">
           {tab === 'calculators' && <Calculators onOpen={open} />}
           {tab === 'documents' && <Documents draft={state.history.find((item) => item.kind === 'document')} onOpen={open} />}
+          {tab === 'lawyers' && <Lawyers />}
           {tab === 'profile' && <Profile onLogout={signOut} onIntro={() => setIntro(true)} />}
         </main>
       )}
@@ -228,7 +231,7 @@ export default function App() {
                 aria-label={T.placeholder}
                 className="h-12 min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted"
               />
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label="Yuborish" className="on-deep grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label={t('Yuborish')} className="on-deep grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
                 <SendHorizonal className="h-5 w-5" />
               </button>
             </div>
@@ -251,7 +254,7 @@ export default function App() {
         <main className="mx-auto grid w-full max-w-6xl flex-1 gap-5 px-4 pb-10 md:px-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <section ref={chatRef} className="order-2 min-w-0 scroll-mt-4 lg:order-1">
             <Chat messages={state.messages} status={state.status} error={state.error} autoScroll={!state.workspace || window.matchMedia('(min-width: 1024px)').matches} />
-            {!state.messages.length && <p className="text-lg text-muted">Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.</p>}
+            {!state.messages.length && <p className="text-lg text-muted">{t('Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.')}</p>}
           </section>
           <section className="order-1 min-w-0 lg:order-2">
             {state.workspace ? (
@@ -269,7 +272,7 @@ export default function App() {
             ) : (
               <div className="card hidden place-items-center gap-4 p-10 text-center text-lg text-muted lg:grid">
                 <img src="/img/cat-sud.webp" alt="" aria-hidden className="h-28 w-28 opacity-90" />
-                Davo kerakli vositani shu yerda ochadi.
+                {t('Davo kerakli vositani shu yerda ochadi.')}
               </div>
             )}
           </section>

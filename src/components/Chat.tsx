@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ShieldCheck } from 'lucide-react';
@@ -22,7 +23,7 @@ export function Chat({ messages, status, error, autoScroll = true }: { messages:
                 <div>
                   <div className="glass rounded-3xl rounded-tl-lg px-4 py-3 text-lg leading-relaxed md:px-5">{m.text}</div>
                   <p className="mt-1.5 flex items-center gap-1.5 pl-2 text-sm text-muted">
-                    <ShieldCheck className="h-4 w-4" /> {DISCLAIMER}
+                    <ShieldCheck className="h-4 w-4" /> {t(DISCLAIMER)}
                   </p>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { SendHorizonal, X } from 'lucide-react';
 import { LiquidOrb, clock, statusLabel } from './LiquidOrb';
@@ -19,7 +20,7 @@ export function Dock({ status, live, reply, onReplyTap, onMic, onSend }: { statu
             <img src="/img/logo.webp" alt="" aria-hidden className="mt-0.5 h-7 w-7 shrink-0" />
             <span className="line-clamp-2 text-base leading-snug">{reply}</span>
           </button>
-          <button type="button" onClick={() => setHidden(reply)} aria-label="Javobni yopish" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-sand">
+          <button type="button" onClick={() => setHidden(reply)} aria-label={t('Javobni yopish')} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-sand">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -36,11 +37,11 @@ export function Dock({ status, live, reply, onReplyTap, onMic, onSend }: { statu
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder={status === 'idle' ? 'Yoki shu yerga yozing…' : statusLabel(status)}
+            placeholder={status === 'idle' ? t('Shu yerga yozing…') : statusLabel(status)}
             className="h-14 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted focus-visible:outline-none"
-            aria-label='Savolingizni yozing'
+            aria-label={t('Savolingizni yozing')}
           />
-          <button type="button" onClick={submit} aria-label="Yuborish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep text-white shadow-md transition disabled:opacity-35" disabled={!text.trim()}>
+          <button type="button" onClick={submit} aria-label={t('Yuborish')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep text-white shadow-md transition disabled:opacity-35" disabled={!text.trim()}>
             <SendHorizonal className="h-5 w-5" />
           </button>
         </div>

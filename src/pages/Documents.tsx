@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ArrowRight, BriefcaseBusiness, ChevronRight, FilePenLine, FileSearch, FileText, House, Lock, ShoppingBag, UsersRound, Wallet } from 'lucide-react';
 import { DOCUMENTS } from '../domain/documents';
 import type { Workspace } from '../store';
@@ -25,11 +26,11 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
         >
           <span className="flex-1">
             <span className="flex items-center gap-2 text-[0.85rem] font-semibold">
-              <FilePenLine size={17} aria-hidden /> Qoralama
+              <FilePenLine size={17} aria-hidden /> {t('Qoralama')}
             </span>
-            <span className="my-2 block font-display text-lg leading-tight font-bold text-balance">{template.title}</span>
+            <span className="my-2 block font-display text-lg leading-tight font-bold text-balance">{t(template.title)}</span>
             <span className="on-gold inline-flex min-h-11 items-center gap-2 rounded-full bg-gold px-3 text-[0.88rem] font-bold">
-              Davom ettirish <ArrowRight size={18} aria-hidden />
+              {t('Davom ettirish')} <ArrowRight size={18} aria-hidden />
             </span>
           </span>
           <img src={`/img/cat-${template.category}.webp`} alt="" className="w-[30%] max-w-28" />
@@ -41,16 +42,16 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 text-lg leading-tight font-bold">
-            Hujjatni tekshirish
+            {t('Hujjatni tekshirish')}
             <span className="on-gold inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-bold">
               <Lock size={11} aria-hidden /> PRO
             </span>
           </span>
-          <span className="mt-0.5 block text-[0.92rem] leading-snug text-muted">Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman</span>
+          <span className="mt-0.5 block text-[0.92rem] leading-snug text-muted">{t('Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman')}</span>
         </span>
         <ChevronRight className="shrink-0 text-muted" size={20} aria-hidden />
       </button>
-      <h2 className="mb-2 font-display text-xl font-bold tracking-tight">Yangi hujjat</h2>
+      <h2 className="mb-2 font-display text-xl font-bold tracking-tight">{t('Yangi hujjat')}</h2>
       <div className="card divide-y divide-sand px-3">
         {templates.map(({ id, title, category }) => {
           const Icon = labels[id]?.icon ?? FileText;
@@ -64,7 +65,7 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
               <span className={`tint-${category} tint-badge grid size-10 shrink-0 place-items-center rounded-xl`}>
                 <Icon size={21} aria-hidden />
               </span>
-              {labels[id]?.name ?? title}
+              {t(labels[id]?.name ?? title)}
               <ChevronRight className="ml-auto shrink-0 text-muted" size={19} aria-hidden />
             </button>
           );

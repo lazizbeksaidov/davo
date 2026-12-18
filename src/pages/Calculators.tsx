@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { AlarmClock, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { CALCULATORS } from '../domain/calculators';
 import type { Workspace } from '../store';
@@ -22,10 +23,10 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
         onClick={() => open(aliment.id)}
         className="relative isolate flex w-full flex-col items-start overflow-hidden rounded-3xl border border-gold/25 bg-linear-to-br from-paper to-gold/25 p-4 text-left hover:border-gold"
       >
-        <span className="font-display text-[1.28rem] font-bold tracking-tight">Aliment miqdori</span>
-        <span className="mt-1 w-3/5 text-[0.92rem] leading-snug text-balance">Farzandlar uchun oylik to‘lov</span>
+        <span className="font-display text-[1.28rem] font-bold tracking-tight">{t('Aliment miqdori')}</span>
+        <span className="mt-1 w-3/5 text-[0.92rem] leading-snug text-balance">{t('Farzandlar uchun oylik to‘lov')}</span>
         <span className="on-deep mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-deep px-4 text-[0.9rem] font-bold">
-          Hisoblash <ArrowRight size={18} aria-hidden />
+          {t('Hisoblash')} <ArrowRight size={18} aria-hidden />
         </span>
         <img src="/img/cat-oila.webp" alt="" className="absolute right-0 bottom-1 -z-10 w-[43%] max-w-36" />
       </button>
@@ -42,8 +43,8 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
                 </span>
               )}
             </span>
-            <span className="mt-2 font-bold tracking-tight">{tiles[id]?.label ?? title}</span>
-            <span className="mt-1 text-[0.82rem] leading-snug text-muted">{tiles[id]?.hint}</span>
+            <span className="mt-2 font-bold tracking-tight">{t(tiles[id]?.label ?? title)}</span>
+            <span className="mt-1 text-[0.82rem] leading-snug text-muted">{tiles[id]?.hint && t(tiles[id].hint)}</span>
           </button>
         ))}
       </div>

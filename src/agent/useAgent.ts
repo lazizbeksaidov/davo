@@ -7,6 +7,7 @@ import { executeTool, type Action } from './tools';
 import { loadGuide } from './guide';
 import { chatLang, type Lang } from '../domain/lang';
 import { getLang } from '../lang';
+import { t } from '../i18n';
 import { getAccount } from '../account';
 import { LiveSession, LiveStartError } from '../voice/live';
 import { api, track } from '../analytics';
@@ -100,7 +101,7 @@ export function useAgent() {
       try {
         const res = await api('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws, lang: getLang() }) });
         if (res.status === 429) {
-          dispatch({ t: 'error', error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." });
+          dispatch({ t: 'error', error: t("Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.") });
           return;
         }
         if (!res.ok) throw new Error(String(res.status));
@@ -109,7 +110,7 @@ export function useAgent() {
           trackAction(a);
           await applyAction(a);
         }
-        const reply = out.reply || 'Tayyor. Ekranga qarang.';
+        const reply = out.reply || t('Tayyor. Ekranga qarang.');
         dispatch({ t: 'msg', role: 'assistant', text: reply });
         if (opts.voice) {
           dispatch({ t: 'status', status: 'speaking' });
@@ -117,7 +118,7 @@ export function useAgent() {
         }
         dispatch({ t: 'status', status: 'idle' });
       } catch {
-        dispatch({ t: 'error', error: "Aloqa uzildi. Qaytadan urinib ko'ring." });
+        dispatch({ t: 'error', error: t("Aloqa uzildi. Qaytadan urinib ko'ring.") });
       }
     },
     [applyAction, dispatch],
@@ -137,7 +138,7 @@ export function useAgent() {
           dispatch({ t: 'status', status: 'transcribing' });
           try {
             const text = await transcribe(blob, getLang());
-            if (!text) return dispatch({ t: 'error', error: "Ovozingiz eshitilmadi. Yana bir bor gapiring." });
+            if (!text) return dispatch({ t: 'error', error: t("Ovozingiz eshitilmadi. Yana bir bor gapiring.") });
             await send(text, { voice: true });
           } catch (e) {
             const why = (e as Error).message;
@@ -145,16 +146,16 @@ export function useAgent() {
               t: 'error',
               error:
                 why === 'short'
-                  ? "Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing."
+                  ? t("Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing.")
                   : why === 'rate'
-                    ? "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring."
-                    : "Ovozni tanib bo'lmadi. Yana bir bor gapirib ko'ring yoki yozib yuboring.",
+                    ? t("Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.")
+                    : t("Ovozni tanib bo'lmadi. Yana bir bor gapirib ko'ring yoki yozib yuboring."),
             });
           }
         },
       });
     } catch {
-      dispatch({ t: 'error', error: 'Mikrofonga ruxsat bering yoki yozib yuboring.' });
+      dispatch({ t: 'error', error: t('Mikrofonga ruxsat bering yoki yozib yuboring.') });
     }
   }, [dispatch, send]);
 
@@ -191,8 +192,8 @@ export function useAgent() {
         dispatch({ t: 'live', left: null });
         dispatch({ t: 'status', status: 'idle' });
         if (reason === 'limit') dispatch({ t: 'paywall', tier: getAccount()?.pro ? 'pro' : getAccount() ? 'user' : 'guest' });
-        if (reason === 'pause') dispatch({ t: 'error', error: "Bitta suhbat vaqti tugadi. Davom etish uchun sferani qayta bosing." });
-        if (reason === 'error') dispatch({ t: 'error', error: "Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring." });
+        if (reason === 'pause') dispatch({ t: 'error', error: t("Bitta suhbat vaqti tugadi. Davom etish uchun sferani qayta bosing.") });
+        if (reason === 'error') dispatch({ t: 'error', error: t("Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring.") });
       },
     });
     liveRef.current = live;
@@ -207,11 +208,11 @@ export function useAgent() {
       const code = e instanceof LiveStartError ? e.code : 'unavailable';
       if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
       else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
-      else if (code === 'rate') dispatch({ t: 'error', error: "Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring." });
-      else if (code === 'mic') dispatch({ t: 'error', error: 'Mikrofonga ruxsat bering yoki yozib yuboring.' });
+      else if (code === 'rate') dispatch({ t: 'error', error: t("Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring.") });
+      else if (code === 'mic') dispatch({ t: 'error', error: t('Mikrofonga ruxsat bering yoki yozib yuboring.') });
       else {
         liveBroken.current = true;
-        dispatch({ t: 'error', error: "Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi." });
+        dispatch({ t: 'error', error: t("Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.") });
       }
     }
   }, [applyAction, dispatch, toggleMic]);

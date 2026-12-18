@@ -1,4 +1,4 @@
-import { Calculator, Files, House, UserRound } from 'lucide-react';
+import { Calculator, Files, House, Scale, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { UI, useLang } from '../lang';
 
@@ -6,6 +6,7 @@ const tabs = [
   { id: 'home', label: 'home', icon: House },
   { id: 'calculators', label: 'calc', icon: Calculator },
   { id: 'documents', label: 'docs', icon: Files },
+  { id: 'lawyers', label: 'lawyers', icon: Scale },
   { id: 'profile', label: 'profile', icon: UserRound },
 ] as const;
 
@@ -15,14 +16,14 @@ export function BottomNav({ active, onSelect }: { active: Tab; onSelect(tab: Tab
   const T = UI[useLang()];
   return (
     <nav aria-label="Asosiy menyu" className="sticky bottom-0 z-30 mx-auto w-full max-w-md safe-bottom px-3 pt-2">
-      <div className="glass glass-blur grid grid-cols-4 rounded-[2rem] p-1.5">
+      <div className="glass glass-blur grid grid-cols-5 rounded-[2rem] p-1.5">
         {tabs.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
             type="button"
             aria-current={active === id ? 'page' : undefined}
             onClick={() => onSelect(id)}
-            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-full text-[clamp(13px,3.7vw,15px)] font-bold tracking-tight transition-colors ${active === id ? 'on-deep' : 'text-ink hover:bg-mint/60'}`}
+            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-full text-[clamp(10.5px,2.95vw,13.5px)] font-bold tracking-tight transition-colors ${active === id ? 'on-deep' : 'text-ink hover:bg-mint/60'}`}
           >
             {active === id && <motion.span layoutId="nav-pill" aria-hidden transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-full bg-linear-to-b from-deep-2 to-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_var(--shadow)]" />}
             <Icon size={23} aria-hidden className="relative" />

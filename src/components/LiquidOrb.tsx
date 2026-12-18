@@ -1,5 +1,6 @@
 // "Davo sferasi" — suyuq shisha shar (mikrofon tugmasi).
 // Animatsiyalar CSS'da (styles.css: .orb*), ovoz darajasi --mic o'zgaruvchisi orqali keladi — React har kadrda qayta chizmaydi.
+import { t } from '../i18n';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { Loader2, Mic, Square, Volume2 } from 'lucide-react';
 import type { Lang } from '../domain/lang';
@@ -81,7 +82,7 @@ export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: Voic
           <span aria-hidden className="orb-ring" />
         </>
       )}
-      <button type="button" onClick={onClick} aria-label={live ? 'Suhbatni tugatish' : listening ? "To'xtatish" : 'Gapirish'} className="orb grid h-full w-full place-items-center">
+      <button type="button" onClick={onClick} aria-label={live ? t('Suhbatni tugatish') : listening ? t("To'xtatish") : t('Gapirish')} className="orb grid h-full w-full place-items-center">
         <span aria-hidden className="orb-base" />
         <span aria-hidden className="orb-liquid" />
         <span aria-hidden className="orb-blobs" />

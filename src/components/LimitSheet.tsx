@@ -1,4 +1,5 @@
 // Bepul jonli suhbat vaqti tugaganda chiqadigan oyna: mehmonga — kirish, kirganga — obuna so'rovi.
+import { t } from '../i18n';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Send, X } from 'lucide-react';
@@ -19,30 +20,30 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
     <AnimatePresence>
       {tier && (
         <motion.div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-          <motion.div role="dialog" aria-label="Jonli suhbat vaqti" className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
+          <motion.div role="dialog" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
-                {tier === 'busy' ? 'Jonli suhbat hozir band' : tier === 'guest' ? 'Mehmonlar uchun bepul vaqt tugadi' : tier === 'pro' ? 'Obunadagi 30 daqiqa tugadi' : 'Bepul vaqtingiz tugadi'}
+                {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'guest' ? t('Mehmonlar uchun bepul vaqt tugadi') : tier === 'pro' ? t('Obunadagi 30 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
               </h2>
-              <button type="button" onClick={onClose} aria-label="Yopish" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-sand">
+              <button type="button" onClick={onClose} aria-label={t('Yopish')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />
               </button>
             </div>
 
-            {tier === 'busy' && <p className="text-lg text-ink/80">Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.</p>}
+            {tier === 'busy' && <p className="text-lg text-ink/80">{t('Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.')}</p>}
 
             {tier === 'guest' && (
               <>
-                <p className="text-lg text-ink/80">Telegram orqali kirsangiz, yana 5 daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.</p>
+                <p className="text-lg text-ink/80">{t("Telegram orqali kirsangiz, yana 5 daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.")}</p>
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
-                    requestLogin('Kiring — yana 5 daqiqa jonli suhbat bepul.');
+                    requestLogin(t('Kiring — yana 5 daqiqa jonli suhbat bepul.'));
                   }}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white"
                 >
-                  <Send className="h-5 w-5" /> Telegram orqali kirish
+                  <Send className="h-5 w-5" /> {t('Telegram orqali kirish')}
                 </button>
               </>
             )}
@@ -50,7 +51,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
             {(tier === 'user' || tier === 'pro') && (
               <>
                 <p className="text-lg text-ink/80">
-                  Davo obunasi — oyiga {PRICE}: 30 daqiqa jonli suhbat. Kalkulyatorlar va arizalar bepul qoladi.
+                  {t("Davo PRO — 30 kunga 29 000 so'm: 30 daqiqa jonli suhbat va to'liq hujjat tahlili. Kalkulyatorlar va arizalar bepul qoladi.")}
                 </p>
                 <a
                   href={`https://t.me/${BOT_USERNAME}?start=sub`}
@@ -59,17 +60,17 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
                   onClick={interest}
                   className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e]"
                 >
-                  <Send className="h-5 w-5" /> Obunani Telegram'da yoqish
+                  <Send className="h-5 w-5" /> {t("Obunani Telegram'da yoqish")}
                 </a>
                 <p className="mt-3 text-sm text-muted">
-                  {sent ? <><Check className="mr-1 inline h-4 w-4 text-leaf" />Bot ochildi: u yerda karta raqami va keyingi qadam yozilgan. </> : null}
-                  To'lov kartaga o'tkazma orqali: chekni botga yuborasiz, tekshirilgach obuna yoqiladi.
+                  {sent ? <><Check className="mr-1 inline h-4 w-4 text-leaf" />{t('Bot ochildi: u yerda karta raqami va keyingi qadam yozilgan.')} </> : null}
+                  {t("To'lov kartaga o'tkazma orqali: chekni botga yuborasiz, tekshirilgach obuna yoqiladi.")}
                 </p>
               </>
             )}
 
             <button type="button" onClick={onClose} className="mt-3 w-full rounded-2xl px-5 py-3 text-lg font-semibold text-leaf">
-              Yozib davom etaman
+              {t('Yozib davom etaman')}
             </button>
           </motion.div>
         </motion.div>

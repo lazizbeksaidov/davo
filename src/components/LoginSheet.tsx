@@ -1,4 +1,5 @@
 // Telegram orqali kirish oynasi (Login Widget). Server imzoni tekshiradi.
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
@@ -34,7 +35,7 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
         <motion.div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
             role="dialog"
-            aria-label="Kirish"
+            aria-label={t('Kirish')}
             className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]"
             initial={{ y: 60 }}
             animate={{ y: 0 }}
@@ -42,18 +43,18 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="font-display text-3xl font-bold">Telegram orqali kirish</h2>
-              <button type="button" onClick={onClose} aria-label="Yopish" className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
+              <h2 className="font-display text-3xl font-bold">{t('Telegram orqali kirish')}</h2>
+              <button type="button" onClick={onClose} aria-label={t('Yopish')} className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />
               </button>
             </div>
-            <p className="text-lg text-ink/80">{reason || "Bir marta bosing — ro'yxatdan o'tasiz. Parol ham, telefon raqam ham kerak emas."}</p>
-            <p className="mt-3 text-base text-ink/75">Kirganingizdan keyin tayyor arizani Telegram'ingizga fayl qilib yubora olamiz.</p>
+            <p className="text-lg text-ink/80">{reason || t("Bir marta bosing — ro'yxatdan o'tasiz. Parol ham, telefon raqam ham kerak emas.")}</p>
+            <p className="mt-3 text-base text-ink/75">{t("Kirganingizdan keyin tayyor arizani Telegram'ingizga fayl qilib yubora olamiz.")}</p>
             <div ref={box} className="mt-5 flex min-h-12 justify-center" />
             {error && <p className="mt-3 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{error}</p>}
-            <p className="mt-4 text-sm text-muted">Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi; botdagi suhbat bir sutkadan keyin o'chiriladi.</p>
+            <p className="mt-4 text-sm text-muted">{t("Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi; botdagi suhbat bir sutkadan keyin o'chiriladi.")}</p>
             <a href={`https://t.me/${BOT_USERNAME}`} target="_blank" rel="noreferrer" className="mt-3 block text-center text-base font-semibold text-leaf underline">
-              Tugma ko'rinmasa, botni oching: @{BOT_USERNAME}
+              {t("Tugma ko'rinmasa, botni oching:")} @{BOT_USERNAME}
             </a>
           </motion.div>
         </motion.div>

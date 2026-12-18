@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { AnimatePresence, motion } from 'motion/react';
 import { Calculator, FileSearch, FileText, Landmark, ListChecks, Scale, X } from 'lucide-react';
 import { CALCULATORS } from '../domain/calculators';
@@ -17,12 +18,12 @@ export const ICON: Record<WorkspaceKind, typeof Calculator> = { calculator: Calc
 const KIND_LABEL: Record<WorkspaceKind, string> = { calculator: 'Kalkulyator', document: 'Hujjat', service: 'Rasmiy xizmat', lawyer: 'Advokat', guide: "Qo'llanma", analysis: 'Hujjat tahlili' };
 
 export function titleOf(ws: WS) {
-  if (ws.kind === 'calculator') return CALCULATORS[ws.id]?.title ?? ws.id;
-  if (ws.kind === 'document') return DOCUMENTS[ws.id]?.title ?? ws.id;
-  if (ws.kind === 'service') return SERVICES[ws.id]?.title ?? ws.id;
+  if (ws.kind === 'calculator') return t(CALCULATORS[ws.id]?.title ?? ws.id);
+  if (ws.kind === 'document') return t(DOCUMENTS[ws.id]?.title ?? ws.id);
+  if (ws.kind === 'service') return t(SERVICES[ws.id]?.title ?? ws.id);
   if (ws.kind === 'guide') return ws.guide?.title ?? "Qo'llanma";
   if (ws.kind === 'analysis') return ws.analysis?.data?.docType ?? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].upload;
-  return 'Advokatga ulanish';
+  return t('Advokatga ulanish');
 }
 
 export function WorkspacePanel(props: {
@@ -44,10 +45,10 @@ export function WorkspacePanel(props: {
           <Icon className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold uppercase tracking-wider text-leaf">{ws.kind === 'guide' && ws.guide ? GUIDE_LABELS[ws.guide.lang].kind : ws.kind === 'analysis' ? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].kind : KIND_LABEL[ws.kind]}</p>
+          <p className="text-sm font-semibold uppercase tracking-wider text-leaf">{ws.kind === 'guide' && ws.guide ? GUIDE_LABELS[ws.guide.lang].kind : ws.kind === 'analysis' ? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].kind : t(KIND_LABEL[ws.kind])}</p>
           <h2 className="line-clamp-2 font-display text-xl font-bold leading-tight md:text-2xl">{titleOf(ws)}</h2>
         </div>
-        <button type="button" onClick={props.onClose} aria-label="Yopish" className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
+        <button type="button" onClick={props.onClose} aria-label={t('Yopish')} className="grid h-11 w-11 place-items-center rounded-full hover:bg-sand">
           <X className="h-6 w-6" />
         </button>
       </div>

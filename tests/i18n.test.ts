@@ -1,0 +1,31 @@
+import { describe, expect, it, vi } from 'vitest';
+import dict from '../src/i18n-dict.json';
+import { collectKeys } from '../src/i18n-keys';
+
+let lang = 'ru';
+vi.mock('../src/lang', () => ({ getLang: () => lang }));
+const { t, toKey } = await import('../src/i18n');
+
+describe('tarjima', () => {
+  it("kalkulyator, hujjat va xizmat matnlarining barchasi lug'atda bor", () => {
+    const missing = collectKeys().filter((k) => !(dict as Record<string, unknown>)[k]);
+    expect(missing).toEqual([]); // yangi matn qo'shilsa: node scripts/i18n-build.mjs
+  });
+  it("har bir tarjimada raqam o'rinlari (#) soni manbadagidek", () => {
+    const n = (s: string) => (s.match(/#/g) || []).length;
+    const bad = Object.entries(dict as Record<string, string[]>).filter(([k, [ru, en]]) => n(ru) !== n(k) || n(en) !== n(k));
+    expect(bad.map(([k]) => k)).toEqual([]);
+  });
+  it("raqamlar tarjimaga o'z o'rniga qaytadi", () => {
+    expect(toKey("1 666 667 so'm")).toBe("# so'm");
+    expect(t("1 666 667 so'm")).toBe('1 666 667 сум');
+    lang = 'en';
+    expect(t("1 666 667 so'm")).toBe('1 666 667 UZS');
+    expect(t("Yana 6 ta ma'lumot kerak")).toBe('6 more fields to fill in');
+  });
+  it("o'zbekchada va lug'atda yo'q matnda o'zgarishsiz qaytadi", () => {
+    expect(t("Lug'atda yo'q gap 123")).toBe("Lug'atda yo'q gap 123");
+    lang = 'uz';
+    expect(t('Hisoblash')).toBe('Hisoblash');
+  });
+});
