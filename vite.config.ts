@@ -50,7 +50,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 export default defineConfig(({ mode }) => {
   // .env fayli shell muhitidagi eski kalitlardan ustun tursin (faqat mahalliy rivojlantirish uchun)
   const fileEnv = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
-  Object.assign(process.env, loadEnv(mode, process.cwd(), ''), fileEnv);
+  // Testlar haqiqiy xizmatlarga (Firestore, AI, Telegram) tegmasligi uchun test rejimida kalitlar yuklanmaydi
+  if (mode !== 'test') Object.assign(process.env, loadEnv(mode, process.cwd(), ''), fileEnv);
   return {
     plugins: [react(), tailwindcss(), devApi()],
     server: { port: 5173 },

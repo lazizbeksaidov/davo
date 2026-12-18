@@ -1,12 +1,13 @@
 // POST /api/event — { uid, type, detail? }. Faqat anonim hisoblagichlar; matn va shaxsiy ma'lumot qabul qilinmaydi.
-import { EVENT_TYPES, recordEvent, touchUser, type EventType } from '../src/server/store.js';
+import { EVENT_TYPES, recordEvent, touchAccount, touchUser, type EventType } from '../src/server/store.js';
 import { allow } from '../src/server/ratelimit.js';
+import { verifySession } from '../src/server/telegram.js';
 
 const CLIENT_EVENTS = new Set<EventType>(['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request']);
 
 export async function POST(req: Request) {
   if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600 }]))) return new Response(null, { status: 429 });
-  let body: { uid?: string; type?: string; detail?: string };
+  let body: { uid?: string; type?: string; detail?: string; session?: string };
   try {
     body = await req.json();
   } catch {
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   try {
     if (type === 'visit' && uid) await touchUser(uid);
     await recordEvent(type, { uid, detail });
+    const tgId = verifySession(body.session);
+    if (tgId && type !== 'visit') await touchAccount(tgId);
   } catch (e) {
     console.error('event', String(e).slice(0, 200));
   }

@@ -13,12 +13,18 @@ interface Stats {
   totalUsers: number;
   days: Day[];
   tools: Record<string, number>;
+  registered: number;
+  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number }[];
 }
 
 const LABELS: Record<string, string> = {
   visit: 'Tashriflar',
   message_text: 'Yozma savollar',
   message_voice: 'Ovozli savollar',
+  signup: "Ro'yxatdan o'tish",
+  login: 'Qayta kirish',
+  bot_start: 'Botda /start',
+  doc_telegram: "Telegram'ga yuborilgan hujjat",
   agent_request: 'AI javoblari',
   agent_fallback: 'Zaxira javoblar',
   tool_open: 'Ochilgan vositalar',
@@ -29,6 +35,7 @@ const LABELS: Record<string, string> = {
   rate_limited: 'Cheklovga tushgan',
 };
 
+const fmt = (t: number) => (t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 const sum = (days: Day[], k: string) => days.reduce((a, d) => a + (d.events[k] || 0), 0);
 
 export default function Admin() {
@@ -86,9 +93,9 @@ export default function Admin() {
   const today = days[0];
   const max = Math.max(1, ...days.map((d) => d.activeUsers));
   const kpis = [
-    { label: 'Jami foydalanuvchilar', value: stats?.totalUsers ?? 0 },
+    { label: "Ro'yxatdan o'tgan (Telegram)", value: stats?.registered ?? 0 },
+    { label: 'Jami tashrif buyuruvchilar', value: stats?.totalUsers ?? 0 },
     { label: 'Bugun faol', value: today?.activeUsers ?? 0 },
-    { label: 'Bugun yangi', value: today?.newUsers ?? 0 },
     { label: "Savollar (14 kun)", value: sum(days, 'message_text') + sum(days, 'message_voice') },
     { label: 'Hujjatlar (14 kun)', value: sum(days, 'doc_download') + sum(days, 'doc_print') },
     { label: 'Advokatga (14 kun)', value: sum(days, 'lawyer_request') },
@@ -127,6 +134,45 @@ export default function Admin() {
             <p className="mt-1 font-display text-4xl font-bold tabular-nums">{k.value.toLocaleString('ru-RU')}</p>
           </div>
         ))}
+      </div>
+
+      <div className="card mt-5 overflow-x-auto p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
+          <Users className="h-5 w-5" /> Ro'yxatdan o'tgan foydalanuvchilar ({stats?.registered ?? 0})
+        </h2>
+        <table className="w-full min-w-[560px] text-left text-base">
+          <thead className="text-sm text-muted">
+            <tr>
+              <th className="py-1.5 font-medium">Ism</th>
+              <th className="font-medium">Telegram</th>
+              <th className="font-medium">Qayerdan</th>
+              <th className="font-medium">Ro'yxatdan o'tgan</th>
+              <th className="font-medium">Oxirgi faollik</th>
+              <th className="text-right font-medium">Harakatlar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(stats?.accounts ?? []).map((a) => (
+              <tr key={a.id} className="border-t border-sand/70">
+                <td className="py-2 font-semibold">{a.name || '—'}</td>
+                <td>
+                  {a.username ? (
+                    <a className="text-leaf underline" href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">
+                      @{a.username}
+                    </a>
+                  ) : (
+                    <span className="text-muted">ID {a.id}</span>
+                  )}
+                </td>
+                <td>{a.source === 'bot' ? 'Bot' : a.source === 'miniapp' ? 'Mini App' : 'Sayt'}</td>
+                <td className="tabular-nums">{fmt(a.firstSeen)}</td>
+                <td className="tabular-nums">{fmt(a.lastSeen)}</td>
+                <td className="text-right tabular-nums">{a.events}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!stats?.accounts?.length && <p className="py-3 text-muted">Hali hech kim ro'yxatdan o'tmagan.</p>}
       </div>
 
       <div className="card mt-5 p-5">

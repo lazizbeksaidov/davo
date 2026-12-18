@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronDown, Download, Printer, Send } from 'lucide-react';
-import { DOCUMENTS, docDate, type DocBody } from '../domain/documents';
+import { ChevronDown, Download, MapPin, Printer, Send } from 'lucide-react';
+import { DOCUMENTS, docDate, docFileName, renderDocHtml } from '../domain/documents';
+import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import type { Workspace } from '../store';
 import { Field } from './Field';
 import { track } from '../analytics';
@@ -22,33 +23,35 @@ function Txt({ s }: { s: string }) {
   );
 }
 
-function toHtml(d: DocBody) {
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return `<html><head><meta charset="utf-8"><style>body{font-family:'Times New Roman';font-size:14pt;line-height:1.5}.h{margin-left:55%}.c{text-align:center}p{text-indent:1.25cm;text-align:justify}</style></head><body>
-<div class="h">${d.header.filter(Boolean).map(esc).join('<br>')}</div><br>
-<p class="c"><b>${esc(d.title)}</b>${d.subtitle ? '<br>' + esc(d.subtitle) : ''}</p>
-${d.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
-<p>Yuqoridagilarga asosan, <b>SO'RAYMAN:</b></p>
-${d.requests.map((r, i) => `<p>${i + 1}. ${esc(r)}</p>`).join('')}
-<p><b>Ilovalar:</b></p>${d.attachments.map((a, i) => `<p>${i + 1}. ${esc(a)}</p>`).join('')}
-<br><p>Sana: ${docDate()} &nbsp;&nbsp;&nbsp;&nbsp; Imzo: ____________</p></body></html>`;
-}
-
 export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(t: string): void }) {
   const doc = DOCUMENTS[ws.id];
   const [open, setOpen] = useState(true);
+  const account = useAccount();
+  const [tgState, setTgState] = useState<'idle' | 'sending' | 'sent' | 'need_start' | 'error'>('idle');
   if (!doc) return null;
   const body = doc.render(ws.values);
   const missing = doc.fields.filter((f) => !f.optional && (ws.values[f.key] === undefined || ws.values[f.key] === ''));
 
   const download = () => {
     track('doc_download', ws.id);
-    const blob = new Blob(['\ufeff', toHtml(body)], { type: 'application/msword' });
+    const blob = new Blob(['\ufeff', renderDocHtml(body)], { type: 'application/msword' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${doc.title.replace(/[^\p{L}\d ]/gu, '').slice(0, 50)}.doc`;
+    a.download = docFileName(doc);
     a.click();
     URL.revokeObjectURL(a.href);
+  };
+
+  const sendToTelegram = async () => {
+    if (!account) return requestLogin("Arizani Telegram'ingizga yuborish uchun bir marta kiring.");
+    setTgState('sending');
+    try {
+      const res = await fetch('/api/send-doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: account.session, id: ws.id, values: ws.values }) });
+      if (res.status === 401) return requestLogin('Sessiya eskirgan. Qaytadan kiring.'), setTgState('idle');
+      setTgState(res.ok ? 'sent' : res.status === 409 ? 'need_start' : 'error');
+    } catch {
+      setTgState('error');
+    }
   };
 
   return (
@@ -114,10 +117,23 @@ export function DocumentView({ ws, onChange, onAsk }: { ws: Workspace; onChange(
           }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-ink px-5 py-4 text-lg font-bold sm:flex-none">
           <Printer className="h-5 w-5" /> PDF / chop etish
         </button>
+        <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#229ED9] px-5 py-4 text-lg font-bold text-white disabled:opacity-60 sm:flex-none">
+          <Send className="h-5 w-5" /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? "Telegram'ga yuborildi ✓" : "Telegram'ga yuborish"}
+        </button>
         <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-ink sm:flex-none">
-          <Send className="h-5 w-5" /> Qayerga topshiraman?
+          <MapPin className="h-5 w-5" /> Qayerga topshiraman?
         </button>
       </div>
+      {tgState === 'need_start' && (
+        <p className="rounded-2xl bg-gold-soft px-4 py-3 text-lg">
+          Bot sizga yoza olishi uchun avval uni ishga tushiring:{' '}
+          <a className="font-bold underline" href={`https://t.me/${BOT_USERNAME}?start=doc`} target="_blank" rel="noreferrer">
+            @{BOT_USERNAME} → Start
+          </a>
+          , keyin tugmani qayta bosing.
+        </p>
+      )}
+      {tgState === 'error' && <p className="rounded-2xl bg-coral/10 px-4 py-3 text-coral">Yuborib bo'lmadi. Hozircha Word faylni yuklab oling.</p>}
     </div>
   );
 }

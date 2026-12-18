@@ -1,0 +1,26 @@
+// Botni bir marta sozlash:  node scripts/telegram-setup.mjs
+// Webhook, menyu tugmasi (Mini App), buyruqlar va tavsif. Token faqat .env dan o'qiladi.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+
+const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
+const TOKEN = env.TELEGRAM_BOT_TOKEN;
+const APP_URL = env.APP_URL || 'https://davo-rho.vercel.app';
+if (!TOKEN) throw new Error('TELEGRAM_BOT_TOKEN .env da yo\'q');
+
+const secret = createHash('sha256').update(TOKEN + ':davo-webhook').digest('hex').slice(0, 48);
+const call = async (method, body) => {
+  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await res.json();
+  console.log(method.padEnd(24), j.ok ? 'ok' : `XATO: ${j.description}`);
+  return j;
+};
+
+await call('setWebhook', { url: `${APP_URL}/api/telegram`, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: true });
+await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Davo', web_app: { url: APP_URL } } });
+await call('setMyCommands', { commands: [{ command: 'start', description: 'Davoni ochish' }] });
+await call('setMyDescription', { description: "Huquqiy muammoingizni o'zbekcha ayting — Davo hisoblaydi, ariza yozadi va kerakli davlat xizmatiga yo'naltiradi.\n\nBu ma'lumot uchun, yuridik maslahat emas." });
+await call('setMyShortDescription', { short_description: "Ovozli huquqiy yordamchi: aliment, qarz, ish haqi, ijara. Hisoblaydi va ariza yozadi." });
+const info = await call('getWebhookInfo', {});
+console.log('webhook:', info.result?.url, '| kutayotgan:', info.result?.pending_update_count, '| oxirgi xato:', info.result?.last_error_message || 'yo\'q');

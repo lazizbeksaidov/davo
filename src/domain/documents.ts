@@ -202,3 +202,18 @@ export const DOCUMENTS: Record<string, DocTemplate> = Object.fromEntries(
 );
 
 export const docDate = today;
+
+/** Word ochadigan HTML (.doc) — brauzerda yuklab olish va Telegram'ga yuborish uchun bir xil */
+export function renderDocHtml(d: DocBody): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return `<html><head><meta charset="utf-8"><style>body{font-family:'Times New Roman';font-size:14pt;line-height:1.5}.h{margin-left:55%}.c{text-align:center}p{text-indent:1.25cm;text-align:justify}</style></head><body>
+<div class="h">${d.header.filter(Boolean).map(esc).join('<br>')}</div><br>
+<p class="c"><b>${esc(d.title)}</b>${d.subtitle ? '<br>' + esc(d.subtitle) : ''}</p>
+${d.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}
+<p>Yuqoridagilarga asosan, <b>SO'RAYMAN:</b></p>
+${d.requests.map((r, i) => `<p>${i + 1}. ${esc(r)}</p>`).join('')}
+<p><b>Ilovalar:</b></p>${d.attachments.map((a, i) => `<p>${i + 1}. ${esc(a)}</p>`).join('')}
+<br><p>Sana: ${docDate()} &nbsp;&nbsp;&nbsp;&nbsp; Imzo: ____________</p></body></html>`;
+}
+
+export const docFileName = (t: DocTemplate) => `${t.title.replace(/[^\p{L}\d ]/gu, '').slice(0, 50)}.doc`;

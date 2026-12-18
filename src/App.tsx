@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
-import { RotateCcw, ShieldCheck } from 'lucide-react';
+import { LogOut, RotateCcw, Send, ShieldCheck } from 'lucide-react';
+import { loginFromMiniApp, logout, useAccount } from './account';
+import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
 import { CategoryGrid, CategorySheet, type Category } from './components/Categories';
 import { Chat } from './components/Chat';
@@ -26,7 +28,15 @@ export default function App() {
   const { state, dispatch, send, toggleMic } = useAgent();
   const [cat, setCat] = useState<Category>();
   const session = state.messages.length > 0 || !!state.workspace;
-  useEffect(() => track('visit'), []);
+  const account = useAccount();
+  const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
+  useEffect(() => {
+    track('visit');
+    loginFromMiniApp();
+    const onLogin = (e: Event) => setLogin({ open: true, reason: (e as CustomEvent<string>).detail });
+    window.addEventListener('davo:login', onLogin);
+    return () => window.removeEventListener('davo:login', onLogin);
+  }, []);
 
   const open = (ws: Workspace) => {
     setCat(undefined);
@@ -50,11 +60,24 @@ export default function App() {
         <button type="button" onClick={reset} aria-label="Bosh sahifa">
           <Logo />
         </button>
-        {session && (
-          <button type="button" onClick={reset} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold transition hover:ring-2 hover:ring-leaf">
-            <RotateCcw className="h-4 w-4" /> Yangi savol
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {session && (
+            <button type="button" onClick={reset} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold transition hover:ring-2 hover:ring-leaf">
+              <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Yangi savol</span>
+            </button>
+          )}
+          {account ? (
+            <button type="button" onClick={() => confirm('Hisobdan chiqasizmi?') && logout()} title="Chiqish" className="glass inline-flex max-w-44 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 font-semibold">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-leaf to-ink text-sm text-white">{account.name.slice(0, 1).toUpperCase()}</span>
+              <span className="truncate">{account.name.split(' ')[0]}</span>
+              <LogOut className="h-4 w-4 shrink-0 text-muted" />
+            </button>
+          ) : (
+            <button type="button" onClick={() => setLogin({ open: true })} className="inline-flex items-center gap-2 rounded-full bg-[#229ED9] px-4 py-2 font-semibold text-white shadow-md transition hover:brightness-110">
+              <Send className="h-4 w-4" /> Kirish
+            </button>
+          )}
+        </div>
       </header>
 
       {!session ? (
@@ -146,6 +169,7 @@ export default function App() {
         </>
       )}
 
+      <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />
       <CategorySheet cat={cat} onClose={() => setCat(undefined)} onOpen={open} onAsk={ask} />
     </div>
   );
