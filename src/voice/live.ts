@@ -2,6 +2,7 @@
 // mikrofon → 16 kHz PCM oqimi; javob → 24 kHz PCM, navbat bilan ijro; gap bo'linsa ijro darhol to'xtaydi.
 import { uid } from '../analytics';
 import { getAccount } from '../account';
+import { StreamSpeaker, type SpeakerConfig } from './speaker';
 
 const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 const IN_RATE = 16_000;
@@ -102,6 +103,9 @@ export class LiveSession {
   private ended = false;
   private pending = new Float32Array(0);
   private dropAudio = false;
+  /** "Amaki" ovozi (ElevenLabs). Ulanmasa yoki uzilsa — Gemini'ning o'z ovozi eshittiriladi. */
+  private speaker?: StreamSpeaker;
+  private debug?: { voice: string; playedSec: number; chunks: number };
 
   constructor(private h: LiveHandlers) {}
 
@@ -125,7 +129,7 @@ export class LiveSession {
     const tokP = fetch('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session }) });
 
     const [mic, res] = await Promise.allSettled([micP, tokP]);
-    const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number }) : null;
+    const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; tts?: SpeakerConfig | null }) : null;
     if (tok) this.sid = tok.sid;
     // Avval limit tekshiriladi: vaqt tugagan bo'lsa, mikrofon ruxsatidan qat'i nazar shu aytiladi
     if (!tok && res.status === 'fulfilled' && res.value.status === 402) {
@@ -150,7 +154,16 @@ export class LiveSession {
       throw new LiveStartError('unavailable');
     }
 
-    await this.connect(tok.token, tok.model, opts.history ?? []);
+    // Ovoz kanali Gemini bilan bir vaqtda ochiladi; ulanmasa suhbat Gemini ovozida davom etadi
+    const speaker = tok.tts ? new StreamSpeaker(tok.tts, { onAudio: (f) => this.playFloat(f), onFail: () => (this.speaker = undefined) }) : undefined;
+    const [, spk] = await Promise.all([this.connect(tok.token, tok.model, opts.history ?? []), speaker ? speaker.connect().then(() => true, () => false) : false]);
+    if (this.ended) {
+      speaker?.close();
+      throw new LiveStartError('unavailable');
+    }
+    if (spk) this.speaker = speaker;
+    if (import.meta.env.DEV) (window as unknown as { __davoLive?: unknown }).__davoLive = this.debug = { voice: spk ? 'amaki' : 'gemini', playedSec: 0, chunks: 0 };
+    this.startGreeting(opts.history ?? []);
     await this.startMic();
 
     const endAt = Date.now() + tok.seconds * 1000;
@@ -163,7 +176,14 @@ export class LiveSession {
     this.h.onStatus('listening');
   }
 
-  private connect(token: string, model: string, history: { role: 'user' | 'assistant'; text: string }[]) {
+  /** Oldingi yozishmalarni kontekst sifatida beradi; suhbat yangi bo'lsa — model qisqa salom beradi */
+  private startGreeting(history: { role: 'user' | 'assistant'; text: string }[]) {
+    const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
+    if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
+    else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
+  }
+
+  private connect(token: string, model: string, _history: { role: 'user' | 'assistant'; text: string }[]) {
     return new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`${WS_URL}?access_token=${encodeURIComponent(token)}`);
       this.ws = ws;
@@ -185,9 +205,6 @@ export class LiveSession {
         }
         if (msg.setupComplete) {
           clearTimeout(fail);
-          const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
-          if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
-          else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
           resolve();
           return;
         }
@@ -202,18 +219,35 @@ export class LiveSession {
   private onMessage(msg: Record<string, any>) {
     const sc = msg.serverContent;
     if (sc) {
-      if (sc.interrupted) this.cutSpeech();
-      for (const p of sc.modelTurn?.parts ?? []) if (p.inlineData?.data && !this.dropAudio) this.play(p.inlineData.data);
-      if (sc.inputTranscription?.text) this.h.onUserText(sc.inputTranscription.text);
-      if (sc.outputTranscription?.text) this.h.onModelText(sc.outputTranscription.text);
+      if (sc.interrupted) {
+        this.speaker?.interrupt();
+        this.cutSpeech();
+      }
+      // Amaki ovozi ishlayotgan bo'lsa, Gemini'ning o'z ovozi eshittirilmaydi (faqat matni olinadi)
+      if (!this.speaker) for (const p of sc.modelTurn?.parts ?? []) if (p.inlineData?.data && !this.dropAudio) this.play(p.inlineData.data);
+      if (sc.inputTranscription?.text) {
+        // Foydalanuvchi Amaki gapirayotganda gapirib yubordi: ovozni to'xtatamiz
+        if (this.speaker && (this.sources.size || this.speaker.busy) && sc.inputTranscription.text.trim().length > 1) {
+          this.speaker.interrupt();
+          this.cutSpeech();
+          this.dropAudio = false;
+        }
+        this.h.onUserText(sc.inputTranscription.text);
+      }
+      if (sc.outputTranscription?.text) {
+        if (!this.dropAudio) this.speaker?.say(sc.outputTranscription.text);
+        this.h.onModelText(sc.outputTranscription.text);
+      }
+      if (sc.generationComplete || sc.turnComplete) this.speaker?.endTurn();
       if (sc.turnComplete) {
         this.dropAudio = false;
         this.h.onTurnDone();
-        if (!this.sources.size) this.h.onStatus('listening');
+        if (!this.sources.size && !this.speaker?.busy) this.h.onStatus('listening');
       }
     }
     const calls = msg.toolCall?.functionCalls as { id: string; name: string; args?: Record<string, unknown> }[] | undefined;
     if (calls?.length) {
+      this.speaker?.endTurn();
       this.h.onStatus('thinking');
       const functionResponses = calls.map((fc) => {
         let result: unknown;
@@ -257,11 +291,20 @@ export class LiveSession {
   }
 
   private play(b64: string) {
-    const ctx = this.outCtx!;
     const bytes = base64ToBytes(b64);
-    const f = pcm16ToFloat(new Int16Array(bytes.buffer, 0, bytes.length >> 1));
+    this.playFloat(pcm16ToFloat(new Int16Array(bytes.buffer, 0, bytes.length >> 1)));
+  }
+
+  /** 24 kHz ovoz bo'lagini navbatga qo'yadi (uzilishsiz ketma-ket ijro) */
+  private playFloat(f: Float32Array) {
+    if (this.ended || !f.length) return;
+    const ctx = this.outCtx!;
     const buf = ctx.createBuffer(1, f.length, OUT_RATE);
     buf.copyToChannel(f as Float32Array<ArrayBuffer>, 0);
+    if (this.debug) {
+      this.debug.playedSec += buf.duration;
+      this.debug.chunks++;
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
@@ -294,6 +337,7 @@ export class LiveSession {
 
   /** Suhbat davomida yozib yuborilgan matn */
   sendText(text: string) {
+    this.speaker?.interrupt();
     this.cutSpeech();
     this.dropAudio = false;
     this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } });
@@ -313,6 +357,7 @@ export class LiveSession {
     if (this.ended) return;
     this.ended = true;
     clearInterval(this.timer);
+    this.speaker?.close();
     this.cutSpeech();
     if (this.ownsStream) this.stream?.getTracks().forEach((t) => t.stop());
     this.micCtx?.close().catch(() => {});

@@ -61,3 +61,24 @@ describe('Live sozlamasi', () => {
     expect(text).toContain('yuridik maslahat emas');
   });
 });
+
+import { makePcmDecoder } from '../src/voice/speaker';
+
+describe('Amaki ovozi: PCM bo\'laklari', () => {
+  it('toq baytda uzilgan bo\'lak keyingisi bilan to\'g\'ri ulanadi', () => {
+    const pcm = new Int16Array([1000, -2000, 3000]);
+    const bytes = new Uint8Array(pcm.buffer);
+    const d = makePcmDecoder();
+    const a = d.decode(bytes.subarray(0, 3)); // 1 ta to'liq namuna + 1 bayt
+    const b = d.decode(bytes.subarray(3)); // qolgan 3 bayt
+    expect(a.length).toBe(1);
+    expect(b.length).toBe(2);
+    expect([...a, ...b].map((v) => Math.round(v * 0x8000))).toEqual([1000, -2000, 3000]);
+  });
+  it('reset qoldiq baytni tashlaydi', () => {
+    const d = makePcmDecoder();
+    d.decode(new Uint8Array([1, 2, 3]));
+    d.reset();
+    expect(d.decode(new Uint8Array([0, 0])).length).toBe(1);
+  });
+});

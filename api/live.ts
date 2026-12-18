@@ -2,7 +2,7 @@
 //   { action: 'start', uid, session? } → { token, model, sid, seconds, tier }  |  402 { error: 'limit' | 'busy', tier, left }
 //   { action: 'end', sid, uid, session? } → 204 (ishlatilmagan vaqt qaytariladi)
 //   { action: 'interest', session } → 204 (obunaga qiziqish)
-import { LIVE_MODEL, createLiveToken } from '../src/server/live.js';
+import { LIVE_MODEL, createLiveToken, createSpeakerToken } from '../src/server/live.js';
 import { allow, tooMany } from '../src/server/ratelimit.js';
 import { recordEvent, touchAccount } from '../src/server/store.js';
 import { verifySession } from '../src/server/telegram.js';
@@ -51,10 +51,10 @@ export async function POST(req: Request) {
     return json({ error: r.reason, tier: id.tier, left: r.left }, 402);
   }
   try {
-    const token = await createLiveToken(r.granted);
+    const [token, tts] = await Promise.all([createLiveToken(r.granted), createSpeakerToken()]);
     recordEvent('live_start', { uid, detail: id.tier }).catch(() => {});
     if (tgId) touchAccount(tgId).catch(() => {});
-    return json({ token, model: LIVE_MODEL, sid: r.sid, seconds: r.granted, tier: id.tier });
+    return json({ token, model: LIVE_MODEL, sid: r.sid, seconds: r.granted, tier: id.tier, tts });
   } catch (e) {
     console.error(String(e).slice(0, 300));
     await releaseVoice(r.sid, id.who, true).catch(() => {});

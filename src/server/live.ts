@@ -14,6 +14,7 @@ const LIVE_RULES = `
 
 JONLI SUHBAT QOIDALARI (bu ovozli suhbat, javobing darhol ovoz bilan aytiladi):
 - Juda qisqa gapir: 1-2 gap. Raqamlarni tabiiy ayt ("bir million olti yuz oltmish olti ming so'm").
+- AVVAL vositani och, KEYIN gapir: muammo turi ma'lum bo'lishi bilan mos vositani bilgan qiymatlaring bilan darhol chaqir, yetishmayotganini shundan keyin so'ra. Vositasiz faqat savol berib o'tirma.
 - Vosita chaqirganingda foydalanuvchi uni ekranda ko'radi: "ekranda ochdim" deb ayt, natijani qisqa ayt.
 - Foydalanuvchi gapingni bo'lsa, to'xta va tingla.
 - Tushunmagan bo'lsang, taxmin qilma — qisqa qilib qayta so'ra.
@@ -62,4 +63,19 @@ export async function createLiveToken(seconds: number): Promise<string> {
     }
   }
   throw new Error(`live token: ${lastErr}`);
+}
+
+/** "Amaki" ovozi uchun ElevenLabs bir martalik tokeni (asosiy kalit brauzerga chiqmaydi). Olinmasa — null: Gemini o'z ovozida gapiradi. */
+export async function createSpeakerToken(): Promise<{ token: string; voice: string; model: string } | null> {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key || process.env.LIVE_VOICE === 'gemini') return null;
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/single-use-token/ttd_websocket', { method: 'POST', signal: AbortSignal.timeout(4000), headers: { 'xi-api-key': key } });
+    if (!res.ok) return null;
+    const token = (await res.json()).token;
+    if (typeof token !== 'string') return null;
+    return { token, voice: process.env.ELEVENLABS_VOICE_ID || '3g40VN0XUbQEzYe1O6Br', model: process.env.ELEVENLABS_MODEL || 'eleven_v4_turbo' };
+  } catch {
+    return null;
+  }
 }
