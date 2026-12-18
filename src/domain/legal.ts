@@ -23,4 +23,5 @@ export const SRC = {
 
 export const DISCLAIMER = "Bu ma'lumot uchun, yuridik maslahat emas.";
 
-export const som = (n: number) => `${Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ')} so'm`;
+// Minglik ajratgich oddiy probel bo'lsin (uzilmas probel matn qidiruvi va nusxalashda xalaqit beradi)
+export const som = (n: number) => `${Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0\u202f,]/g, ' ')} so'm`;

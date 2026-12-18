@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Telegram va baza o'rniga xotiradagi soxta nusxalar: bot mantiqi haqiqiy xizmatlarsiz tekshiriladi
+const sent: { method: string; body: Record<string, any> }[] = [];
+const db = {
+  accounts: new Map<number, Record<string, any>>(),
+  payments: new Map<string, Record<string, any>>(),
+  receipts: new Set<string>(),
+  admins: [900] as number[],
+};
+
+vi.mock('../src/server/telegram.js', () => ({
+  APP_URL: 'https://example.test',
+  tg: vi.fn(async (method: string, body: Record<string, any>) => {
+    sent.push({ method, body });
+    return { ok: true };
+  }),
+  tgDownload: vi.fn(async (fileId: string) => new TextEncoder().encode('bytes-of-' + fileId)),
+}));
+vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
+vi.mock('../src/server/billing.js', async (orig) => {
+  const real = await orig<typeof import('../src/server/billing')>();
+  let n = 0;
+  return {
+    ...real,
+    adminIds: async () => db.admins,
+    getAccount: async (id: number) => db.accounts.get(id),
+    setAwaiting: async (id: number, on: boolean) => void db.accounts.set(id, { ...db.accounts.get(id), awaitingReceipt: on ? Date.now() : null }),
+    claimAdmin: async (code: string, id: number) => (code === 'a'.repeat(24) ? (db.admins.push(id), true) : false),
+    createPayment: async (p: any) => {
+      if (p.keys.some((k: string) => db.receipts.has(k))) return { ok: false, reason: 'duplicate' };
+      p.keys.forEach((k: string) => db.receipts.add(k));
+      const payment = { id: String(++n).padStart(12, '0'), tgId: p.tgId, name: p.name, username: p.username, amount: real.SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
+      db.payments.set(payment.id, payment);
+      return { ok: true, payment };
+    },
+    decidePayment: async (id: string, approve: boolean, adminId: number) => {
+      const p = db.payments.get(id);
+      if (!p) return null;
+      if (p.status !== 'pending') return { payment: p, changed: false };
+      Object.assign(p, { status: approve ? 'approved' : 'rejected', decidedBy: adminId });
+      if (!approve) return { payment: p, changed: true };
+      const proUntil = real.extendUntil(db.accounts.get(p.tgId)?.proUntil, Date.now());
+      db.accounts.set(p.tgId, { ...db.accounts.get(p.tgId), plan: 'pro', proUntil });
+      return { payment: p, changed: true, proUntil };
+    },
+    pendingPayments: async () => [...db.payments.values()].filter((p) => p.status === 'pending'),
+    billingSummary: async () => ({ pending: 1, subscribers: 0, revenue14d: 0, paid14d: 0, registered: 2, recent: [] }),
+  };
+});
+
+const { handleUpdate, parseDecision, subscriptionText, accountText } = await import('../src/server/bot');
+const { extendUntil, isPro, awaiting, contentKey, fileKey } = await import('../src/server/billing');
+
+type U = { id: number; first_name: string; username?: string };
+const user: U = { id: 101, first_name: 'Nodira', username: 'nodira' };
+const msg = (extra: Record<string, any>, from: U = user) => ({ message: { message_id: 1, chat: { id: from.id, type: 'private' }, from, ...extra } });
+const cb = (data: string, from: U = user) => ({ callback_query: { id: 'c1', from, data, message: { message_id: 7, chat: { id: from.id, type: 'private' } } } });
+const lastText = () => [...sent].reverse().find((s) => s.method === 'sendMessage')?.body.text as string;
+
+beforeEach(() => {
+  sent.length = 0;
+  db.accounts.clear();
+  db.payments.clear();
+  db.receipts.clear();
+  db.admins = [900];
+  process.env.PAY_CARD = '0000 1111 2222 3333';
+  process.env.PAY_OWNER = 'Test Egasi';
+});
+
+describe('sof hisob-kitob', () => {
+  const DAY = 86_400_000;
+  it('yangi obuna: bugundan 30 kun', () => expect(extendUntil(undefined, 1000)).toBe(1000 + 30 * DAY));
+  it('amaldagi obuna ustiga qo\'shiladi', () => expect(extendUntil(5000 + 10 * DAY, 5000)).toBe(5000 + 40 * DAY));
+  it("muddati o'tgan obuna bugundan hisoblanadi", () => expect(extendUntil(100, 5000)).toBe(5000 + 30 * DAY));
+  it('isPro muddatga qaraydi', () => {
+    expect(isPro({ plan: 'pro', proUntil: 2000 }, 1000)).toBe(true);
+    expect(isPro({ plan: 'pro', proUntil: 500 }, 1000)).toBe(false);
+    expect(isPro(undefined, 1000)).toBe(false);
+  });
+  it('chek 48 soat ichida kutiladi', () => {
+    expect(awaiting(Date.now() - 3_600_000)).toBe(true);
+    expect(awaiting(Date.now() - 49 * 3_600_000)).toBe(false);
+    expect(awaiting(undefined)).toBe(false);
+  });
+  it('bir xil fayl tarkibi — bir xil kalit', () => {
+    expect(contentKey(new Uint8Array([1, 2, 3]))).toBe(contentKey(new Uint8Array([1, 2, 3])));
+    expect(contentKey(new Uint8Array([1, 2, 3]))).not.toBe(contentKey(new Uint8Array([1, 2, 4])));
+    expect(fileKey('AQAD/../x')).toBe('f_AQADx');
+  });
+  it('tugma ma\'lumoti qat\'iy tekshiriladi', () => {
+    expect(parseDecision('pay:ok:0123456789ab')).toEqual({ approve: true, id: '0123456789ab' });
+    expect(parseDecision('pay:no:0123456789ab')).toEqual({ approve: false, id: '0123456789ab' });
+    expect(parseDecision('pay:ok:../../x')).toBeNull();
+    expect(parseDecision(undefined)).toBeNull();
+  });
+  it('matnlar: karta, narx, holat', () => {
+    expect(subscriptionText('8600 0000', 'A B')).toContain('<code>8600 0000</code>');
+    expect(subscriptionText('8600 0000', 'A B')).toContain("29 000 so'm");
+    expect(subscriptionText('', '')).toContain('ulanmagan');
+    expect(accountText({ plan: 'pro', proUntil: Date.UTC(2027, 0, 17, 12) }, Date.UTC(2026, 11, 18))).toContain('17.01.2027');
+    expect(accountText(undefined)).toContain("yo'q");
+  });
+});
+
+describe('bot oqimi', () => {
+  it('/start — salom va uchta tugma', async () => {
+    await handleUpdate(msg({ text: '/start' }));
+    expect(lastText()).toContain('Davo');
+    expect(JSON.stringify(sent[0].body.reply_markup)).toContain('Obuna');
+  });
+
+  it("Obuna → karta ko'rsatiladi va chek kutiladi", async () => {
+    await handleUpdate(cb('sub'));
+    expect(lastText()).toContain('0000 1111 2222 3333');
+    expect(awaiting(db.accounts.get(101)?.awaitingReceipt)).toBe(true);
+  });
+
+  it("Obuna bosilmagan bo'lsa, rasm chek sifatida qabul qilinmaydi", async () => {
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    expect(lastText()).toContain('Obuna');
+    expect(db.payments.size).toBe(0);
+  });
+
+  it('chek → adminga tugmalar bilan boradi → tasdiqlansa obuna yoqiladi', async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'small', file_unique_id: 'Us' }, { file_id: 'F1', file_unique_id: 'U1' }] }));
+    const toAdmin = sent.find((s) => s.method === 'sendPhoto')!;
+    expect(toAdmin.body.chat_id).toBe(900);
+    expect(toAdmin.body.photo).toBe('F1'); // eng katta o'lcham
+    expect(lastText()).toContain('qabul qilindi');
+    const id = [...db.payments.keys()][0];
+
+    sent.length = 0;
+    await handleUpdate(cb(`pay:ok:${id}`, { id: 900, first_name: 'Admin', username: 'admin' }));
+    expect(db.accounts.get(101)?.plan).toBe('pro');
+    expect(sent.some((s) => s.method === 'editMessageCaption' && String(s.body.caption).includes('Tasdiqlandi'))).toBe(true);
+    const toUser = sent.find((s) => s.method === 'sendMessage' && s.body.chat_id === 101)!;
+    expect(toUser.body.text).toContain('tasdiqlandi');
+  });
+
+  it('bir xil chek ikkinchi marta qabul qilinmaydi (boshqa odam yuborsa ham)', async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    const other = { id: 202, first_name: 'Boshqa', username: 'b' };
+    await handleUpdate(cb('sub', other));
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1-forwarded' }] }, other)); // ID boshqa, tarkib bir xil
+    expect(lastText()).toContain('oldin yuborilgan');
+    expect(db.payments.size).toBe(1);
+  });
+
+  it("admin bo'lmagan odam to'lovni tasdiqlay olmaydi", async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    const id = [...db.payments.keys()][0];
+    sent.length = 0;
+    await handleUpdate(cb(`pay:ok:${id}`)); // foydalanuvchining o'zi bosmoqchi
+    expect(db.payments.get(id)!.status).toBe('pending');
+    expect(sent[0].body.text).toContain("Ruxsat yo'q");
+  });
+
+  it('rad etilsa foydalanuvchiga xabar boradi, ikkinchi bosish hech narsani o\'zgartirmaydi', async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
+    const id = [...db.payments.keys()][0];
+    const admin = { id: 900, first_name: 'Admin' };
+    await handleUpdate(cb(`pay:no:${id}`, admin));
+    expect(db.payments.get(id)!.status).toBe('rejected');
+    expect(db.accounts.get(101)?.plan).toBeUndefined();
+    sent.length = 0;
+    await handleUpdate(cb(`pay:ok:${id}`, admin));
+    expect(db.payments.get(id)!.status).toBe('rejected');
+    expect(sent.some((s) => s.method === 'answerCallbackQuery' && String(s.body.text).includes('Oldin rad'))).toBe(true);
+  });
+
+  it('/admin faqat adminga ochiladi; bir martalik havola admin qiladi', async () => {
+    await handleUpdate(msg({ text: '/admin' }));
+    expect(lastText()).toContain('faqat admin');
+    await handleUpdate(msg({ text: '/start adm_' + 'a'.repeat(24) }));
+    expect(lastText()).toContain('adminisiz');
+    await handleUpdate(msg({ text: '/admin' }));
+    expect(lastText()).toContain('Kutayotgan');
+  });
+
+  it("guruhdagi xabarlarga javob bermaydi", async () => {
+    await handleUpdate({ message: { message_id: 1, chat: { id: -5, type: 'group' }, from: user, text: '/start' } });
+    expect(sent.length).toBe(0);
+  });
+});

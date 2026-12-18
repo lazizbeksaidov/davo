@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Send, X } from 'lucide-react';
-import { getAccount, requestLogin } from '../account';
+import { BOT_USERNAME, getAccount, requestLogin } from '../account';
 import { api, uid } from '../analytics';
 import type { Paywall } from '../store';
 
@@ -52,16 +52,19 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
                 <p className="text-lg text-ink/80">
                   Davo obunasi — oyiga {PRICE}: har kuni 30 daqiqagacha jonli suhbat. Yozib so'rash, kalkulyatorlar va arizalar bepul qoladi.
                 </p>
-                {sent ? (
-                  <p className="mt-5 flex items-center gap-2 rounded-2xl bg-mint px-4 py-3 text-lg font-semibold">
-                    <Check className="h-5 w-5 text-leaf" /> So'rovingiz qabul qilindi. To'lov ulangach, Telegram orqali xabar beramiz.
-                  </p>
-                ) : (
-                  <button type="button" onClick={interest} className="mt-5 w-full rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e]">
-                    Obuna bo'lmoqchiman
-                  </button>
-                )}
-                <p className="mt-3 text-sm text-muted">To'lov hozircha ulanmagan: tugma faqat so'rov qoldiradi, pul yechilmaydi.</p>
+                <a
+                  href={`https://t.me/${BOT_USERNAME}?start=sub`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={interest}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e]"
+                >
+                  <Send className="h-5 w-5" /> Obunani Telegram'da yoqish
+                </a>
+                <p className="mt-3 text-sm text-muted">
+                  {sent ? <><Check className="mr-1 inline h-4 w-4 text-leaf" />Bot ochildi: u yerda karta raqami va keyingi qadam yozilgan. </> : null}
+                  To'lov kartaga o'tkazma orqali: chekni botga yuborasiz, tekshirilgach obuna yoqiladi.
+                </p>
               </>
             )}
 

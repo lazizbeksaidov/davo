@@ -102,3 +102,18 @@ export async function tg(method: string, body: Record<string, unknown> | FormDat
 }
 
 export const displayName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || 'Foydalanuvchi';
+
+/** Telegram'dagi faylni yuklab oladi (chek rasmi tarkibini solishtirish uchun). Katta yoki olinmasa — null. */
+export async function tgDownload(fileId: string, maxBytes = 6 * 1024 * 1024): Promise<Uint8Array | null> {
+  try {
+    const meta = (await tg('getFile', { file_id: fileId })) as { ok: boolean; result?: { file_path?: string; file_size?: number } };
+    const path = meta.result?.file_path;
+    if (!meta.ok || !path || (meta.result?.file_size ?? 0) > maxBytes) return null;
+    const res = await fetch(`https://api.telegram.org/file/bot${botToken()}/${path}`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.length <= maxBytes ? buf : null;
+  } catch {
+    return null;
+  }
+}

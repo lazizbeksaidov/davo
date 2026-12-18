@@ -25,8 +25,9 @@ export interface Identity {
 export async function identify(tgId: number | null, uid: string | undefined): Promise<Identity | null> {
   if (tgId) {
     const d = await getDb();
-    const plan = d ? ((await d.doc(`accounts/${tgId}`).get()).get('plan') as string | undefined) : undefined;
-    if (plan === 'pro') return { who: `tg_${tgId}_${toshkentDay()}`, tier: 'pro', limit: QUOTA.proDailySec };
+    const acc = d ? ((await d.doc(`accounts/${tgId}`).get()).data() as { plan?: string; proUntil?: number } | undefined) : undefined;
+    // Obuna muddati o'tgan bo'lsa, foydalanuvchi oddiy tarifga qaytadi
+    if (acc?.plan === 'pro' && (acc.proUntil || 0) > Date.now()) return { who: `tg_${tgId}_${toshkentDay()}`, tier: 'pro', limit: QUOTA.proDailySec };
     return { who: `tg_${tgId}`, tier: 'user', limit: QUOTA.userSec };
   }
   if (uid && /^[a-z0-9-]{8,64}$/i.test(uid)) return { who: `anon_${uid}`, tier: 'guest', limit: QUOTA.guestSec };

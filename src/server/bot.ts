@@ -1,0 +1,185 @@
+// Telegram bot mantiqi. Bot — kirish eshigi va to'lov kanali:
+//   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
+//   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
+import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment } from './billing.js';
+import { recordEvent, upsertAccount } from './store.js';
+import { APP_URL, tg, tgDownload } from './telegram.js';
+import { DISCLAIMER } from '../domain/legal.js';
+
+interface TgUser {
+  id: number;
+  is_bot?: boolean;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+interface TgMessage {
+  message_id: number;
+  chat: { id: number; type: string };
+  from?: TgUser;
+  text?: string;
+  photo?: { file_id: string; file_unique_id: string; file_size?: number }[];
+  document?: { file_id: string; file_unique_id: string; mime_type?: string; file_size?: number };
+}
+export interface Update {
+  message?: TgMessage;
+  callback_query?: { id: string; from: TgUser; data?: string; message?: TgMessage };
+}
+
+const PAY_CARD = () => (process.env.PAY_CARD || '').trim();
+const PAY_OWNER = () => (process.env.PAY_OWNER || '').trim();
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const fullName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || `ID ${u.id}`;
+
+const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
+
+const WELCOME =
+  "Assalomu alaykum! Men Davo — huquqiy muammoda yordam beradigan ovozli yordamchiman.\n\n" +
+  "Muammoingizni o'zbekcha ayting: hisoblab beraman, ariza yozaman va kerakli davlat xizmatiga yo'naltiraman.\n\n" +
+  `Boshlash uchun pastdagi tugmani bosing 👇\n\n${DISCLAIMER}`;
+
+// ---------- matnlar (test qilinadi) ----------
+
+export function subscriptionText(card: string, owner: string): string {
+  if (!card)
+    return "⭐ <b>Davo obunasi</b>\n\nTo'lov hozircha ulanmagan. So'rovingizni qayd etdik — ulanishi bilan shu yerda xabar beramiz.";
+  return (
+    `⭐ <b>Davo obunasi — ${formatSum(SUB_PRICE)} / ${SUB_DAYS} kun</b>\n\n` +
+    "• Har kuni 30 daqiqagacha jonli ovozli suhbat\n• Savollar va arizalar cheklovsiz\n\n" +
+    `<b>To'lash:</b>\n1. Shu kartaga ${formatSum(SUB_PRICE)} o'tkazing:\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
+    "2. Chek rasmini (skrinshot) shu yerga yuboring.\n\nChekni tekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida."
+  );
+}
+
+export function accountText(acc: { plan?: string; proUntil?: number } | undefined, now = Date.now()): string {
+  return isPro(acc, now)
+    ? `👤 <b>Hisobingiz</b>\n\nObuna: faol ✅\nAmal qilish muddati: ${formatDate(acc!.proUntil!)} gacha.`
+    : "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\nJonli ovozli suhbat va cheklovsiz savollar uchun obunani yoqing.";
+}
+
+export function adminCaption(p: Payment): string {
+  const who = `${esc(p.name)}${p.username ? ` (@${esc(p.username)})` : ''} · ID ${p.tgId}`;
+  const state = p.status === 'approved' ? '\n\n✅ <b>Tasdiqlandi</b>' : p.status === 'rejected' ? '\n\n❌ <b>Rad etildi</b>' : '';
+  return `💳 <b>Obuna to'lovi</b>\n${who}\nSumma: ${formatSum(p.amount)}\nChek №${p.id}${state}`;
+}
+
+export const decisionKeyboard = (id: string) => ({ inline_keyboard: [[{ text: '✅ Tasdiqlash', callback_data: `pay:ok:${id}` }, { text: '❌ Rad etish', callback_data: `pay:no:${id}` }]] });
+
+export function parseDecision(data: string | undefined): { approve: boolean; id: string } | null {
+  const m = /^pay:(ok|no):([0-9a-f]{12})$/.exec(data || '');
+  return m ? { approve: m[1] === 'ok', id: m[2] } : null;
+}
+
+// ---------- yuborish ----------
+
+const say = (chatId: number, text: string, extra: Record<string, unknown> = {}) => tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+
+async function sendReceiptToAdmins(p: Payment) {
+  const admins = await adminIds();
+  for (const admin of admins) {
+    const base = { chat_id: admin, caption: adminCaption(p), parse_mode: 'HTML', reply_markup: decisionKeyboard(p.id) };
+    await tg(p.isPhoto ? 'sendPhoto' : 'sendDocument', p.isPhoto ? { ...base, photo: p.fileId } : { ...base, document: p.fileId });
+  }
+  return admins.length;
+}
+
+// ---------- foydalanuvchi oqimi ----------
+
+async function showSubscription(chatId: number, user: TgUser) {
+  if (isPro(await getAccount(user.id))) return say(chatId, accountText(await getAccount(user.id)), { reply_markup: mainKeyboard });
+  await setAwaiting(user.id, !!PAY_CARD());
+  if (!PAY_CARD()) await recordEvent('sub_interest');
+  return say(chatId, subscriptionText(PAY_CARD(), PAY_OWNER()));
+}
+
+async function onReceipt(msg: TgMessage, user: TgUser) {
+  const acc = await getAccount(user.id);
+  if (!awaiting(acc?.awaitingReceipt ?? undefined)) return say(msg.chat.id, "Chek yuborish uchun avval «⭐ Obuna» tugmasini bosing.", { reply_markup: mainKeyboard });
+  const photo = msg.photo?.[msg.photo.length - 1];
+  const file = photo ?? msg.document!;
+  if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return say(msg.chat.id, 'Chekni rasm yoki PDF ko\'rinishida yuboring.');
+  const bytes = await tgDownload(file.file_id);
+  const keys = [fileKey(file.file_unique_id), ...(bytes ? [contentKey(bytes)] : [])];
+  const r = await createPayment({ tgId: user.id, name: fullName(user), username: user.username ?? null, fileId: file.file_id, isPhoto: !!photo, keys });
+  if (!r.ok) {
+    return say(msg.chat.id, r.reason === 'duplicate' ? "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring." : "Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.");
+  }
+  const sent = await sendReceiptToAdmins(r.payment);
+  if (!sent) console.error('bot: admin sozlanmagan, to\'lov kutmoqda', r.payment.id);
+  return say(msg.chat.id, `Chek qabul qilindi ✅ (№${r.payment.id})\nTekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida. Natijasini shu yerga yozamiz.`);
+}
+
+// ---------- admin oqimi ----------
+
+async function onDecision(cb: NonNullable<Update['callback_query']>, d: { approve: boolean; id: string }) {
+  const r = await decidePayment(d.id, d.approve, cb.from.id);
+  if (!r) return tg('answerCallbackQuery', { callback_query_id: cb.id, text: "To'lov topilmadi", show_alert: true });
+  const p = r.payment;
+  if (cb.message) await tg('editMessageCaption', { chat_id: cb.message.chat.id, message_id: cb.message.message_id, caption: adminCaption(p), parse_mode: 'HTML' });
+  if (!r.changed) return tg('answerCallbackQuery', { callback_query_id: cb.id, text: p.status === 'approved' ? 'Oldin tasdiqlangan' : 'Oldin rad etilgan' });
+  await tg('answerCallbackQuery', { callback_query_id: cb.id, text: d.approve ? 'Tasdiqlandi' : 'Rad etildi' });
+  if (d.approve)
+    return say(p.tgId, `To'lovingiz tasdiqlandi ✅\nDavo obunasi ${formatDate(r.proUntil!)} gacha faol. Endi har kuni 30 daqiqagacha jonli suhbat ochiq.`, { reply_markup: mainKeyboard });
+  return say(p.tgId, `To'lov topilmadi ❌ (chek №${p.id}).\nKartaga o'tkazma tushmagan ko'rinadi. To'lagan bo'lsangiz, to'g'ri chekni qayta yuboring.`);
+}
+
+async function showAdmin(chatId: number) {
+  const s = await billingSummary();
+  const text =
+    `🛠 <b>Davo admin</b>\n\nKutayotgan to'lovlar: <b>${s.pending}</b>\nFaol obunachilar: <b>${s.subscribers}</b>\n` +
+    `Ro'yxatdan o'tganlar: <b>${s.registered}</b>\nTushum (14 kun): <b>${formatSum(s.revenue14d)}</b> · ${s.paid14d} ta to'lov`;
+  return say(chatId, text, { reply_markup: { inline_keyboard: [[{ text: `💳 To'lovlar navbati (${s.pending})`, callback_data: 'adm:queue' }], [{ text: '📊 Statistika', url: `${APP_URL}/admin` }]] } });
+}
+
+async function showQueue(chatId: number) {
+  const list = await pendingPayments(10);
+  if (!list.length) return say(chatId, "Kutayotgan to'lov yo'q ✅");
+  for (const p of list) {
+    const base = { chat_id: chatId, caption: adminCaption(p), parse_mode: 'HTML', reply_markup: decisionKeyboard(p.id) };
+    await tg(p.isPhoto ? 'sendPhoto' : 'sendDocument', p.isPhoto ? { ...base, photo: p.fileId } : { ...base, document: p.fileId });
+  }
+}
+
+// ---------- kirish nuqtasi ----------
+
+export async function handleUpdate(u: Update): Promise<void> {
+  const cb = u.callback_query;
+  if (cb) {
+    const chatId = cb.message?.chat.id ?? cb.from.id;
+    const decision = parseDecision(cb.data);
+    const isAdmin = (decision || cb.data?.startsWith('adm:')) ? (await adminIds()).includes(cb.from.id) : false;
+    if (decision) return void (isAdmin ? await onDecision(cb, decision) : await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Ruxsat yo\'q', show_alert: true }));
+    await tg('answerCallbackQuery', { callback_query_id: cb.id });
+    if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from));
+    if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
+    if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
+    return;
+  }
+
+  const msg = u.message;
+  if (!msg || msg.chat.type !== 'private' || !msg.from || msg.from.is_bot) return;
+  const user = msg.from;
+  const text = (msg.text || '').trim();
+
+  if (text.startsWith('/start')) {
+    await upsertAccount(user, 'bot');
+    await recordEvent('bot_start');
+    const param = text.split(/\s+/)[1] || '';
+    if (param.startsWith('adm_')) {
+      const ok = await claimAdmin(param.slice(4), user.id);
+      return void (await say(msg.chat.id, ok ? "Siz endi Davo adminisiz ✅\nTo'lov cheklari shu yerga keladi. Boshqaruv: /admin" : "Havola eskirgan yoki noto'g'ri."));
+    }
+    if (param === 'sub') return void (await showSubscription(msg.chat.id, user));
+    return void (await say(msg.chat.id, WELCOME, { reply_markup: mainKeyboard }));
+  }
+  if (text === '/obuna') return void (await showSubscription(msg.chat.id, user));
+  if (text === '/hisob') return void (await say(msg.chat.id, accountText(await getAccount(user.id)), { reply_markup: mainKeyboard }));
+  if (text === '/admin') {
+    if ((await adminIds()).includes(user.id)) return void (await showAdmin(msg.chat.id));
+    return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
+  }
+  if (msg.photo?.length || msg.document) return void (await onReceipt(msg, user));
+
+  await say(msg.chat.id, "Savolingizni Davo ilovasida ovoz bilan yoki yozib ayting — u yerda hisoblab, ariza tayyorlab beraman.", { reply_markup: mainKeyboard });
+}

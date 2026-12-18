@@ -14,6 +14,7 @@ interface Stats {
   totalUsers: number;
   days: Day[];
   tools: Record<string, number>;
+  billing?: { pending: number; subscribers: number; revenue14d: number; paid14d: number; recent: { id: string; name: string; username: string | null; amount: number; status: string; createdAt: number }[] };
   registered: number;
   accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number; wantsPro: boolean; plan: string | null }[];
 }
@@ -35,6 +36,7 @@ const LABELS: Record<string, string> = {
   lawyer_request: 'Advokatga so\'rov',
   rate_limited: 'Cheklovga tushgan',
   stt_fail: 'Ovoz tanilmadi',
+  payment: "Tasdiqlangan to'lovlar",
   live_start: 'Jonli suhbatlar',
   live_limit: 'Bepul vaqt tugadi',
   sub_interest: "Obuna so'rovlari",
@@ -104,6 +106,9 @@ export default function Admin() {
     { label: "Savollar (14 kun)", value: sum(days, 'message_text') + sum(days, 'message_voice') },
     { label: 'Hujjatlar (14 kun)', value: sum(days, 'doc_download') + sum(days, 'doc_print') },
     { label: 'Jonli suhbat, daqiqa (14 kun)', value: Math.round(days.reduce((a, d) => a + (d.voiceSec || 0), 0) / 60) },
+    { label: "Tushum, so'm (14 kun)", value: stats?.billing?.revenue14d ?? 0 },
+    { label: 'Faol obunachilar', value: stats?.billing?.subscribers ?? 0 },
+    { label: "Kutayotgan to'lovlar", value: stats?.billing?.pending ?? 0 },
     { label: "Obuna so'rovlari (14 kun)", value: sum(days, 'sub_interest') },
   ];
 
@@ -183,6 +188,36 @@ export default function Admin() {
           </tbody>
         </table>
         {!stats?.accounts?.length && <p className="py-3 text-muted">Hali hech kim ro'yxatdan o'tmagan.</p>}
+      </div>
+
+      <div className="card mt-5 overflow-x-auto p-5">
+        <h2 className="mb-3 text-lg font-bold">To'lovlar ({stats?.billing?.recent.length ?? 0})</h2>
+        <table className="w-full min-w-[520px] text-left text-base">
+          <thead className="text-sm text-muted">
+            <tr>
+              <th className="py-1.5 font-medium">Chek №</th>
+              <th className="font-medium">Kim</th>
+              <th className="font-medium">Summa</th>
+              <th className="font-medium">Holat</th>
+              <th className="font-medium">Vaqt</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(stats?.billing?.recent ?? []).map((p) => (
+              <tr key={p.id} className="border-t border-sand/70">
+                <td className="py-2 font-mono text-sm">{p.id}</td>
+                <td>
+                  {p.name}
+                  {p.username && <span className="text-muted"> @{p.username}</span>}
+                </td>
+                <td className="tabular-nums">{p.amount.toLocaleString('ru-RU')}</td>
+                <td>{p.status === 'approved' ? '✅ Tasdiqlangan' : p.status === 'rejected' ? '❌ Rad etilgan' : '⏳ Kutmoqda'}</td>
+                <td className="tabular-nums">{fmt(p.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!stats?.billing?.recent.length && <p className="py-3 text-muted">Hali to'lov yo'q. Cheklar Telegram botda tasdiqlanadi (/admin).</p>}
       </div>
 
       <div className="card mt-5 p-5">

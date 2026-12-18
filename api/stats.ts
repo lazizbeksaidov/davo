@@ -1,6 +1,7 @@
 // GET /api/stats — admin statistika. Sarlavhada X-Admin-Token = ADMIN_TOKEN bo'lishi shart.
 // ?public=1 — hamma ko'ra oladigan qisqa raqamlar (bosh sahifa uchun).
 import { timingSafeEqual } from 'node:crypto';
+import { billingSummary } from '../src/server/billing.js';
 import { readStats } from '../src/server/store.js';
 import { allow } from '../src/server/ratelimit.js';
 
@@ -17,7 +18,10 @@ export async function GET(req: Request) {
   const given = req.headers.get('x-admin-token') || '';
   if (!token || !same(given, token)) return Response.json({ error: 'unauthorized' }, { status: 401 });
   try {
-    return Response.json(await readStats(14), { headers: { 'Cache-Control': 'no-store' } });
+    const [stats, billing] = await Promise.all([readStats(14), billingSummary()]);
+    // Chek fayllari ID'si panelga kerak emas
+    const payments = billing.recent.map(({ fileId: _f, ...p }) => p);
+    return Response.json({ ...stats, billing: { ...billing, recent: payments } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     console.error('stats', String(e).slice(0, 200));
     return Response.json({ error: 'stats failed' }, { status: 500 });

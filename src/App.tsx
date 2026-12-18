@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
 import { LogOut, Moon, RotateCcw, Send, ShieldCheck, Sun } from 'lucide-react';
-import { loginFromMiniApp, logout, useAccount } from './account';
+import { loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
 import { CategoryGrid, CategorySheet, type Category } from './components/Categories';
@@ -35,10 +35,15 @@ export default function App() {
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
   useEffect(() => {
     track('visit');
-    loginFromMiniApp();
+    loginFromMiniApp().then(() => refreshAccount());
+    const onFocus = () => document.visibilityState === 'visible' && refreshAccount();
+    document.addEventListener('visibilitychange', onFocus);
     const onLogin = (e: Event) => setLogin({ open: true, reason: (e as CustomEvent<string>).detail });
     window.addEventListener('davo:login', onLogin);
-    return () => window.removeEventListener('davo:login', onLogin);
+    return () => {
+      window.removeEventListener('davo:login', onLogin);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, []);
 
   const open = (ws: Workspace) => {
@@ -89,6 +94,7 @@ export default function App() {
             <button type="button" onClick={() => confirm('Hisobdan chiqasizmi?') && logout()} title="Chiqish" className="glass inline-flex h-11 max-w-44 items-center gap-2 rounded-full pl-1.5 pr-3 font-semibold">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep text-sm text-white">{account.name.slice(0, 1).toUpperCase()}</span>
               <span className="hidden truncate sm:inline">{account.name.split(' ')[0]}</span>
+              {account.pro && <span className="rounded-full bg-gold px-1.5 py-0.5 text-[11px] font-bold leading-none text-[#0b3d2e]">PRO</span>}
               <LogOut className="h-4 w-4 shrink-0 text-muted" />
             </button>
           ) : (

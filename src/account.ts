@@ -9,6 +9,9 @@ export interface Account {
   name: string;
   username: string | null;
   session: string;
+  /** Obuna faol (serverdan yangilanadi) */
+  pro?: boolean;
+  proUntil?: number | null;
 }
 
 const KEY = 'davo_account';
@@ -56,6 +59,7 @@ async function login(payload: { widget?: unknown; initData?: string }): Promise<
   if (!res.ok) throw new Error(j.error || 'Kirishda xatolik');
   const acc: Account = { ...j.user, session: j.session };
   write(acc);
+  void refreshAccount();
   return acc;
 }
 
@@ -79,6 +83,21 @@ export async function loginFromMiniApp(): Promise<Account | null> {
     return await login({ initData });
   } catch {
     return null;
+  }
+}
+
+/** Obuna holatini serverdan yangilaydi (masalan, to'lov tasdiqlangandan keyin) */
+export async function refreshAccount(): Promise<void> {
+  const acc = read();
+  if (!acc) return;
+  try {
+    const res = await api('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'me', session: acc.session }) });
+    if (res.status === 401) return write(null); // sessiya eskirgan
+    if (!res.ok) return;
+    const j = await res.json();
+    if (j.pro !== acc.pro || j.proUntil !== acc.proUntil) write({ ...acc, pro: !!j.pro, proUntil: j.proUntil ?? null });
+  } catch {
+    /* tarmoq xatosi — keyingi safar */
   }
 }
 

@@ -1,0 +1,161 @@
+// Obuna to'lovlari: foydalanuvchi kartaga o'tkazadi → chek rasmini botga yuboradi → admin tasdiqlaydi → obuna yoqiladi.
+// Bu yerda faqat ma'lumotlar bilan ishlash (Firestore) va sof hisob-kitob; Telegram bilan muloqot bot.ts da.
+import { createHash, randomBytes } from 'node:crypto';
+import { getDb, toshkentDay } from './store.js';
+
+export const SUB_PRICE = Number(process.env.SUB_PRICE || 29_000);
+export const SUB_DAYS = 30;
+const DAY_MS = 86_400_000;
+const AWAIT_MS = 48 * 3_600_000; // "Obuna" bosilgandan keyin chek shuncha vaqt ichida qabul qilinadi
+
+export type PaymentStatus = 'pending' | 'approved' | 'rejected';
+export interface Payment {
+  id: string;
+  tgId: number;
+  name: string;
+  username: string | null;
+  amount: number;
+  status: PaymentStatus;
+  fileId: string;
+  isPhoto: boolean;
+  createdAt: number;
+  decidedAt?: number;
+  decidedBy?: number;
+}
+
+// ---------- sof funksiyalar (test qilinadi) ----------
+
+/** Obuna muddati: amaldagi obuna tugamagan bo'lsa — uning ustiga qo'shiladi */
+export function extendUntil(currentUntil: number | undefined, nowMs: number, days = SUB_DAYS): number {
+  return Math.max(currentUntil || 0, nowMs) + days * DAY_MS;
+}
+
+export const isPro = (acc: { plan?: string; proUntil?: number } | undefined, nowMs = Date.now()) => acc?.plan === 'pro' && (acc.proUntil || 0) > nowMs;
+
+export const awaiting = (since: number | undefined, nowMs = Date.now()) => !!since && nowMs - since < AWAIT_MS;
+
+export const contentKey = (bytes: Uint8Array) => 'h_' + createHash('sha256').update(bytes).digest('hex').slice(0, 40);
+export const fileKey = (fileUniqueId: string) => 'f_' + fileUniqueId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+
+export const formatDate = (ms: number) => {
+  const [y, m, d] = toshkentDay(ms).split('-');
+  return `${d}.${m}.${y}`;
+};
+export const formatSum = (n: number) => `${Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0\u202f,]/g, ' ')} so'm`;
+
+// ---------- Firestore ----------
+
+export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string } | undefined> {
+  const d = await getDb();
+  return d ? ((await d.doc(`accounts/${tgId}`).get()).data() as never) : undefined;
+}
+
+export async function setAwaiting(tgId: number, on: boolean) {
+  const d = await getDb();
+  if (d) await d.doc(`accounts/${tgId}`).set({ awaitingReceipt: on ? Date.now() : null }, { merge: true });
+}
+
+/**
+ * Chekni qayd etadi. Shu rasm (Telegram fayl ID'si yoki fayl tarkibi bo'yicha) oldin ishlatilgan bo'lsa — rad etiladi.
+ */
+export async function createPayment(p: { tgId: number; name: string; username: string | null; fileId: string; isPhoto: boolean; keys: string[] }): Promise<{ ok: true; payment: Payment } | { ok: false; reason: 'duplicate' | 'nostore' }> {
+  const d = await getDb();
+  if (!d) return { ok: false, reason: 'nostore' };
+  const id = randomBytes(6).toString('hex');
+  const payment: Payment = { id, tgId: p.tgId, name: p.name, username: p.username, amount: SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
+  return d.runTransaction(async (tx) => {
+    const refs = p.keys.map((k) => d.doc(`receipts/${k}`));
+    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    if (snaps.some((s) => s.exists)) return { ok: false as const, reason: 'duplicate' as const };
+    for (const r of refs) tx.set(r, { paymentId: id, tgId: p.tgId, at: payment.createdAt });
+    tx.set(d.doc(`payments/${id}`), payment);
+    tx.set(d.doc(`accounts/${p.tgId}`), { awaitingReceipt: null }, { merge: true });
+    return { ok: true as const, payment };
+  });
+}
+
+/** Admin qarori. Tasdiqlansa obuna 30 kunga yoqiladi (yoki uzaytiriladi). Ikki marta bosilsa — birinchi qaror qoladi. */
+export async function decidePayment(id: string, approve: boolean, adminId: number): Promise<{ payment: Payment; changed: boolean; proUntil?: number } | null> {
+  const d = await getDb();
+  if (!d || !/^[0-9a-f]{12}$/.test(id)) return null;
+  const { FieldValue } = await import('firebase-admin/firestore');
+  const ref = d.doc(`payments/${id}`);
+  return d.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const payment = snap.data() as Payment;
+    if (payment.status !== 'pending') return { payment, changed: false };
+    const accRef = d.doc(`accounts/${payment.tgId}`);
+    const acc = (await tx.get(accRef)).data() as { proUntil?: number } | undefined;
+    const now = Date.now();
+    const next: Payment = { ...payment, status: approve ? 'approved' : 'rejected', decidedAt: now, decidedBy: adminId };
+    tx.set(ref, next);
+    if (!approve) {
+      tx.set(accRef, { awaitingReceipt: now }, { merge: true }); // yangi chek yuborishi mumkin
+      return { payment: next, changed: true };
+    }
+    const proUntil = extendUntil(acc?.proUntil, now);
+    tx.set(accRef, { plan: 'pro', proUntil, paidTotal: FieldValue.increment(payment.amount) }, { merge: true });
+    tx.set(d.doc(`daily/${toshkentDay()}`), { date: toshkentDay(), revenue: FieldValue.increment(payment.amount), events: { payment: FieldValue.increment(1) } }, { merge: true });
+    return { payment: next, changed: true, proUntil };
+  });
+}
+
+export async function pendingPayments(limit = 10): Promise<Payment[]> {
+  const d = await getDb();
+  if (!d) return [];
+  const snap = await d.collection('payments').where('status', '==', 'pending').limit(50).get();
+  return snap.docs
+    .map((x) => x.data() as Payment)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .slice(0, limit);
+}
+
+export interface BillingSummary {
+  pending: number;
+  subscribers: number;
+  revenue14d: number;
+  paid14d: number;
+  registered: number;
+  recent: Payment[];
+}
+
+export async function billingSummary(): Promise<BillingSummary> {
+  const d = await getDb();
+  if (!d) return { pending: 0, subscribers: 0, revenue14d: 0, paid14d: 0, registered: 0, recent: [] };
+  const since = Date.now() - 14 * DAY_MS;
+  const [pending, subs, registered, recentSnap] = await Promise.all([
+    d.collection('payments').where('status', '==', 'pending').count().get(),
+    d.collection('accounts').where('proUntil', '>', Date.now()).count().get(),
+    d.collection('accounts').count().get(),
+    d.collection('payments').orderBy('createdAt', 'desc').limit(50).get(),
+  ]);
+  const recent = recentSnap.docs.map((x) => x.data() as Payment);
+  const paid = recent.filter((p) => p.status === 'approved' && (p.decidedAt || 0) >= since);
+  return { pending: pending.data().count, subscribers: subs.data().count, revenue14d: paid.reduce((a, p) => a + p.amount, 0), paid14d: paid.length, registered: registered.data().count, recent };
+}
+
+// ---------- adminlar ----------
+
+/** Adminlar: ADMIN_TG_ID (vergul bilan) va bir martalik havola orqali tasdiqlanganlar (config/admin) */
+export async function adminIds(): Promise<number[]> {
+  const fromEnv = (process.env.ADMIN_TG_ID || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isSafeInteger(n) && n > 0);
+  const d = await getDb();
+  const stored = d ? (((await d.doc('config/admin').get()).get('tgIds') as number[] | undefined) ?? []) : [];
+  return [...new Set([...fromEnv, ...stored])];
+}
+
+/** Bir martalik admin havolasi: kod to'g'ri va muddati o'tmagan bo'lsa, shu odam admin bo'ladi */
+export async function claimAdmin(code: string, tgId: number): Promise<boolean> {
+  const d = await getDb();
+  if (!d || !/^[0-9a-f]{24}$/.test(code)) return false;
+  const { FieldValue } = await import('firebase-admin/firestore');
+  const claimRef = d.doc('config/adminClaim');
+  return d.runTransaction(async (tx) => {
+    const c = await tx.get(claimRef);
+    if (!c.exists || c.get('code') !== code || (c.get('expires') as number) < Date.now()) return false;
+    tx.delete(claimRef);
+    tx.set(d.doc('config/admin'), { tgIds: FieldValue.arrayUnion(tgId) }, { merge: true });
+    return true;
+  });
+}
