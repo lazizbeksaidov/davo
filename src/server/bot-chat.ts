@@ -89,10 +89,24 @@ async function save(tgId: number, s: ChatState) {
   // Pasport, JShShIR va karta raqamlari saqlanmaydi; yozuv bir sutkadan keyin o'chadi (expireAt — Firestore TTL maydoni)
   const messages = s.messages.slice(-KEEP_TURNS).map((m) => ({ role: m.role, text: maskPII(m.text) }));
   await d.doc(`botChats/${tgId}`).set({ ...s, ws: s.ws ?? null, messages, expireAt: new Date(Date.now() + STATE_TTL_MS) });
+  // Bazada avtomatik o'chirish (TTL) yoqilmagan bo'lishi mumkin: muddati o'tgan suhbatlarni vaqti-vaqti bilan o'zimiz o'chiramiz
+  if (Math.random() < 0.1) sweepExpired().catch(() => {});
 }
+/** Muddati o'tgan (bir sutkadan eski) bot suhbatlarini o'chiradi */
+export async function sweepExpired(limit = 50): Promise<number> {
+  const d = await getDb();
+  if (!d) return 0;
+  const old = await d.collection('botChats').where('expireAt', '<', new Date()).limit(limit).get();
+  if (old.empty) return 0;
+  const batch = d.batch();
+  old.docs.forEach((x) => batch.delete(x.ref));
+  await batch.commit();
+  return old.size;
+}
+
 export async function resetChat(tgId: number) {
   const d = await getDb();
-  if (d) await d.doc(`botChats/${tgId}`).set({ messages: [], ws: null }, { merge: true });
+  if (d) await d.doc(`botChats/${tgId}`).set({ messages: [], ws: null }, { merge: true }); // hisoblagichlar (kunlik limit) qoladi
 }
 
 // ---------- javob ----------

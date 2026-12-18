@@ -130,8 +130,8 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
           </section>
         )}
 
-        <div className="flex flex-wrap gap-2.5">
-          <button type="button" onClick={() => onAsk(L.ask)} className="glass inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+        <div className="grid gap-2.5">
+          <button type="button" onClick={() => onAsk(L.ask)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
             <MessageCircleQuestion className="size-5" aria-hidden /> {L.ask}
           </button>
           <button type="button" onClick={() => dispatch({ t: 'analysis', patch: { status: 'idle', data: undefined, name: undefined } })} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">

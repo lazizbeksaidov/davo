@@ -138,21 +138,28 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
         )}
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={download} className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white sm:flex-none">
-          <Download className="h-5 w-5" /> Word (.doc) yuklab olish
+      {/* Amallar: asosiy tugma butun kenglikda, qolganlari ikki ustunda — tor ekranda ham siqilmaydi */}
+      <div className="grid gap-2.5 print:hidden">
+        <button type="button" onClick={download} className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
+          <Download className="h-5 w-5 shrink-0" aria-hidden /> Word yuklab olish
         </button>
-        <button type="button" onClick={() => {
-            track('doc_print', ws.id);
-            window.print();
-          }} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold sm:flex-none">
-          <Printer className="h-5 w-5" /> PDF / chop etish
-        </button>
-        <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold disabled:opacity-60 sm:flex-none">
-          <Send className="h-5 w-5 text-[#229ED9]" /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? "Telegram'ga yuborildi ✓" : "Telegram'ga yuborish"}
-        </button>
-        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="glass inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-bold sm:flex-none">
-          <MapPin className="h-5 w-5" /> Qayerga topshiraman?
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              track('doc_print', ws.id);
+              window.print();
+            }}
+            className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold"
+          >
+            <Printer className="h-5 w-5 shrink-0" aria-hidden /> PDF / chop etish
+          </button>
+          <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold disabled:opacity-60">
+            <Send className="h-5 w-5 shrink-0 text-[#229ED9]" aria-hidden /> {tgState === 'sending' ? 'Yuborilmoqda…' : tgState === 'sent' ? 'Yuborildi ✓' : "Telegram'ga yuborish"}
+          </button>
+        </div>
+        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="glass inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+          <MapPin className="h-5 w-5 shrink-0" aria-hidden /> Qayerga topshiraman?
         </button>
       </div>
       {tgState === 'need_start' && (
