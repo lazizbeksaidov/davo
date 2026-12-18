@@ -1,6 +1,6 @@
 // Profil: hisob, tarif, til va ko'rinish, yordam. Matnlar uch tilda.
 import { useState } from 'react';
-import { ChevronRight, Crown, HelpCircle, Languages, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
+import { ChevronRight, Crown, Languages, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import { ROLE_TEXT } from '../components/Onboarding';
 import { LANGS, type Lang } from '../domain/lang';
@@ -186,13 +186,6 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
 
       <h2 className={heading}>{T.help}</h2>
       <div className="card divide-y divide-sand px-4 font-semibold">
-        <button type="button" onClick={onIntro} className={row}>
-          <span className={badge}>
-            <HelpCircle size={20} aria-hidden />
-          </span>
-          {T.how}
-          <ChevronRight size={20} className="ml-auto shrink-0 text-muted" aria-hidden />
-        </button>
         <a href={`https://t.me/${BOT_USERNAME}`} target="_blank" rel="noreferrer" className={row}>
           <span className={badge}>
             <Send size={20} aria-hidden />

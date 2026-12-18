@@ -1,7 +1,7 @@
-// Birinchi kirish: til → Davo nima → qanday yordam beradi → siz kimsiz. Bir marta ko'rsatiladi (Profil'dan qayta ochish mumkin).
+// Birinchi kirish: til, keyin "Siz kimsiz?". Bir marta ko'rsatiladi (Profil'dan toifani o'zgartirish uchun qayta ochiladi).
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Briefcase, Calculator, Check, FilePenLine, ListChecks, Mic, Scale, Sparkle, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Briefcase, Check, Scale, UserRound } from 'lucide-react';
 import { LANGS, type Lang } from '../domain/lang';
 import { LANG_LABEL, setLang, useLang } from '../lang';
 
@@ -78,7 +78,7 @@ const TEXT: Record<Lang, { langTitle: string; langSub: string; whatTitle: string
   },
 };
 
-const STEPS = 4;
+const STEPS = 2; // til, keyin toifa — tanishtiruv ekranlari olib tashlangan: foydalanuvchi tezroq ishga kirishadi
 
 const SAMPLE = {
   uz: { example: 'Misol', currency: "so'm", amount: 'Talab summasi', steps: ['Hisob', 'Ariza', 'Sud'] },
@@ -96,21 +96,6 @@ function VoiceMark() {
       <div className="flex items-center gap-[3px]">{wave}</div>
       <img src="/img/logo.webp" alt="" className="size-[clamp(68px,10dvh,88px)] rounded-[28%] shadow-xl shadow-deep/15" />
       <div className="flex -scale-x-100 items-center gap-[3px]">{wave}</div>
-    </div>
-  );
-}
-
-function VoicePreview() {
-  return (
-    <div aria-hidden className="relative mx-auto mb-4 grid aspect-square w-[clamp(146px,calc(55cqh-145px),236px)] place-items-center">
-      <span className="absolute inset-0 rounded-full border border-leaf/10" />
-      <span className="absolute inset-[7%] rounded-full border border-leaf/20" />
-      <span className="absolute inset-[13%] rounded-full border border-leaf/25" />
-      <Sparkle className="absolute top-[9%] right-[13%] size-6 fill-gold text-gold" strokeWidth={1.25} />
-      <span className="absolute bottom-[18%] left-[16%] size-2 rounded-full bg-leaf/60" />
-      <div className="intro-orb on-deep relative grid size-[65%] place-items-center rounded-full">
-        <Mic className="size-[35%]" strokeWidth={2.25} />
-      </div>
     </div>
   );
 }
@@ -149,59 +134,6 @@ function Choice({ active, onSelect, code, role, lang }: {
         {active && <Check size={17} strokeWidth={3} />}
       </span>
     </button>
-  );
-}
-
-function ToolPreview({ lang }: { lang: Lang }) {
-  const { points } = TEXT[lang];
-  const sample = SAMPLE[lang];
-  const examples = [Calculator, FilePenLine, ListChecks];
-
-  return (
-    <ul className="mt-5 grid gap-3 text-left">
-      {examples.map((Icon, i) => {
-        const point = points[i];
-        const end = point.indexOf(':') + 1;
-        return (
-          <li key={i} className={`rounded-[22px] border px-3.5 py-3 ${i === 0 ? 'on-deep border-deep bg-linear-to-br from-deep-2 to-deep' : 'border-sand bg-paper'}`}>
-            <div className="flex items-center gap-3">
-              <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl ${i === 0 ? 'bg-current/10' : 'bg-mint text-leaf'}`}>
-                <Icon size={22} />
-              </span>
-              <p className="text-[16px] leading-snug">
-                <strong className="font-extrabold">{point.slice(0, end)}</strong>{point.slice(end)}
-              </p>
-            </div>
-            {i === 0 && (
-              <div className="mt-2.5 flex items-center justify-between gap-1 border-t border-current/20 pt-2">
-                <span className="text-[14px] font-semibold">{sample.example}</span>
-                <span className="font-display text-[30px] leading-tight font-bold tracking-tight text-gold">
-                  1 666 667 <span className="font-sans text-[17px] tracking-normal">{sample.currency}</span>
-                </span>
-              </div>
-            )}
-            {i === 1 && (
-              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-leaf/25 bg-mint/50 px-2.5 py-2">
-                <span className="text-[14px] leading-tight text-muted">{sample.amount}</span>
-                <span className="shrink-0 border-r-2 border-leaf pr-1 text-[16px] leading-tight font-bold tabular-nums">1 666 667</span>
-              </div>
-            )}
-            {i === 2 && (
-              <ol className="mt-3 flex items-center text-[14px] font-bold">
-                {sample.steps.map((label, index) => (
-                  <li key={label} className={`flex items-center gap-1 ${index ? 'flex-auto before:mx-0.5 before:flex-1 before:border-t before:border-dashed before:border-leaf/60' : ''}`}>
-                    <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${index === 0 ? 'on-deep bg-deep' : 'bg-mint text-leaf'}`}>
-                      {index === 0 ? <Check size={14} strokeWidth={3} /> : index + 1}
-                    </span>
-                    {label}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -246,8 +178,8 @@ export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<Role>(initialRole ?? 'citizen');
   const last = step === STEPS - 1;
-  const title = [T.langTitle, T.whatTitle, T.howTitle, T.whoTitle][step];
-  const subtitle = [T.langSub, T.whatSub, T.howSub, T.whoSub][step];
+  const title = [T.langTitle, T.whoTitle][step];
+  const subtitle = [T.langSub, T.whoSub][step];
   const dialog = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
 
@@ -282,8 +214,7 @@ export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone
         >
           <div className="intro-content my-auto shrink-0 py-3">
             {step === 0 && <VoiceMark />}
-            {step === 1 && <VoicePreview />}
-            <h1 id="intro-title" className={`font-display leading-[1.1] font-bold tracking-tight text-balance ${step === 1 || step === 2 ? 'text-[clamp(32px,8.8vw,38px)]' : 'text-[clamp(36px,10vw,42px)]'}`}>
+            <h1 id="intro-title" className={`font-display leading-[1.1] font-bold tracking-tight text-balance text-[clamp(36px,10vw,42px)]`}>
               {title}
             </h1>
             <p className="mx-auto mt-2.5 max-w-[390px] text-[17px] leading-[1.45] text-balance text-muted">{subtitle}</p>
@@ -295,19 +226,6 @@ export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone
                 ))}
               </div>
             )}
-
-            {step === 1 && (
-              <div className={`mt-6 grid gap-2 ${lang === 'ru' ? 'grid-cols-[1.22fr_1.02fr_0.76fr]' : 'grid-cols-[1fr_1.1fr_1fr]'}`}>
-                {T.tiles.map(([n, label]) => (
-                  <div key={label} className="min-w-0 rounded-[20px] border border-sand bg-paper/90 px-1 py-3.5">
-                    <p className="font-display text-[44px] leading-none font-bold text-leaf">{n}</p>
-                    <p className="mt-2 text-[14px] leading-tight font-semibold tracking-tight wrap-anywhere">{label}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {step === 2 && <ToolPreview lang={lang} />}
 
             {last && (
               <>
