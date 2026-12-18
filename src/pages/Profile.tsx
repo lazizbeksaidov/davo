@@ -114,8 +114,6 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
 
   return (
     <>
-      <h1 className="page-title">{UI[lang].profile}</h1>
-
       <div className="on-deep rounded-3xl bg-linear-to-br from-deep to-deep-2 p-5">
         <div className="flex items-center gap-3">
           <span className="grid size-14 shrink-0 place-items-center rounded-full bg-mint text-2xl font-bold text-ink">

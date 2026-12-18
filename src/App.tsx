@@ -136,6 +136,7 @@ export default function App() {
   }, [wsKey]);
   const lastMsg = state.messages[state.messages.length - 1];
   const mobileReply = state.workspace && lastMsg?.role === 'assistant' ? lastMsg.text : undefined;
+  const pageTitle = !session && !showHome ? { calculators: T.calc, documents: T.docs, profile: T.profile }[tab as 'calculators' | 'documents' | 'profile'] : undefined;
   const plainBtn = 'grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:bg-sand/70';
 
   return (
@@ -147,15 +148,20 @@ export default function App() {
       </div>
 
       <header className={`mx-auto flex w-full items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4 ${session ? 'max-w-6xl' : 'max-w-md'}`}>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           {level > 0 && (
             <button type="button" onClick={() => history.back()} aria-label={T.back} title={T.back} className={`web-back -ml-2 ${plainBtn}`}>
               <ArrowLeft className="h-6 w-6" />
             </button>
           )}
-          <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
-            <Logo compact={session} />
-          </button>
+          {pageTitle ? (
+            // Ichki bo'limlarda logo o'rnida sahifa nomi turadi: kontent bir qator yuqoriroqdan boshlanadi
+            <h1 className="truncate font-display text-[clamp(1.35rem,6.4vw,1.75rem)] leading-tight font-bold tracking-tight">{pageTitle}</h1>
+          ) : (
+            <button type="button" onClick={session ? reset : () => selectTab('home')} aria-label="Bosh sahifa">
+              <Logo compact={session} />
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           {session && (
@@ -183,7 +189,7 @@ export default function App() {
       </header>
 
       {!session && !showHome && (
-        <main key={tab} className="rise mx-auto w-full max-w-md flex-1 px-4 pt-3 pb-2">
+        <main key={tab} className="rise mx-auto w-full max-w-md flex-1 px-4 pt-1 pb-2">
           {tab === 'calculators' && <Calculators onOpen={open} />}
           {tab === 'documents' && <Documents draft={state.history.find((item) => item.kind === 'document')} onOpen={open} />}
           {tab === 'profile' && <Profile onLogout={signOut} onIntro={() => setIntro(true)} />}

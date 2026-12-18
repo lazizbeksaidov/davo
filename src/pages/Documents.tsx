@@ -17,7 +17,6 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
 
   return (
     <>
-      <h1 className="page-title">Hujjatlar</h1>
       {draft && template && (
         <button
           type="button"

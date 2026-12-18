@@ -17,7 +17,6 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
 
   return (
     <>
-      <h1 className="page-title">Hisoblash</h1>
       <button
         type="button"
         onClick={() => open(aliment.id)}
