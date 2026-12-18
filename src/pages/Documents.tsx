@@ -37,7 +37,7 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
         </button>
       )}
       <button type="button" onClick={() => onOpen({ kind: 'analysis', id: 'analysis', values: {} })} className="card mb-4 flex w-full items-center gap-3.5 p-4 text-left transition hover:border-leaf">
-        <span className="on-deep grid size-14 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-deep to-deep-2">
+        <span className="tint-uy tint-badge grid size-14 shrink-0 place-items-center rounded-2xl">
           <FileSearch size={28} aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
@@ -53,7 +53,7 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
       </button>
       <h2 className="mb-2 font-display text-xl font-bold tracking-tight">Yangi hujjat</h2>
       <div className="card divide-y divide-sand px-3">
-        {templates.map(({ id, title }) => {
+        {templates.map(({ id, title, category }) => {
           const Icon = labels[id]?.icon ?? FileText;
           return (
             <button
@@ -62,7 +62,7 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
               onClick={() => onOpen({ kind: 'document', id, values: {} })}
               className="flex min-h-[60px] w-full items-center gap-3 py-2 text-left text-[0.94rem] font-semibold transition hover:text-leaf"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-mint text-leaf">
+              <span className={`tint-${category} tint-badge grid size-10 shrink-0 place-items-center rounded-xl`}>
                 <Icon size={21} aria-hidden />
               </span>
               {labels[id]?.name ?? title}

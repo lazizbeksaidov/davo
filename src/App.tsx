@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { track } from './analytics';
 import { motion } from 'motion/react';
-import { ArrowLeft, Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User } from 'lucide-react';
+import { ArrowLeft, Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User, FileSearch } from 'lucide-react';
 import { loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
@@ -183,7 +183,7 @@ export default function App() {
       </header>
 
       {!session && !showHome && (
-        <main className="mx-auto w-full max-w-md flex-1 px-4 pt-3 pb-2">
+        <main key={tab} className="rise mx-auto w-full max-w-md flex-1 px-4 pt-3 pb-2">
           {tab === 'calculators' && <Calculators onOpen={open} />}
           {tab === 'documents' && <Documents draft={state.history.find((item) => item.kind === 'document')} onOpen={open} />}
           {tab === 'profile' && <Profile onLogout={signOut} onIntro={() => setIntro(true)} />}
@@ -228,9 +228,14 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <button type="button" onClick={() => setTyping(true)} className="mt-2 inline-flex h-[3.6rem] w-full items-center justify-center gap-2.5 rounded-2xl border border-sand bg-paper text-lg font-semibold shadow-[0_8px_24px_-18px_var(--shadow)] transition hover:border-leaf">
-              <Keyboard className="h-5 w-5" /> {T.write}
-            </button>
+            <div className="mt-2 grid w-full grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => setTyping(true)} className="glass glass-blur inline-flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl px-2 text-[1.02rem] leading-tight font-semibold">
+                <Keyboard className="h-5 w-5 shrink-0" aria-hidden /> {T.write}
+              </button>
+              <button type="button" onClick={() => open({ kind: 'analysis', id: 'analysis', values: {} })} className="glass glass-blur inline-flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl px-2 text-[1.02rem] leading-tight font-semibold">
+                <FileSearch className="h-5 w-5 shrink-0 text-(--color-t-uy)" aria-hidden /> {T.check}
+              </button>
+            </div>
           )}
 
           <p className="pt-3 text-center text-[14px] leading-5 text-balance text-muted">{T.disclaimer}</p>

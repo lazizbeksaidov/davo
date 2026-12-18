@@ -1,6 +1,6 @@
 // "Davo sferasi" — suyuq shisha shar (mikrofon tugmasi).
 // Animatsiyalar CSS'da (styles.css: .orb*), ovoz darajasi --mic o'zgaruvchisi orqali keladi — React har kadrda qayta chizmaydi.
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { Loader2, Mic, Square, Volume2 } from 'lucide-react';
 import type { Lang } from '../domain/lang';
 import { getLang } from '../lang';
@@ -35,6 +35,33 @@ const LOOK: Record<VoiceStatus, { c: [string, string, string]; speed: string }> 
   speaking: { c: ['#e9c46a', '#27a877', '#9a7412'], speed: '8s' },
 };
 
+/** Sichqoncha (kompyuter) yoki telefon qiyaligiga qarab --tx/--ty o'zgaruvchilarini yangilaydi. React qayta chizmaydi. */
+function useTilt() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const set = (x: number, y: number) => {
+      el.style.setProperty('--tx', Math.max(-1, Math.min(1, x)).toFixed(3));
+      el.style.setProperty('--ty', Math.max(-1, Math.min(1, y)).toFixed(3));
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const r = el.getBoundingClientRect();
+      set((e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2), (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2));
+    };
+    // Telefon: qurilma qiyaligi (Android'da ruxsatsiz ishlaydi; iOS'da ruxsat so'ralmaydi — u yerda sfera faqat suzadi)
+    const onTilt = (e: DeviceOrientationEvent) => e.gamma != null && e.beta != null && set(e.gamma / 28, (e.beta - 45) / 28);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('deviceorientation', onTilt, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('deviceorientation', onTilt);
+    };
+  }, []);
+  return ref;
+}
+
 export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: VoiceStatus; live?: boolean; onClick(): void; size?: 'lg' | 'sm' }) {
   const big = size === 'lg';
   const px = big ? 184 : 56;
@@ -42,10 +69,11 @@ export function LiquidOrb({ status, live, onClick, size = 'lg' }: { status: Voic
   const listening = status === 'listening';
   const busy = status === 'thinking' || status === 'transcribing' || status === 'connecting';
   const Icon = listening ? Square : busy ? Loader2 : status === 'speaking' ? Volume2 : Mic;
+  const tilt = useTilt();
   const vars = { '--o1': c[0], '--o2': c[1], '--o3': c[2], '--orb-speed': speed, width: px, height: px } as CSSProperties;
 
   return (
-    <div className="orb-wrap shrink-0" style={vars}>
+    <div ref={big ? tilt : undefined} className={`orb-wrap shrink-0 ${big ? 'orb-3d' : ''}`} style={vars}>
       {big && <span aria-hidden className="orb-glow" />}
       {(listening || status === 'speaking') && (
         <>

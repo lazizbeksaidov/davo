@@ -1,4 +1,5 @@
 import { Calculator, Files, House, UserRound } from 'lucide-react';
+import { motion } from 'motion/react';
 import { UI, useLang } from '../lang';
 
 const tabs = [
@@ -21,12 +22,11 @@ export function BottomNav({ active, onSelect }: { active: Tab; onSelect(tab: Tab
             type="button"
             aria-current={active === id ? 'page' : undefined}
             onClick={() => onSelect(id)}
-            className={`flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-full text-[clamp(13px,3.7vw,15px)] font-bold tracking-tight transition-colors ${
-              active === id ? 'on-deep bg-deep shadow-sm' : 'text-ink hover:bg-mint'
-            }`}
+            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-full text-[clamp(13px,3.7vw,15px)] font-bold tracking-tight transition-colors ${active === id ? 'on-deep' : 'text-ink hover:bg-mint/60'}`}
           >
-            <Icon size={23} aria-hidden />
-            {T[label]}
+            {active === id && <motion.span layoutId="nav-pill" aria-hidden transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-full bg-linear-to-b from-deep-2 to-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_var(--shadow)]" />}
+            <Icon size={23} aria-hidden className="relative" />
+            <span className="relative">{T[label]}</span>
           </button>
         ))}
       </div>

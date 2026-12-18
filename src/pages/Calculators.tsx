@@ -32,7 +32,7 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
       </button>
       <div className="mt-3 grid grid-cols-2 gap-3">
         {tools.map(({ id, title, category }) => (
-          <button key={id} type="button" onClick={() => open(id)} className="card relative flex flex-col items-start px-3 py-2.5 text-left transition hover:border-leaf">
+          <button key={id} type="button" onClick={() => open(id)} className={`tint-${category} tint-glow card relative flex flex-col items-start px-3 py-2.5 text-left hover:border-(--tint)`}>
             <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
             <span className="relative">
               <img src={`/img/cat-${category}.webp`} alt="" className="size-16 object-contain" />
