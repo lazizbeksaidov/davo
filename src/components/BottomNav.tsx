@@ -24,9 +24,10 @@ export function BottomNav({ active, onSelect }: { active: Tab; onSelect(tab: Tab
             type="button"
             aria-current={active === id ? 'page' : undefined}
             onClick={() => onSelect(id)}
-            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-full text-[clamp(10.5px,2.95vw,13.5px)] font-bold tracking-tight transition-colors ${active === id ? 'on-deep' : 'text-ink hover:bg-mint/60'}`}
+            className={`relative flex min-h-[62px] flex-col items-center justify-center gap-1 rounded-[22px] text-[clamp(10.5px,2.95vw,13.5px)] font-bold tracking-tight transition-colors ${active === id ? 'on-deep' : 'text-ink hover:bg-mint/60'}`}
           >
-            {active === id && <motion.span layoutId="nav-pill" aria-hidden transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-full bg-linear-to-b from-deep-2 to-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_var(--shadow)]" />}
+            {/* Yumaloq emas, burchagi yumshoq to'rtburchak: uzun yozuv («Документы», «Documents») 360px ekranda ham to'q fon ichida qoladi */}
+            {active === id && <motion.span layoutId="nav-pill" aria-hidden transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-[22px] bg-linear-to-b from-deep-2 to-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_var(--shadow)]" />}
             <Icon size={23} aria-hidden className="relative" />
             <span className="relative">{T[label]}</span>
           </button>

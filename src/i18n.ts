@@ -21,8 +21,10 @@ export function t(text: string): string {
   const tpl = DICT[toKey(text)];
   if (!tpl?.[i]) return text;
   let n = 0;
-  return tpl[i].replace(/#/g, () => {
+  const out = tpl[i].replace(/#/g, () => {
     const v = nums[n++] ?? '';
     return lang === 'en' ? v.replace(/(\d),(\d)/g, '$1.$2') : v;
   });
+  // Andoza bitta: «# kun» → «# days». Inglizchada bitta kun birlikda yoziladi («1 day»); «21 days», «0.1 days» o'zgarmaydi
+  return lang === 'en' ? out.replace(/(^|[^\d.,])1 days\b/g, '$11 day') : out;
 }

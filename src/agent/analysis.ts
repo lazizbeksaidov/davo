@@ -58,9 +58,9 @@ export async function analyze(dispatch: Dispatch<Act>, input: File | string, lan
       return fail(code && code in ANALYSIS_LABELS[lang].errors ? code : 'failed');
     }
     const out = (await res.json()) as { analysis: Analysis; pro: boolean };
-    dispatch({ t: 'analysis', patch: { status: 'ready', data: out.analysis, pro: out.pro } });
-    // Suhbatga qisqa xulosa: keyingi savollarda Davo hujjat nima haqida ekanini biladi
-    dispatch({ t: 'msg', role: 'assistant', text: ANALYSIS_LABELS[lang].said(`${out.analysis.docType}. ${out.analysis.summary}`) });
+    // Suhbatga qisqa xulosa (keyingi savollarda Davo hujjat nima haqida ekanini biladi) natija bilan bitta amalda ketadi:
+    // odam kutib turmay bosh sahifaga qaytgan bo'lsa, store uni yozmaydi — bosh sahifa savolsiz suhbatga aylanmaydi
+    dispatch({ t: 'analysis', patch: { status: 'ready', data: out.analysis, pro: out.pro }, said: ANALYSIS_LABELS[lang].said(`${out.analysis.docType}. ${out.analysis.summary}`) });
   } catch {
     fail('failed');
   }

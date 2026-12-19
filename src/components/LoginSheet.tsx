@@ -11,6 +11,7 @@ import { LoaderCircle, RotateCw, Send, X } from 'lucide-react';
 import { BOT_USERNAME, inMiniApp, initDataUser, loginFromMiniApp, loginWithWidget, miniAppData, miniAppFail, miniAppOther, useAccount, type MiniAppFail } from '../account';
 import type { Lang } from '../domain/lang';
 import { getLang } from '../lang';
+import { useSheet } from './useSheet';
 
 /**
  * Tekshiruv shuncha vaqtda javob bermasa kutish to'xtaydi: aylanuvchi belgi abadiy turib qolmaydi. Server Telegramni o'zi 4 soniyagacha
@@ -72,6 +73,7 @@ const whoIs = (a: { name: string; username: string | null } | null | undefined):
 
 export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: string; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
+  const dialog = useSheet<HTMLDivElement>(open, onClose);
   const [error, setError] = useState('');
   const [widget, setWidget] = useState<boolean | null>(null); // null — hali tekshirilmoqda
   // onClose har chizishda yangi funksiya bo'lib keladi: vidjet qayta yuklanib, tugma miltillamasligi uchun ref orqali chaqiriladi
@@ -144,10 +146,13 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
         // tg-top: oyna Telegram to'liq ekranidagi tepa panel ostidan boshlanadi (yopish tugmasi uning ortida qolmaydi)
         <motion.div className="tg-top fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
+            ref={dialog}
+            tabIndex={-1}
             role="dialog"
+            aria-modal="true"
             aria-label={t('Kirish')}
             // Kichik telefonda oyna ekrandan baland bo'lib ketsa, o'zining ichida suriladi (tugma ekrandan tashqarida qolmaydi)
-            className="glass glass-blur max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]"
+            className="glass glass-blur max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 outline-none md:rounded-[2rem]"
             initial={{ y: 60 }}
             animate={{ y: 0 }}
             exit={{ y: 60 }}

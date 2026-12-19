@@ -6,11 +6,14 @@ import { Check, Send, X } from 'lucide-react';
 import { BOT_USERNAME, getAccount, requestLogin } from '../account';
 import { api, uid } from '../analytics';
 import type { Paywall } from '../store';
+import { useSheet } from './useSheet';
 
 const PRICE = "29 000 so'm";
 
-export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void }) {
+/** onWrite — «Yozib davom etaman»: oyna yopilgach yozish maydoni ochiladi (bosh sahifada) yoki unga fokus beriladi (suhbatda) */
+export function LimitSheet({ tier, onClose, onWrite }: { tier?: Paywall; onClose(): void; onWrite?(): void }) {
   const [sent, setSent] = useState(false);
+  const dialog = useSheet<HTMLDivElement>(!!tier, onClose);
   const interest = async () => {
     setSent(true);
     await api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'interest', uid: uid(), session: getAccount()?.session }) }).catch(() => {});
@@ -22,7 +25,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
         // tg-top: oyna Telegram to'liq ekranidagi tepa panel ostidan boshlanadi
         <motion.div className="tg-top fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           {/* Kichik telefonda oyna ekrandan baland chiqsa, o'zining ichida suriladi: sarlavha va yopish tugmasi ekrandan tashqarida qolmaydi */}
-          <motion.div role="dialog" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
+          <motion.div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur outline-none max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
                 {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'guest' ? t('Mehmonlar uchun bepul vaqt tugadi') : tier === 'pro' ? t('Obunadagi 15 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
@@ -72,7 +75,14 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
               </>
             )}
 
-            <button type="button" onClick={onClose} className="mt-3 w-full rounded-2xl px-5 py-3 text-lg font-semibold text-leaf">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onWrite?.();
+              }}
+              className="mt-3 w-full rounded-2xl px-5 py-3 text-lg font-semibold text-leaf"
+            >
               {t('Yozib davom etaman')}
             </button>
           </motion.div>

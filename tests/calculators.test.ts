@@ -34,23 +34,23 @@ describe('qarz foizi (FK 327, 360 kun)', () => {
   const run = (from: string, to = TO) => ok(qarzFoiz.compute({ debt: 10_000_000, from, to }));
   const delay = (r: CalcResult) => r.lines.find((l) => l.label === 'Kechikish')!.value;
 
-  it('10 mln, 90 kun, 14%', () =>
-    expect(digits(ok(qarzFoiz.compute({ debt: 10_000_000, from: '2026-09-01', to: '2026-11-30' })).headline)).toBe(350_000));
+  it('10 mln, 3 oy = 90 kun (30/360), 14%', () =>
+    expect(digits(ok(qarzFoiz.compute({ debt: 10_000_000, from: '2026-09-01', to: '2026-12-01' })).headline)).toBe(350_000));
 
   it('KK.OO.YYYY kun.oy deb o‘qiladi: 05.03.2026 — 5-mart, 03.05.2026 — 3-may (oy.kun emas)', () => {
-    expect(delay(run('05.03.2026'))).toBe('289 kun');
-    expect(digits(run('05.03.2026').headline)).toBe(1_123_889);
+    expect(delay(run('05.03.2026'))).toBe('284 kun'); // 30/360: 9 oy × 30 + 14
+    expect(digits(run('05.03.2026').headline)).toBe(1_104_444);
     expect(run('05.03.2026')).toEqual(run('2026-03-05'));
 
-    expect(delay(run('03.05.2026'))).toBe('230 kun');
-    expect(digits(run('03.05.2026').headline)).toBe(894_444);
+    expect(delay(run('03.05.2026'))).toBe('226 kun');
+    expect(digits(run('03.05.2026').headline)).toBe(878_889);
     expect(run('03.05.2026')).toEqual(run('2026-05-03'));
   });
 
   it('kuni 12 dan katta sana ham hisoblanadi (avval NaN chiqardi)', () => {
     const r = run('15.03.2026');
-    expect(delay(r)).toBe('279 kun');
-    expect(digits(r.headline)).toBe(1_085_000);
+    expect(delay(r)).toBe('274 kun');
+    expect(digits(r.headline)).toBe(1_065_556);
     expect(r).toEqual(run('2026-03-15'));
     expect(JSON.stringify(r)).not.toMatch(/NaN|не число/);
   });
@@ -119,7 +119,7 @@ describe('sana maydonlari: umumiy qoida', () => {
     // Hujjat shu qiymatlar bilan chizilsa, sana rasmiy ko'rinishda chiqadi, foiz esa o'sha kundan hisoblanadi
     const body = qarzDavo.render(withIsoDates(qarzDavo.fields, { given: '1.2.2026', from: '5/3/2026' }));
     expect(body.paragraphs[0]).toContain('01.02.2026 kuni men javobgar');
-    expect(body.paragraphs[0]).toContain('qarzni 05.03.2026 gacha qaytarish');
+    expect(body.paragraphs[0]).toContain('qarzni 05.03.2026-gacha qaytarish');
   });
 });
 
@@ -147,7 +147,7 @@ describe("agent vositasi: modeldan kelgan sana (KK.OO.YYYY)", () => {
   it("hujjat matni: 5.3.2026 faylda 05.03.2026 bo'lib chiqadi (bot faylni to'g'ridan-to'g'ri chizadi)", () => {
     const body = qarzDavo.render({ given: '5.3.2026', from: '2026-04-01' });
     expect(body.paragraphs[0]).toContain('05.03.2026 kuni men javobgar');
-    expect(body.paragraphs[0]).toContain('qarzni 01.04.2026 gacha');
+    expect(body.paragraphs[0]).toContain('qarzni 01.04.2026-gacha');
     // O'qib bo'lmaydigan matn o'zgartirilmaydi (taxmin qilinmaydi)
     expect(qarzDavo.render({ given: 'bahorda' }).paragraphs[0]).toContain('bahorda kuni');
   });
@@ -165,9 +165,9 @@ describe('hujjatdagi foiz (kalkulyator bilan bir xil sana qoidasi)', () => {
       const d = qarzDavo.render({ debt: 10_000_000, from });
       return [...d.paragraphs, ...d.requests].join(' ');
     };
-    expect(text('15.03.2026')).toContain("327-moddasi asosida 1 085 000 so'm foizni undirishni");
-    expect(text('05.03.2026')).toContain("foiz 1 123 889 so'm ni tashkil etadi");
-    expect(text('03.05.2026')).toContain("foiz 894 444 so'm ni tashkil etadi");
+    expect(text('15.03.2026')).toContain("327-moddasi asosida 1 065 556 so'm foizni undirishni");
+    expect(text('05.03.2026')).toContain("foiz 1 104 444 so'mni tashkil etadi");
+    expect(text('03.05.2026')).toContain("foiz 878 889 so'mni tashkil etadi");
     expect(text('15.03.2026')).not.toMatch(/NaN|не число/);
   });
   it("o'qib bo'lmaydigan sanada summa o'rni bo'sh qoladi (taxmin yozilmaydi)", () => {
@@ -179,8 +179,8 @@ describe('hujjatdagi foiz (kalkulyator bilan bir xil sana qoidasi)', () => {
   it('zakalat talabnomasi: uy topshirilgan sana KK.OO.YYYY bo‘lsa ham foiz bir xil', () => {
     at();
     const text = (lease_end: string) => zakalatTalab.render({ deposit: 10_000_000, lease_end }).paragraphs.join(' ');
-    expect(text('15.03.2026')).toContain("hozircha taxminan 1 085 000 so'm");
-    expect(text('2026-03-15')).toContain("hozircha taxminan 1 085 000 so'm");
+    expect(text('15.03.2026')).toContain("hozircha taxminan 1 065 556 so'm");
+    expect(text('2026-03-15')).toContain("hozircha taxminan 1 065 556 so'm");
     expect(text("o'tgan oy")).toContain('hozircha taxminan ________');
   });
 });

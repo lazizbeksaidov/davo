@@ -22,6 +22,10 @@ export interface GuideState {
   lang: Lang;
   status: 'loading' | 'ready' | 'error';
   data?: Guide;
+  /** Chegara tugaganda serverning o'z matni (masalan, «Ertaga yana ishlaydi» yoki «Telegram orqali kiring») */
+  message?: string;
+  /** Qaysi chegara: 'daily' — bugun qayta urinish foydasiz, 'address' — kirish yordam beradi, 'rate' — bir necha daqiqadan keyin */
+  limit?: 'daily' | 'address' | 'rate';
 }
 
 export interface Workspace {
@@ -69,8 +73,9 @@ export type Act =
   | { t: 'status'; status: VoiceStatus }
   | { t: 'level'; level: number }
   | { t: 'error'; error?: string }
-  | { t: 'guide'; question: string; status: GuideState['status']; data?: Guide }
-  | { t: 'analysis'; patch: Partial<AnalysisState> }
+  | { t: 'guide'; question: string; status: GuideState['status']; data?: Guide; message?: string; limit?: GuideState['limit'] }
+  /** said — tahlil tayyor bo'lganda suhbatga yoziladigan qisqa xulosa */
+  | { t: 'analysis'; patch: Partial<AnalysisState>; said?: string }
   | { t: 'close' }
   | { t: 'live'; left: number | null }
   | { t: 'live_text'; role: Message['role']; text: string }
@@ -80,18 +85,24 @@ export type Act =
 
 let seq = 1;
 const initial: State = { messages: [], history: [], status: 'idle', level: 0 };
+/** Hujjatga kamida bitta qiymat yozilgan: yopilganda tashlab yuborilmaydi */
+const filled = (ws: Workspace) => Object.values(ws.values).some((v) => v !== undefined && v !== '');
+const sameWs = (x: Workspace, y: Workspace) => x.kind === y.kind && x.id === y.id;
 
-function reducer(s: State, a: Act): State {
+export function reducer(s: State, a: Act): State {
   switch (a.t) {
     case 'msg':
       return { ...s, messages: [...s.messages, { id: seq++, role: a.role, text: a.text }], error: undefined };
     case 'open': {
       const same = s.workspace && s.workspace.kind === a.ws.kind && s.workspace.id === a.ws.id;
-      const stack = a.ws.kind === 'document' ? s.history.filter((item) => !item.closed) : s.history;
+      // Yopilgan qoralama qayta ochilsa (agent, Hujjatlar kartasi), yozilgan qiymatlar qaytadi: yangi qiymatlar ustidan yoziladi
+      const closed = a.ws.kind === 'document' ? s.history.find((item) => item.closed && sameWs(item, a.ws)) : undefined;
+      const { closed: _, ...opened } = { ...a.ws, values: closed ? { ...closed.values, ...a.ws.values } : a.ws.values } as Workspace & { closed?: true };
+      const stack = closed ? s.history.filter((item) => item !== closed) : s.history;
       const history = s.workspace && !same
-        ? [s.workspace, ...stack.filter((h) => !(h.kind === s.workspace!.kind && h.id === s.workspace!.id))].filter((h) => !(h.kind === a.ws.kind && h.id === a.ws.id)).slice(0, 5)
+        ? [s.workspace, ...stack.filter((h) => !sameWs(h, s.workspace!))].filter((h) => !sameWs(h, opened)).slice(0, 5)
         : stack;
-      return { ...s, workspace: same ? { ...s.workspace!, ...a.ws, values: { ...s.workspace!.values, ...a.ws.values } } : a.ws, history };
+      return { ...s, workspace: same ? { ...s.workspace!, ...opened, values: { ...s.workspace!.values, ...opened.values } } : opened, history };
     }
     case 'set':
       if (!s.workspace) return s;
@@ -102,22 +113,35 @@ function reducer(s: State, a: Act): State {
       return { ...s, level: a.level };
     case 'guide': {
       // Javob kelguncha boshqa oyna ochilgan bo'lishi mumkin: qo'llanma tarixda bo'lsa ham yangilanadi
-      const upd = <T extends Workspace>(w: T): T => (w.kind === 'guide' && w.guide?.question === a.question ? { ...w, guide: { ...w.guide, status: a.status, data: a.data ?? w.guide.data } } : w);
+      const upd = <T extends Workspace>(w: T): T => (w.kind === 'guide' && w.guide?.question === a.question ? { ...w, guide: { ...w.guide, status: a.status, data: a.data ?? w.guide.data, message: a.message, limit: a.limit } } : w);
       return { ...s, workspace: s.workspace && upd(s.workspace), history: s.history.map(upd) };
     }
     case 'analysis': {
       // Natija kelguncha boshqa oyna ochilgan bo'lsa ham tahlil oynasi (tarixda) yangilanadi
       const upd = <T extends Workspace>(w: T): T => (w.kind === 'analysis' ? { ...w, analysis: { status: 'idle' as const, ...w.analysis, ...a.patch } } : w);
-      return { ...s, workspace: s.workspace && upd(s.workspace), history: s.history.map(upd) };
+      const next = { ...s, workspace: s.workspace && upd(s.workspace), history: s.history.map(upd) };
+      // Xulosa suhbatga faqat tahlil oynasi hali bor bo'lsa yoziladi: odam "Yangi savol" bosib ketgan bo'lsa,
+      // bosh sahifa savolsiz suhbatga aylanib qolmaydi
+      const open = s.workspace?.kind === 'analysis' || s.history.some((w) => w.kind === 'analysis');
+      if (!a.said || !open) return next;
+      return { ...next, messages: [...s.messages, { id: seq++, role: 'assistant', text: a.said }], error: undefined };
     }
     case 'error':
+      // Xato faqat tozalanayotgan bo'lsa (til almashganda), ovoz holatiga tegilmaydi
+      if (a.error === undefined) return s.error === undefined ? s : { ...s, error: undefined };
       return { ...s, error: a.error, status: 'idle' };
-    case 'close':
-      if (s.workspace?.kind === 'document' && !s.messages.length && !s.history.length) {
-        return { ...s, workspace: undefined, history: [{ ...s.workspace, closed: true }] };
-      }
-      if (s.history[0]?.closed) return { ...s, workspace: undefined };
-      return { ...s, workspace: s.history[0], history: s.history.slice(1) };
+    case 'close': {
+      const cur = s.workspace;
+      if (!cur) return s;
+      // Yozilgan hujjat yopilganda tashlab yuborilmaydi: qoralama bo'lib qoladi (Hujjatlar kartasi yoki agent uni qiymatlari bilan qayta ochadi)
+      const keep = cur.kind === 'document' && (filled(cur) || (!s.messages.length && !s.history.length));
+      const rest = keep ? s.history.filter((h) => !sameWs(h, cur)) : s.history;
+      // Keyingi oyna — tarixdagi birinchi ochiq (yopilmagan) vosita; yopilgan qoralamalar "orqaga" zanjiriga kirmaydi
+      const i = rest.findIndex((h) => !h.closed);
+      const history = rest.filter((_, k) => k !== i);
+      const { filling: _, ...draft } = cur;
+      return { ...s, workspace: i < 0 ? undefined : rest[i], history: keep ? [{ ...draft, closed: true as const }, ...history].slice(0, 6) : history };
+    }
     case 'live':
       return { ...s, live: a.left === null ? undefined : { left: a.left } };
     case 'live_text': {

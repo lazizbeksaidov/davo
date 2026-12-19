@@ -82,7 +82,10 @@ describe('qonuniy asosdagi hujjatlarga lex.uz havolasi', () => {
   it('rus va kirill yozuvidagi nomlar ham taniladi; ruscha matn bo‘lmasa o‘zbekchasi beriladi', () => {
     expect(linkActs(['Трудовой кодекс, статья 161'], 'ru')).toEqual([{ title: 'Трудовой кодекс', url: 'https://lex.uz/ru/docs/6257291' }]);
     expect(urls(['Меҳнат кодекси, 161-модда'])).toEqual(['https://lex.uz/docs/-6257288']);
-    expect(urls(['Закон «Об адвокатуре», статья 9-1'], 'ru')).toEqual(['https://lex.uz/docs/-54503']);
+    // Advokatura va davlat boji qonunlarining ruscha matni ham bor (lex.uz/ru/docs/58372, 4680955) — rus tilida o'shanga ochiladi
+    expect(urls(['Закон «Об адвокатуре», статья 9-1'], 'ru')).toEqual(['https://lex.uz/ru/docs/58372']);
+    expect(urls(['Закон «О государственной пошлине», статья 8'], 'ru')).toEqual(['https://lex.uz/ru/docs/4680955']);
+    expect(urls(["«Davlat boji to'g'risida»gi Qonun, 8-modda"])).toEqual(['https://lex.uz/docs/-4680944']);
     expect(urls(['Family Code, Article 99'], 'en')).toEqual(['https://lex.uz/docs/-104720']);
   });
 

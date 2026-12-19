@@ -10,6 +10,13 @@ import { useStore, type Workspace } from '../store';
 
 const TONE: Record<RiskLevel, string> = { high: 'bg-coral/12 text-coral', medium: 'bg-gold-soft text-ink', low: 'bg-mint text-leaf' };
 const h3 = 'mb-2 text-sm font-semibold tracking-wider text-leaf uppercase';
+/**
+ * Xato matni oynaning tepasida chiqadi, odam esa pastdagi «Tahlil qilish» tugmasini bosgan: matn ko'rinadigan joyga suriladi.
+ * Funksiya komponentdan tashqarida — har qayta chizishda (matn yozilganda) emas, xato paydo bo'lganda bir marta ishlaydi
+ */
+const reveal = (el: HTMLElement | null) => {
+  el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
 
 function LockedRows({ n }: { n: number }) {
   return (
@@ -24,12 +31,13 @@ function LockedRows({ n }: { n: number }) {
 export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): void }) {
   const [, dispatch] = useStore();
   const a = ws.analysis;
-  const lang = a?.lang ?? getLang();
+  const status = a?.status ?? 'idle';
+  // Tayyor natija o'z mazmuni tilida qoladi; yuklash, kutish va xato ekranlari esa ilovaning hozirgi tilida (til almashgandan keyin ham)
+  const lang = status === 'ready' && a?.lang ? a.lang : getLang();
   const L = ANALYSIS_LABELS[lang];
   const input = useRef<HTMLInputElement>(null);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
-  const status = a?.status ?? 'idle';
 
   if (status === 'loading')
     return (
@@ -145,7 +153,7 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
           <button type="button" onClick={() => onAsk(L.ask)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
             <MessageCircleQuestion className="size-5 shrink-0" aria-hidden /> {L.ask}
           </button>
-          <button type="button" onClick={() => dispatch({ t: 'analysis', patch: { status: 'idle', data: undefined, name: undefined } })} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
+          <button type="button" onClick={() => dispatch({ t: 'analysis', patch: { status: 'idle', data: undefined, name: undefined, lang: undefined } })} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
             <RotateCcw className="size-5 shrink-0" aria-hidden /> {L.another}
           </button>
         </div>
@@ -158,7 +166,7 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
   return (
     <div className="grid gap-4">
       {status === 'error' && a?.error && (
-        <p role="alert" className="flex items-start gap-2 rounded-2xl bg-coral/10 px-4 py-3 font-semibold text-coral">
+        <p ref={reveal} role="alert" className="flex items-start gap-2 rounded-2xl bg-coral/10 px-4 py-3 font-semibold text-coral">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {L.errors[a.error] ?? L.errors.failed}
         </p>
       )}

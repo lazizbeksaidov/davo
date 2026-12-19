@@ -178,8 +178,11 @@ function entitlement(v: CalcValues): CalcResult {
   const lines = [{ label: "Asosiy ta'til", value: `${base} kalendar kun${extended ? ' (uzaytirilgan)' : ''}` }];
   if (service) lines.push({ label: 'Ish staji uchun', value: `+${service} kun (${years} yil)` });
   if (kids) lines.push({ label: 'Farzandlar uchun', value: `+${kids} kun (kamida)` });
-  const cashable = extended ? 0 : Math.max(0, base + service - MIN_LEAVE);
-  lines.push({ label: 'Pulga almashtirish mumkin', value: cashable ? `${cashable} kun (${MIN_LEAVE} kundan ortig'i)` : "yo'q" });
+  // MK 234-modda 4-qism: 18 yoshgacha va I–II guruh nogironligi bo'lganlarda «ҳар йилги узайтирилган асосий меҳнат таътилларидан … асли ҳолида фойдаланилади» —
+  // taqiq faqat uzaytirilgan asosiy (va ijtimoiy, 481/483-modda) ta'tilga; staj uchun qo'shimcha kunlar (220-modda) ro'yxatda yo'q, ular pulga almashtiriladi
+  const cashable = extended ? service : Math.max(0, base + service - MIN_LEAVE);
+  const cashText = extended ? `${cashable} kun (ish staji uchun qo'shimcha kunlar)` : `${cashable} kun (${MIN_LEAVE} kundan ortig'i)`;
+  lines.push({ label: 'Pulga almashtirish mumkin', value: cashable ? cashText : "yo'q" });
   return {
     headline: `${total} kun`,
     headlineLabel: "Yillik ta'til",
@@ -219,7 +222,7 @@ export const tatilPuli: Calculator = {
       ],
     },
     { key: 'salary', label: "O'rtacha oylik ish haqi", type: 'money', hint: "So'nggi 12 oy bo'yicha, mukofotlar bilan", showIf: (v) => modeOf(v) !== 'days' },
-    { key: 'days', label: "Ta'til kunlari (kalendar)", type: 'int', optional: true, hint: 'Kamida 21 kun', showIf: (v) => modeOf(v) === 'pay' },
+    { key: 'days', label: "Ta'til kunlari (kalendar)", type: 'int', optional: true, hint: 'Kamida 21 kun', min: 1, showIf: (v) => modeOf(v) === 'pay' },
     { key: 'start', label: "Ta'til boshlanadigan sana", type: 'date', optional: true, hint: 'Yakshanba va bayramlar aniq sanaladi', showIf: (v) => modeOf(v) === 'pay' },
     { key: 'work_start', label: 'Ishga kirgan sana', type: 'date', hint: 'Ish yili shu kundan boshlanadi', showIf: (v) => modeOf(v) === 'comp' },
     { key: 'work_end', label: "Ishdan bo'shash sanasi", type: 'date', hint: 'Oxirgi ish kuni', showIf: (v) => modeOf(v) === 'comp' },

@@ -33,3 +33,15 @@ describe('tarjima', () => {
     expect(t('Hisoblash')).toBe('Hisoblash');
   });
 });
+
+describe('inglizcha birlik: 1 day', () => {
+  it("andozadagi «# days» bitta kun uchun «1 day» bo'ladi, boshqa sonlar o'zgarmaydi", () => {
+    lang = 'en';
+    try {
+      expect(t('1 kun')).toMatch(/^1 day\b/);
+      expect(t('21 kun')).toMatch(/^21 days\b/);
+    } finally {
+      lang = 'ru';
+    }
+  });
+});

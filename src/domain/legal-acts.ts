@@ -32,8 +32,8 @@ const ACTS: Act[] = [
   { uz: 'Iqtisodiy protsessual kodeks', ru: 'Экономический процессуальный кодекс', en: 'Economic Procedure Code', doc: 3523891, ruDoc: 3523895, match: /iqtisodiy protsessual|иқтисодий процессуал|экономическ[а-яё]* процессуальн|economic procedure/ },
   { uz: "«Jismoniy va yuridik shaxslarning murojaatlari to'g'risida»gi Qonun", ru: 'Закон «Об обращениях физических и юридических лиц»', en: 'Law on Appeals of Individuals and Legal Entities', doc: 3336169, ruDoc: 3336171, match: /shaxslarning murojaatlari to'g'risida|шахсларнинг мурожаатлари тўғрисида|об обращениях физических|appeals of (individuals|natural persons)/ },
   { uz: "«Ichki ishlar organlari to'g'risida»gi Qonun", ru: 'Закон «Об органах внутренних дел»', en: 'Law on Internal Affairs Bodies', doc: 3027843, ruDoc: 3027845, match: /ichki ishlar organlari to'g'risida|ички ишлар органлари тўғрисида|об органах внутренних дел|internal affairs bodies/ },
-  { uz: "«Advokatura to'g'risida»gi Qonun", ru: 'Закон «Об адвокатуре»', en: 'Law on Advocacy', doc: 54503, match: /advokatura to'g'risida|адвокатура тўғрисида|об адвокатуре|law on advocacy/ },
-  { uz: "«Davlat boji to'g'risida»gi Qonun", ru: 'Закон «О государственной пошлине»', en: 'Law on State Duty', doc: 4680944, match: /davlat boji to'g'risida|давлат божи тўғрисида|о государственной пошлине|law on state duty/ },
+  { uz: "«Advokatura to'g'risida»gi Qonun", ru: 'Закон «Об адвокатуре»', en: 'Law on Advocacy', doc: 54503, ruDoc: 58372, match: /advokatura to'g'risida|адвокатура тўғрисида|об адвокатуре|law on advocacy/ },
+  { uz: "«Davlat boji to'g'risida»gi Qonun", ru: 'Закон «О государственной пошлине»', en: 'Law on State Duty', doc: 4680944, ruDoc: 4680955, match: /davlat boji to'g'risida|давлат божи тўғрисида|о государственной пошлине|law on state duty/ },
 ];
 
 /** Tutuq belgisining barcha ko'rinishlari bitta belgiga keltiriladi: o‘ o’ oʻ o` → o' */

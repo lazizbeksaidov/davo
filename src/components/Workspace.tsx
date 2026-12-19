@@ -23,7 +23,8 @@ export function titleOf(ws: WS) {
   if (ws.kind === 'document') return t(DOCUMENTS[ws.id]?.title ?? ws.id);
   if (ws.kind === 'service') return t(SERVICES[ws.id]?.title ?? ws.id);
   if (ws.kind === 'guide') return ws.guide?.title ?? "Qo'llanma";
-  if (ws.kind === 'analysis') return ws.analysis?.data?.docType ?? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].upload;
+  // Natija bo'lmasa (yuklash, kutish, xato) sarlavha ilovaning hozirgi tilida: til almashgandan keyin eski tilda qolib ketmaydi
+  if (ws.kind === 'analysis') return ws.analysis?.data?.docType ?? ANALYSIS_LABELS[getLang()].upload;
   if (ws.kind === 'lab') return ws.id === 'draft' ? t("Sudga da'vo ariza") : t('Stenogramma');
   return t('Advokatga ulanish');
 }
@@ -40,7 +41,7 @@ export function WorkspacePanel(props: {
 }) {
   const { ws, history } = props;
   const Icon = ICON[ws.kind];
-  const kind = ws.kind === 'guide' && ws.guide ? GUIDE_LABELS[ws.guide.lang].kind : ws.kind === 'analysis' ? ANALYSIS_LABELS[ws.analysis?.lang ?? getLang()].kind : t(KIND_LABEL[ws.kind]);
+  const kind = ws.kind === 'guide' && ws.guide ? GUIDE_LABELS[ws.guide.lang].kind : ws.kind === 'analysis' ? ANALYSIS_LABELS[ws.analysis?.status === 'ready' && ws.analysis.lang ? ws.analysis.lang : getLang()].kind : t(KIND_LABEL[ws.kind]);
   return (
     <div className="card overflow-hidden">
       {/* Telefonda sarlavha oynaning butun kengligini oladi: katta belgi katakchasi o'rniga kichik belgi tur yorlig'i yonida turadi.

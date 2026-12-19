@@ -68,6 +68,8 @@ export function lockAnalysis(a: Analysis): Analysis {
   };
 }
 export const lockedCount = (a: Analysis) => (a.locked ? a.locked.risks + a.locked.missing + a.locked.advice : 0);
+/** Ruscha son shakli: 1 пункт, 3 пункта, 5 пунктов (11–14 — har doim «пунктов») */
+const ruForm = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
 
 type Labels = { kind: string; upload: string; uploadHint: string; choose: string; paste: string; pastePlaceholder: string; send: string; privacy: string; loading: string; loadingHint: string; facts: string; risks: string; missing: string; advice: string; level: Record<RiskLevel, string>; noRisks: string; lockedTitle: string; lockedHint: (n: number) => string; unlock: string; another: string; ask: string; notice: string; errors: Record<string, string>; said: (t: string) => string };
 export const ANALYSIS_LABELS: Record<Lang, Labels> = {
@@ -95,10 +97,10 @@ export const ANALYSIS_LABELS: Record<Lang, Labels> = {
     ask: 'Shu hujjat bo‘yicha savol berish',
     notice: 'Bu dastlabki tahlil, yuridik maslahat emas. Imzolashdan yoki javob berishdan oldin advokat bilan tekshiring.',
     errors: {
-      not_document: 'Bu hujjatga o‘xshamadi yoki matnni o‘qib bo‘lmadi. Aniqroq rasm yuboring.',
+      not_document: 'Bu hujjatga o‘xshamadi yoki matnni o‘qib bo‘lmadi. Aniqroq rasm yoki hujjatning to‘liq matnini yuboring.',
       size: 'Fayl 4 MB dan katta. Kichikroq rasm yoki PDF tanlang.',
       type: 'Faqat rasm (JPG, PNG) yoki PDF qabul qilinadi.',
-      rate: 'Bugungi tahlillar soni tugadi. Keyinroq urinib ko‘ring.',
+      rate: 'Juda ko‘p urinish. Bir necha daqiqadan keyin qayta urinib ko‘ring.',
       pdf_size: 'PDF fayl 1,5 MB dan katta. Kichikroq PDF yoki sahifalarning rasmini yuboring.',
       pdf_pages: 'PDF 20 sahifadan ko‘p. Eng muhim sahifalarning rasmini yoki qisqaroq PDF yuboring.',
       daily: 'Bugun hujjat tahlilidan juda ko‘p foydalanildi va kunlik chegara tugadi. Ertaga yana ishlaydi.',
@@ -126,16 +128,16 @@ export const ANALYSIS_LABELS: Record<Lang, Labels> = {
     level: { high: 'Серьёзно', medium: 'Средне', low: 'Незначительно' },
     noRisks: 'Серьёзных рисков не найдено.',
     lockedTitle: 'Полный анализ — Davo PRO',
-    lockedHint: (n) => `Ещё ${n} пунктов закрыто: объяснение рисков, недостающие условия и что делать.`,
+    lockedHint: (n) => `Ещё ${n} ${ruForm(n, 'пункт закрыт', 'пункта закрыто', 'пунктов закрыто')}: объяснение рисков, недостающие условия и что делать.`,
     unlock: 'Оформить подписку',
     another: 'Другой документ',
     ask: 'Задать вопрос по документу',
     notice: 'Это предварительный анализ, а не юридическая консультация. Перед подписанием или ответом проверьте у адвоката.',
     errors: {
-      not_document: 'Это не похоже на документ, или текст не читается. Отправьте более чёткое фото.',
+      not_document: 'Это не похоже на документ, или текст не читается. Отправьте более чёткое фото или полный текст документа.',
       size: 'Файл больше 4 МБ. Выберите фото или PDF поменьше.',
       type: 'Принимаются только фото (JPG, PNG) или PDF.',
-      rate: 'Лимит анализов на сегодня исчерпан. Попробуйте позже.',
+      rate: 'Слишком много попыток. Повторите через несколько минут.',
       pdf_size: 'PDF больше 1,5 МБ. Отправьте PDF поменьше или фото страниц.',
       pdf_pages: 'В PDF больше 20 страниц. Отправьте фото самых важных страниц или более короткий PDF.',
       daily: 'Сегодня анализом документов пользовались очень много, и дневной лимит исчерпан. Завтра он снова заработает.',
@@ -163,16 +165,16 @@ export const ANALYSIS_LABELS: Record<Lang, Labels> = {
     level: { high: 'Serious', medium: 'Medium', low: 'Minor' },
     noRisks: 'No serious risks found.',
     lockedTitle: 'Full analysis — Davo PRO',
-    lockedHint: (n) => `${n} more items are locked: risk explanations, missing terms and what to do.`,
+    lockedHint: (n) => `${n} more ${n === 1 ? 'item is' : 'items are'} locked: risk explanations, missing terms and what to do.`,
     unlock: 'Subscribe',
     another: 'Another document',
     ask: 'Ask about this document',
     notice: 'This is a preliminary analysis, not legal advice. Check with a lawyer before you sign or reply.',
     errors: {
-      not_document: 'This does not look like a document, or the text is unreadable. Send a clearer photo.',
+      not_document: 'This does not look like a document, or the text is unreadable. Send a clearer photo or the full text of the document.',
       size: 'The file is larger than 4 MB. Choose a smaller photo or PDF.',
       type: 'Only photos (JPG, PNG) or PDF are accepted.',
-      rate: 'Today’s analysis limit is used up. Try again later.',
+      rate: 'Too many attempts. Try again in a few minutes.',
       pdf_size: 'The PDF is larger than 1.5 MB. Send a smaller PDF or photos of the pages.',
       pdf_pages: 'The PDF has more than 20 pages. Send photos of the most important pages or a shorter PDF.',
       daily: 'Document checks were used a lot today and the daily limit is reached. It will work again tomorrow.',

@@ -16,6 +16,14 @@ let current = read();
 if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = current;
 const subs = new Set<() => void>();
 
+/** Ilovaning brauzer yorlig'idagi nomi tanlangan tilda (o'zbekchasi index.html va main.tsx dagi bilan bir xil) */
+export const APP_TITLE: Record<Lang, string> = { uz: 'Davo — huquqiy muammoga davo', ru: 'Davo — помощь в правовых вопросах', en: 'Davo — help with legal problems' };
+// Faqat ilova rejimida (main.tsx belgilaydi): tanishtiruv sahifasining qidiruv tizimlari uchun yozilgan sarlavhasiga tegilmaydi
+const setTitle = () => {
+  if (typeof document !== 'undefined' && document.documentElement?.dataset.mode === 'app') document.title = APP_TITLE[current];
+};
+setTitle();
+
 export const getLang = () => current;
 export function setLang(l: Lang) {
   current = l;
@@ -25,6 +33,7 @@ export function setLang(l: Lang) {
     /* noop */
   }
   document.documentElement.lang = l;
+  setTitle();
   subs.forEach((f) => f());
 }
 export const nextLang = () => setLang(LANGS[(LANGS.indexOf(current) + 1) % LANGS.length]);

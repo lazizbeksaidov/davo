@@ -97,7 +97,8 @@ export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: st
   },
 };
 
-const date = (ms: number) => new Date(ms).toLocaleDateString('ru-RU');
+// Inglizchada «05.01.2027» 1-may deb o'qilishi mumkin: oy nomi bilan yoziladi («5 January 2027»)
+const date = (ms: number, lang: Lang) => new Date(ms).toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU', lang === 'en' ? { day: 'numeric', month: 'long', year: 'numeric' } : undefined);
 // py: ikki qatorli yozuv (ruscha izoh tor ekranda bo'linadi) ajratuvchi chiziqqa tegib qolmaydi; bir qatorli qator balandligi o'zgarmaydi
 const row = 'flex min-h-16 w-full items-center gap-3 py-2 text-left';
 const badge = 'grid size-10 shrink-0 place-items-center rounded-full bg-mint text-leaf';
@@ -164,7 +165,7 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
         </div>
         {pro && !!account?.proUntil && (
           <p className="mt-3.5 flex items-center gap-2.5 rounded-2xl bg-mint px-3.5 py-2.5 text-[0.95rem] leading-snug font-semibold">
-            <CalendarCheck size={19} className="shrink-0 text-leaf" aria-hidden /> {T.until(date(account.proUntil))}
+            <CalendarCheck size={19} className="shrink-0 text-leaf" aria-hidden /> {T.until(date(account.proUntil, lang))}
           </p>
         )}
         <ul role="list" className="mt-3.5 grid grid-cols-1 gap-2 text-[0.95rem] leading-snug">
@@ -230,7 +231,8 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
 
       <h2 className={heading}>{T.help}</h2>
       <div className="card divide-y divide-sand px-4 font-semibold">
-        <a href="/shartlar" className={row}>
+        {/* Yangi oynada ochiladi (Onboarding'dagi kabi): qaytganda ilova va yozilgan qoralama joyida qoladi */}
+        <a href="/shartlar" target="_blank" rel="noreferrer" className={row}>
           <span className={badge}>
             <ScrollText size={20} aria-hidden />
           </span>

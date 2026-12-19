@@ -68,10 +68,11 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
   const [tgState, setTgState] = useState<'idle' | 'sending' | 'sent' | 'need_start' | 'many' | 'error'>('idle');
   // Telegram ichida yuklab olish ham, chop etish ham ishlamaydi (bosilsa hech narsa bo'lmaydi): u yerda fayl chatga yuboriladi
   const inTelegram = inMiniApp();
-  // U yerda yuborish — yagona asosiy tugma: yuborilgandan keyin maydon o'zgarsa «Yuborildi» yozuvi olib tashlanadi, aks holda yangi matnni yuboradigan tugma qolmaydi
+  // Yuborilgandan keyin maydon o'zgarsa «Yuborildi» yozuvi olib tashlanadi (Telegram ichida ham, brauzerda ham):
+  // o'zgargan matn hali yuborilmagan, tugma uni yuborishga tayyor turadi
   useEffect(() => {
-    if (inTelegram) setTgState((s) => (s === 'sent' ? 'idle' : s));
-  }, [inTelegram, ws.values]);
+    setTgState((s) => (s === 'sent' ? 'idle' : s));
+  }, [ws.values]);
   if (!doc) return null;
   const T = TG_TEXT[getLang()];
   // Model sanani "05.03.2026" deb yozgan bo'lishi mumkin: hujjat, shakl va yuboriladigan fayl bir xil sanani ko'rsatsin

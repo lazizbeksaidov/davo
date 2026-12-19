@@ -57,6 +57,8 @@ export default function App() {
   const T = UI[lang];
   const [intro, setIntro] = useState(() => !isOnboarded()); // birinchi kirishda til, tanishtiruv va toifa
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
+  // Xato matni tayyor tarjima bo'lib saqlanadi: til almashganda eski tildagi xato yangi tildagi ekranda qolib ketmasin — olib tashlanadi
+  useEffect(() => dispatch({ t: 'error' }), [lang, dispatch]);
   useEffect(() => {
     const signedIn = loginFromMiniApp();
     // Telegram ichida tashrif kirish tugagach yuboriladi: yangi odamning tashrifi hisobi bilan sanaladi (analytics.ts, trackVisit)
@@ -112,8 +114,13 @@ export default function App() {
   // Daraja: 0 — bosh sahifa; 1 — bo'lim (Hisoblash, Hujjatlar, Profil) yoki suhbat; 2 — ochiq vosita.
   // Har darajaga brauzer tarixida bitta yozuv mos keladi: telefonning "orqaga" imosi, brauzer tugmasi,
   // Telegram'ning "Orqaga"si va ekrandagi tugma — hammasi bir xil ishlaydi va ilovadan chiqarib yubormaydi.
-  const level = session ? (state.workspace ? 2 : 1) : tab !== 'home' ? 1 : 0;
+  // Ochiq oyna (kirish yoki chegara) yana bitta daraja: "orqaga" avval oynani yopadi, ostidagi hujjat yoki ekranga tegmaydi
+  const sheetOpen = login.open || !!state.paywall;
+  const screenLevel = session ? (state.workspace ? 2 : 1) : tab !== 'home' ? 1 : 0;
+  const level = screenLevel + (sheetOpen ? 1 : 0);
   const stepBack = () => {
+    if (login.open) return setLogin({ open: false });
+    if (state.paywall) return dispatch({ t: 'paywall' });
     if (state.workspace) return dispatch({ t: 'close' }); // oldingi vositaga yoki suhbatga
     if (session) return reset();
     if (tab !== 'home') selectTab('home');
@@ -168,7 +175,7 @@ export default function App() {
 
       <header className={`mx-auto flex w-full items-center justify-between gap-2 px-4 py-3 md:px-5 md:py-4 ${session ? 'max-w-6xl' : 'max-w-md'}`}>
         <div className="flex min-w-0 flex-1 items-center gap-1">
-          {level > 0 && (
+          {screenLevel > 0 && (
             <button type="button" onClick={() => history.back()} aria-label={T.back} title={T.back} className={`web-back -ml-2 ${plainBtn}`}>
               <ArrowLeft className="h-6 w-6" />
             </button>
@@ -341,7 +348,12 @@ export default function App() {
           }}
         />
       )}
-      <LimitSheet tier={state.paywall} onClose={() => dispatch({ t: 'paywall' })} />
+      <LimitSheet
+        tier={state.paywall}
+        onClose={() => dispatch({ t: 'paywall' })}
+        // «Yozib davom etaman»: bosh sahifada yozish maydoni ochiladi, suhbatda pastdagi yozish maydoniga fokus beriladi
+        onWrite={() => (session ? document.querySelector<HTMLInputElement>('.safe-bottom input')?.focus() : setTyping(true))}
+      />
       <LoginSheet open={login.open} reason={login.reason} onClose={() => setLogin({ open: false })} />
     </div>
   );

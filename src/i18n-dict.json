@@ -253,7 +253,7 @@
  ],
  "Arizani Telegram'ingizga yuborish uchun bir marta kiring.": [
   "Войдите один раз, чтобы отправить заявление в ваш Telegram.",
-  "Log in once to send the application to your Telegram."
+  "Sign in once to send the application to your Telegram."
  ],
  "Arizani to'ldirib yuboring": [
   "Заполните и отправьте заявление",
@@ -277,7 +277,7 @@
  ],
  "Avval Telegram orqali kiring.": [
   "Сначала войдите через Telegram.",
-  "Log in via Telegram first."
+  "Sign in with Telegram first."
  ],
  "Bajarib bo'lmadi. Qayta urinib ko'ring.": [
   "Не удалось выполнить. Попробуйте еще раз.",
@@ -305,7 +305,7 @@
  ],
  "Bepul vaqtingiz tugadi": [
   "Ваше бесплатное время закончилось",
-  "Your free time has ended"
+  "Your free minutes are used up"
  ],
  "Bepul: aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari, yozma savollar, qo'llanmalar, # daqiqa jonli ovozli suhbat (Telegram orqali kirgach yana # daqiqa), hujjat tahlilining qisqa ko'rinishi. Botda kuniga # ta yozma va # ta ovozli savol.": [
   "Бесплатно: калькуляторы алиментов, госпошлины, процентов по долгу и пени, шаблоны заявлений, текстовые вопросы, инструкции, # мин. живого голосового разговора (после входа через Telegram ещё # мин.), краткая версия анализа документа. В боте в день: текстовых вопросов — #, голосовых — #.",
@@ -333,7 +333,7 @@
  ],
  "Bitta suhbat vaqti tugadi. Davom etish uchun sferani qayta bosing.": [
   "Время сеанса беседы истекло. Нажмите на сферу снова, чтобы продолжить.",
-  "The single conversation limit has expired. Tap the sphere again to continue."
+  "This conversation has reached its time limit. Tap the orb again to continue."
  ],
  "Bo'sh qolsa — bugun": [
   "Если пусто — сегодня",
@@ -421,7 +421,7 @@
  ],
  "Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.": [
   "Общее время голосового чата на сегодня закончилось. Отправьте ваш вопрос текстом.",
-  "Today's total live chat time has ended. Send your question in writing."
+  "Today's live voice time is used up. Send your question in writing."
  ],
  "Buxoro": [
   "Бухара",
@@ -797,19 +797,19 @@
  ],
  "Jonli aloqa uzildi. Sferani qayta bosing yoki yozib yuboring.": [
   "Прямое соединение прервано. Нажмите на сферу снова или напишите.",
-  "Live connection lost. Tap the sphere again or type your message."
+  "Live connection lost. Tap the orb again or type your message."
  ],
  "Jonli suhbat hozir band": [
   "Голосовой чат сейчас занят",
-  "Live chat is currently busy"
+  "Live voice is busy right now"
  ],
  "Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.": [
   "Не удалось подключить живой диалог. Нажмите на сферу снова — она сработает в обычном голосовом режиме.",
-  "Live chat failed to connect now. Tap the sphere again to use standard voice mode."
+  "Live voice did not connect. Tap the orb again to use standard voice mode."
  ],
  "Jonli suhbat vaqti": [
   "Время голосового чата",
-  "Live chat time"
+  "Live voice time"
  ],
  "Jonli suhbatda qolgan vaqt": [
   "Оставшееся время живого разговора",
@@ -821,7 +821,7 @@
  ],
  "Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing.": [
   "Слишком короткая запись. Нажмите на сферу, говорите и после завершения немного помолчите.",
-  "The recording is too short. Tap the sphere, speak, and pause briefly when finished."
+  "The recording is too short. Tap the orb, speak, and pause briefly when finished."
  ],
  "Juda qisqa. Vaziyatni to'liqroq yozing yoki uzunroq yozuv yuklang.": [
   "Слишком коротко. Опишите ситуацию подробнее или загрузите более длинную запись.",
@@ -848,7 +848,7 @@
   "#% for each day of delay"
  ],
  "Kechiktirilgan kunlar": [
-  "Просроченные дни",
+  "Дней просрочки",
   "Days overdue"
  ],
  "Kechiktirilgan qarz": [
@@ -865,11 +865,11 @@
  ],
  "Kiring — yana # daqiqa jonli suhbat bepul.": [
   "Войдите — и получите еще # мин. бесплатного голосового чата.",
-  "Log in to get another # min. of free live chat."
+  "Sign in to get # more free minutes of live voice."
  ],
  "Kirish": [
   "Войти",
-  "Log in"
+  "Sign in"
  ],
  "Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi (advokatga so'rov bundan mustasno); botdagi suhbat bir sutkadan keyin o'chiriladi.": [
   "Входя на сайт, вы даёте согласие на то, что Davo сохранит ваше имя и username в Telegram. Текст ваших вопросов на сайте не сохраняется (кроме запроса адвокату); чат в боте удаляется через сутки.",
@@ -957,7 +957,7 @@
  ],
  "Mehmonlar uchun bepul vaqt tugadi": [
   "Бесплатное время для гостей закончилось",
-  "Free time for guests has ended"
+  "Free minutes for guests are used up"
  ],
  "Mehnat kodeksi: #, #, #, #-moddalar (ta'til muddati, ta'til puli, o'rtacha ish haqi)": [
   "Трудовой кодекс: статьи #, #, #, # (продолжительность отпуска, отпускные, средняя зарплата)",
@@ -1280,7 +1280,7 @@
   "The list is being updated"
  ],
  "Ro'yxatga qo'shilish bepul. Botda telefon raqamingiz Adliya vazirligi reyestridagi raqam bilan solishtiriladi.": [
-  "Добавиться в каталог бесплатно. В боте ваш номер телефона сверяется с номером в реестре Министерства юстиции.",
+  "Попасть в каталог можно бесплатно. В боте ваш номер телефона сверяется с номером в реестре Министерства юстиции.",
   "Joining the list is free. In the bot, your phone number is compared with the number in the Ministry of Justice registry."
  ],
  "Ro'za va Qurbon hayitining birinchi kuni ham bayram, lekin sanasi har yili alohida e'lon qilinadi. Ta'tilga to'g'ri kelsa, ta'til yana bir kunga uzayadi.": [
@@ -1296,7 +1296,7 @@
   "For a question, a complaint, a refund or a data deletion request, write to the bot like this: /murojaat followed by your message. Ordinary messages are answered by the AI; /murojaat goes to the admin."
  ],
  "Savolingizni ayting yoki yozing — Davo shu vositada yordam beradi.": [
-  "Задайте или напишите ваш вопрос — Davo поможет этим инструментом.",
+  "Скажите или напишите свой вопрос — Davo поможет с помощью этого инструмента.",
   "Say or type your question — Davo will help using this tool."
  ],
  "Savolingizni yozib qoldiring yoki ishonch telefoniga qo'ng'iroq qiling": [
@@ -1321,7 +1321,7 @@
  ],
  "Sessiya eskirgan. Qaytadan kiring.": [
   "Сессия истекла. Войдите снова.",
-  "Session expired. Please log in again."
+  "Session expired. Please sign in again."
  ],
  "Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman": [
   "Загрузите договор или судебный документ — я укажу на риски",
@@ -1517,11 +1517,11 @@
  ],
  "Telegram orqali kirish": [
   "Войти через Telegram",
-  "Log in via Telegram"
+  "Sign in with Telegram"
  ],
  "Telegram orqali kirsangiz, yana # daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.": [
   "Войдите через Telegram, чтобы получить еще # мин. бесплатного голосового чата. Вы также можете задать вопрос текстом.",
-  "Log in via Telegram to get another # min. of free live chat. You can also ask in writing."
+  "Sign in with Telegram to get # more free minutes of live voice. You can also ask in writing."
  ],
  "Telegram orqali kirsangiz: Telegram ID, ism va username, tanlagan toifangiz (fuqaro, advokat, tadbirkor), obuna holati, interfeys tili.": [
   "Если вы входите через Telegram: Telegram ID, имя и username, выбранная вами категория (гражданин, адвокат, предприниматель), статус подписки, язык интерфейса.",
@@ -1833,10 +1833,46 @@
  ],
  "Bugungi jonli suhbatlar tugadi — ertaga yana ochiladi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.": [
   "Живые диалоги на сегодня закончились — завтра откроются снова. Нажмите на сферу ещё раз — она сработает в обычном голосовом режиме.",
-  "Live conversations are used up for today and reopen tomorrow. Tap the sphere again to use standard voice mode."
+  "Live voice is used up for today and reopens tomorrow. Tap the orb again to use standard voice mode."
  ],
  "Jonli suhbat juda tez-tez boshlandi. Sferani yana bosing — hozircha oddiy ovozli rejimda ishlaydi.": [
   "Живой диалог запускали слишком часто. Нажмите на сферу ещё раз — пока она сработает в обычном голосовом режиме.",
-  "Live conversations were started too often. Tap the sphere again — for now it works in standard voice mode."
+  "Live voice was started too often. Tap the orb again — for now it works in standard voice mode."
+ ],
+ "Iste'molchi da'vo berishda davlat bojidan ozod (#-modda, #-qism, #-band), lekin da'vo to'liq yoki qisman rad etilsa, boj rad etilgan qismiga mutanosib undiriladi (#-modda, #-qism).": [
+  "Потребитель освобождён от госпошлины при подаче иска (статья #, часть #, пункт #), но если в иске полностью или частично отказано, пошлина взыскивается пропорционально отказанной части (статья #, часть #).",
+  "A consumer pays no state duty when filing the claim (Article #, Part #, Clause #), but if the claim is fully or partly dismissed, the duty is charged in proportion to the dismissed part (Article #, Part #)."
+ ],
+ "Da'vo qanoatlantirilsa, to'langan boj javobgardan qanoatlantirilgan qismga mutanosib undirib beriladi (FPK #-modda).": [
+  "Если иск удовлетворён, уплаченная пошлина взыскивается с ответчика пропорционально удовлетворённой части (ГПК, статья #).",
+  "If the claim is granted, the duty you paid is recovered from the defendant in proportion to the part granted (Civil Procedure Code, Article #)."
+ ],
+ "Sud qaroridan keyin FHDYo nikoh bekor qilinganini qayd etganda alohida boj olinadi: birinchi nikohda BHMning #–# baravari (# so'm – # so'm), takroriy nikohda #–# baravari (# so'm – # so'm); aniq miqdorni sud belgilaydi (Oila kodeksi #-modda).": [
+  "После решения суда при регистрации расторжения брака в ЗАГСе взимается отдельная пошлина: при первом браке #–# БРВ (# сум – # сум), при повторном браке #–# БРВ (# сум – # сум); точную сумму определяет суд (Семейный кодекс, статья #).",
+  "After the court decision, a separate duty is charged when the civil registry office records the divorce: #–# BHM for a first marriage (# UZS – # UZS), #–# BHM for a repeat marriage (# UZS – # UZS); the court sets the exact amount (Family Code, Article #)."
+ ],
+ "Hisob: qarz × stavka × kun / # (oy — # kun, yil — # kun). Shartnomada boshqa stavka bo'lsa, o'sha qo'llanadi.": [
+  "Расчёт: долг × ставка × дн. / # (месяц — # дн., год — # дн.). Если в договоре указана другая ставка, применяется она.",
+  "Calculation: debt × rate × days / # (a month counts as # days, a year as # days). If the contract specifies another rate, that rate applies."
+ ],
+ "Bitta oylik to'lov summasi": [
+  "Сумма одного ежемесячного платежа",
+  "Amount of one monthly payment"
+ ],
+ "Shu to'lov kechikkan kunlar": [
+  "Дней просрочки этого платежа",
+  "Days this payment is overdue"
+ ],
+ "Bir necha oy to'lanmagan bo'lsa, har oy uchun alohida hisoblang va qo'shing. Kunlik #% faqat sud qarori bo'yicha to'lanadigan aliment uchun; notarial kelishuv bo'yicha bo'lsa — kelishuvda belgilangan javobgarlik qo'llanadi (Oila kodeksi #-modda, #-qism).": [
+  "Если не уплачено несколько месяцев, посчитайте каждый месяц отдельно и сложите. Неустойка #% в день — только по алиментам, взыскиваемым по решению суда; по нотариальному соглашению применяется ответственность, установленная соглашением (Семейный кодекс, статья #, часть #).",
+  "If several months are unpaid, calculate each month separately and add them up. The #% daily penalty applies only to alimony owed under a court decision; for a notarised agreement, the liability set in the agreement applies (Family Code, Article #, Part #)."
+ ],
+ "# kun (ish staji uchun qo'shimcha kunlar)": [
+  "# дн. (дополнительные дни за стаж)",
+  "# days (extra days for length of service)"
+ ],
+ "Qaytarish muddati hali kelmagan — da'vo muddatidan oldin bo'ladi": [
+  "Срок возврата ещё не наступил — иск будет подан преждевременно",
+  "The repayment date has not come yet — the claim would be premature"
  ]
 }

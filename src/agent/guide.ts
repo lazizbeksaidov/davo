@@ -9,6 +9,13 @@ export async function loadGuide(dispatch: Dispatch<Act>, question: string, lang:
   dispatch({ t: 'guide', question, status: 'loading' });
   try {
     const res = await api('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, lang }) });
+    if (res.status === 429) {
+      // Chegara: sababi odamga aytiladi. Kunlik va «kirmaganlar» chegarasida server o'zi qo'llanma tilida matn beradi;
+      // oddiy tezlik chegarasining matni o'zbekcha — uni ekran o'z tilida yozadi
+      const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      const limit = j.error === 'daily' || j.error === 'address' ? j.error : 'rate';
+      return dispatch({ t: 'guide', question, status: 'error', limit, message: limit === 'rate' ? undefined : j.message });
+    }
     if (!res.ok) throw new Error(String(res.status));
     const { guide } = (await res.json()) as { guide: Guide };
     dispatch({ t: 'guide', question, status: 'ready', data: guide });

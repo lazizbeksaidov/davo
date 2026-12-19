@@ -9,6 +9,8 @@ export interface CalcField {
   hint?: string;
   options?: { value: string; label: string }[];
   optional?: boolean;
+  /** Raqamli maydonning eng kichik qiymati (standart — 0: manfiy son qabul qilinmaydi) */
+  min?: number;
   /** Faqat shu shart bajarilganda ko'rsatiladi */
   showIf?: (v: CalcValues) => boolean;
 }
@@ -38,8 +40,26 @@ export interface Calculator {
 
 export const num = (v: unknown): number | undefined => {
   if (v === undefined || v === null || v === '') return undefined;
-  const n = typeof v === 'number' ? v : Number(String(v).replace(/[\s,]/g, '').replace(/so'?m/i, ''));
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  let s = String(v).replace(/so'?m/i, '').replace(/\s/g, '');
+  // O'zbek va rus yozuvida vergul — o'nlik ajratgich: "14,5" — 14,5% (145% emas), "5000000,00" — 5 mln. Verguldan keyin 3 ta raqam — minglik ("1,000")
+  s = /^-?\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+  const n = Number(s);
   return Number.isFinite(n) ? n : undefined;
+};
+
+// ---------- pul maydoni (ekrandagi kiritish) ----------
+
+/** Pul maydoniga yozilgan matndan faqat so'm raqamlari: oxiridagi tiyin (",00" / ".50") tashlanadi — aks holda 5 000 000,00 → 500 000 000 */
+export const moneyDigits = (text: string) => text.replace(/[.,]\d{1,2}\s*$/, '').replace(/\D/g, '');
+
+/**
+ * Raqamlarni uchtalab ajratadi. Number() ishlatilmaydi: "000000" (birinchi raqam o'chirilgan "5 000 000") "0" ga aylanib,
+ * keyingi yozilgan raqam bilan "6" bo'lib qolardi — endi "000 000", ustiga 6 yozilsa "6 000 000"
+ */
+export const fmtMoney = (v: string) => {
+  const d = v.replace(/\D/g, '');
+  return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '';
 };
 
 // ---------- sana ----------
@@ -87,7 +107,12 @@ export function missingOf(fields: CalcField[], v: CalcValues): string[] {
       if (x === undefined || x === '') return !f.optional;
       // Yozilgan, lekin o'qib bo'lmaydigan sana ixtiyoriy maydonda ham qayta so'raladi: uni jimgina tashlab, boshqa kun bilan hisoblab bo'lmaydi
       if (f.type === 'date') return parseDay(x) === undefined;
-      return !f.optional && NUMERIC.has(f.type) && num(x) === undefined;
+      if (!NUMERIC.has(f.type)) return false;
+      const n = num(x);
+      if (n === undefined) return !f.optional;
+      // Yozilgan, lekin ma'nosiz son (manfiy summa yoki stavka, 0 ta bola, 2,5 ta bola, 1,5 kun) ixtiyoriy maydonda ham qayta so'raladi:
+      // aks holda "-279 167 so'm" foiz yoki "1/4 (1 ta bola)" kabi bir-biriga zid natija chiqardi
+      return n < (f.min ?? 0) || (f.type === 'int' && !Number.isInteger(n));
     })
     .map((f) => f.key);
 }

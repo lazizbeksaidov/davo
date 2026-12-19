@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { BookOpen, FileText, Info, Lock, Zap } from 'lucide-react';
 import { BOT_USERNAME, useAccount } from '../account';
+import { useLang } from '../lang';
 import { CALCULATORS } from '../domain/calculators';
 import type { CalcResult } from '../domain/calculators/types';
 import { DOCUMENTS } from '../domain/documents';
@@ -12,6 +13,8 @@ import { Field } from './Field';
 export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChange(k: string, v: string | undefined): void; onAsk(text: string): void }) {
   const calc = CALCULATORS[ws.id];
   const account = useAccount();
+  // Ruscha tilda manba ruscha matnga ochiladi (lex.uz'da u alohida hujjat raqamida)
+  const lang = useLang();
   if (!calc) return null;
   // Ta'til kalkulyatori — pullik tarifda (server ham natija bermaydi)
   if (ws.id === 'tatil' && !account?.pro && !account?.admin)
@@ -96,7 +99,7 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
           <div className="flex flex-wrap gap-2 pt-1">
             {result.sources.map((s) => (
               // Manba nomlari uzun, telefonda 2–4 qatorga tushadi: to'liq yumaloq "tabletka"da matn burchakdan chiqib ketardi, shuning uchun burchagi yumshoq blok
-              <a key={s.title} href={s.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start gap-2 rounded-2xl bg-mint px-3.5 py-2.5 text-sm leading-snug font-medium text-ink hover:bg-mint/70">
+              <a key={s.title} href={lang === 'ru' && s.ru ? s.ru : s.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start gap-2 rounded-2xl bg-mint px-3.5 py-2.5 text-sm leading-snug font-medium text-ink hover:bg-mint/70">
                 <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-leaf" aria-hidden />
                 <span className="min-w-0 wrap-anywhere">{t(s.title)}</span>
               </a>

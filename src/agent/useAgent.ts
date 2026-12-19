@@ -63,7 +63,7 @@ export function useAgent() {
   const voiceModeRef = useRef(false);
 
   const applyAction = useCallback(
-    async (a: Action) => {
+    async (a: Action, alive: () => boolean = () => true) => {
       const kind = KIND[a.type];
       if (a.type === 'open_calculator' || a.type === 'draft_document') {
         const cur = stateRef.current.workspace;
@@ -71,6 +71,8 @@ export function useAgent() {
         dispatch({ t: 'open', ws: { kind, id: a.id, values: sameTool ? {} : {} } });
         await wait(sameTool ? 50 : 450);
         for (const [key, value] of Object.entries(a.values || {})) {
+          // To'ldirish paytida odam "Yangi savol" bosgan bo'lsa, qolgan qiymatlar endi ochilgan boshqa oynaga yozilmaydi
+          if (!alive()) return;
           if (String(stateRef.current.workspace?.values[key] ?? '') === String(value)) continue;
           dispatch({ t: 'set', key, value, byAgent: true });
           await wait(380);
@@ -119,18 +121,25 @@ export function useAgent() {
       const s = stateRef.current;
       const messages = [...s.messages, { role: 'user', text: clean }].map(({ role, text }) => ({ role, text }));
       const ws = s.workspace && (s.workspace.kind === 'calculator' || s.workspace.kind === 'document') ? { kind: s.workspace.kind, id: s.workspace.id, values: s.workspace.values } : undefined;
+      // Javob kelguncha odam "Yangi savol" bosgan, bosh sahifaga qaytgan yoki yangi savol yozgan bo'lsa, bu javob endi eskirgan:
+      // ekranga tushmaydi (aks holda bosh sahifada savolsiz javob va ochilgan vosita paydo bo'lardi)
+      const alive = () => turnRef.current === turn;
       try {
         const res = await api('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, workspace: ws, lang: getLang() }) });
+        if (!alive()) return;
         if (res.status === 429) {
           dispatch({ t: 'error', error: t("Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.") });
           return;
         }
         if (!res.ok) throw new Error(String(res.status));
         const out: { reply: string; actions: Action[]; lang?: Lang } = await res.json();
+        if (!alive()) return;
         for (const a of out.actions || []) {
+          if (!alive()) return;
           trackAction(a);
-          await applyAction(a);
+          await applyAction(a, alive);
         }
+        if (!alive()) return;
         const reply = out.reply || t('Tayyor. Ekranga qarang.');
         dispatch({ t: 'msg', role: 'assistant', text: reply });
         if (opts.voice) {
@@ -138,9 +147,9 @@ export function useAgent() {
           await speak(reply, out.lang ?? getLang()).catch(() => {});
         }
         // Javob o'qilayotganda sfera bosilib yangi yozuv boshlangan bo'lsa, holat o'shaniki: mikrofon yoniq turib ekran "idle" bo'lib qolmasin
-        if (turnRef.current === turn) dispatch({ t: 'status', status: 'idle' });
+        if (alive()) dispatch({ t: 'status', status: 'idle' });
       } catch {
-        dispatch({ t: 'error', error: t("Aloqa uzildi. Qaytadan urinib ko'ring.") });
+        if (alive()) dispatch({ t: 'error', error: t("Aloqa uzildi. Qaytadan urinib ko'ring.") });
       }
     },
     [applyAction, dispatch],
@@ -152,7 +161,7 @@ export function useAgent() {
     if (st === 'speaking') stopSpeaking();
     if (st === 'thinking' || st === 'transcribing') return;
     try {
-      turnRef.current++; // holat endi shu yozuvniki (to'xtatilgan javob kech tugasa ham uni o'zgartirmaydi)
+      const turn = ++turnRef.current; // holat endi shu yozuvniki (to'xtatilgan javob kech tugasa ham uni o'zgartirmaydi)
       dispatch({ t: 'status', status: 'listening' });
       recRef.current = await startRecording({
         // Ovoz darajasi to'g'ridan-to'g'ri CSS o'zgaruvchisiga yoziladi: React har kadrda qayta chizmaydi
@@ -163,9 +172,12 @@ export function useAgent() {
           dispatch({ t: 'status', status: 'transcribing' });
           try {
             const text = await transcribe(blob, getLang());
+            // Matnga aylantirilguncha "Yangi savol" bosilgan bo'lsa, yozuv bosh sahifaga savol bo'lib tushmaydi
+            if (turnRef.current !== turn) return;
             if (!text) return dispatch({ t: 'error', error: t("Ovozingiz eshitilmadi. Yana bir bor gapiring.") });
             await send(text, { voice: true });
           } catch (e) {
+            if (turnRef.current !== turn) return;
             const why = (e as Error).message;
             dispatch({
               t: 'error',
@@ -187,6 +199,8 @@ export function useAgent() {
   }, [dispatch, send]);
 
   const stopVoice = useCallback(() => {
+    // Kutilayotgan javob va yozuv eskiradi: "Yangi savol"dan keyin kelsa, ekranga tushmaydi
+    turnRef.current++;
     liveRef.current?.stop('user');
     recRef.current?.cancel();
     stopSpeaking();
@@ -249,7 +263,12 @@ export function useAgent() {
       dispatch({ t: 'live', left: null });
       dispatch({ t: 'status', status: 'idle' });
       if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
-      else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
+      else if (code === 'busy') {
+        // Bugungi umumiy jonli vaqt tugagan: keyingi bosishda sfera oddiy ovozli rejimda ishlaydi (yozib, matnga aylantirib javob beradi),
+        // har bosishda yana shu oyna chiqavermaydi
+        liveOffUntil.current = Infinity;
+        dispatch({ t: 'paywall', tier: 'busy' });
+      }
       else if (code === 'mic') dispatch({ t: 'error', error: t('Mikrofonga ruxsat bering yoki yozib yuboring.') });
       else {
         // Texnik uzilish — bir daqiqa, juda tez-tez boshlangan — ikki daqiqa, bugungi boshlashlar tugagan — sahifa ochiq turguncha

@@ -1,6 +1,8 @@
 // Qadam-baqadam qo'llanma oynasi: qisqa javob, qadamlar, hujjatlar, qayerga borish, muddat, qonuniy asos va manbalar.
-import { BookOpenText, CalendarClock, ExternalLink, FileText, Landmark, RotateCcw, Scale, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { BookOpenText, CalendarClock, ExternalLink, FileText, Landmark, RotateCcw, Scale, Send, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { requestLogin, useAccount } from '../account';
 import { loadGuide } from '../agent/guide';
+import { t } from '../i18n';
 import { GUIDE_LABELS } from '../domain/guide';
 import { useStore, type Workspace } from '../store';
 
@@ -13,6 +15,7 @@ const STEP_NUM = 'grid size-7 shrink-0 place-items-center rounded-full text-sm f
 
 export function GuideView({ ws }: { ws: Workspace }) {
   const [, dispatch] = useStore();
+  const account = useAccount();
   const g = ws.guide;
   if (!g) return null;
   const L = GUIDE_LABELS[g.lang];
@@ -40,17 +43,28 @@ export function GuideView({ ws }: { ws: Workspace }) {
       </div>
     );
 
-  if (g.status === 'error' || !g.data)
+  if (g.status === 'error' || !g.data) {
+    // Chegara tugagan bo'lsa, umumiy «tayyorlab bo'lmadi» o'rniga sababi aytiladi. Kunlik chegarada bugun qayta urinish foydasiz —
+    // tugma ko'rsatilmaydi; «kirmaganlar» chegarasida Telegram orqali kirish yordam beradi
+    const why = g.message || (g.limit === 'rate' ? t("Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.") : L.failed);
     return (
       <div className="grid gap-4">
-        <p className="flex items-start gap-2 text-lg leading-snug font-semibold text-coral">
-          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {L.failed}
+        <p role="alert" className="flex items-start gap-2 text-lg leading-snug font-semibold text-coral">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {why}
         </p>
-        <button type="button" onClick={() => loadGuide(dispatch, g.question, g.lang)} className="on-deep inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-deep px-5 font-bold">
-          <RotateCcw className="size-5 shrink-0" aria-hidden /> {L.retry}
-        </button>
+        {g.limit === 'address' && !account && (
+          <button type="button" onClick={() => requestLogin()} className="on-deep inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-deep px-5 font-bold">
+            <Send className="size-5 shrink-0" aria-hidden /> {t('Telegram orqali kirish')}
+          </button>
+        )}
+        {g.limit !== 'daily' && (
+          <button type="button" onClick={() => loadGuide(dispatch, g.question, g.lang)} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 font-bold ${g.limit === 'address' && !account ? 'glass' : 'on-deep bg-deep'}`}>
+            <RotateCcw className="size-5 shrink-0" aria-hidden /> {L.retry}
+          </button>
+        )}
       </div>
     );
+  }
 
   const d = g.data;
   const official = d.sources.length > 0;
