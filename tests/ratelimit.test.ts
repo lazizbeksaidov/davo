@@ -49,4 +49,20 @@ describe('PII yashirish', () => {
     expect(maskPII('har oy 3500000 topadi')).toBe('har oy 3500000 topadi');
     expect(maskPII('My salary is 4500000')).toBe('My salary is 4500000');
   });
+  it('pasport seriyasi va raqami ajratib yozilgan bo\'lsa ham yashiriladi: probel, chiziqcha yoki № bilan', () => {
+    for (const written of ['AB 1234567', 'AB-1234567', 'AB№1234567', 'AB №1234567', 'AB № 1234567', 'AB1234567'])
+      expect(maskPII(`pasportim ${written}, JShShIR 12345678901234, kartam 8600 1234 5678 9012`)).toBe('pasportim [PASPORT], JShShIR [JSHSHIR], kartam [KARTA]');
+    expect(maskPII('Паспорт: AC 7654321.')).toBe('Паспорт: [PASPORT].');
+  });
+  it('kichik harfli seriya: raqamga yopishgan yoki oldida «pasport» so\'zi bo\'lsa yashiriladi; ikki probel ham', () => {
+    expect(maskPII('ab1234567 raqamli')).toBe('[PASPORT] raqamli');
+    expect(maskPII('pasportim Ab 1234567')).toBe('pasportim [PASPORT]');
+    expect(maskPII('паспорт ab 1234567')).toBe('паспорт [PASPORT]');
+    expect(maskPII('AB  1234567')).toBe('[PASPORT]');
+    expect(maskPII('Is 4500000 so‘m')).toBe('Is 4500000 so‘m'); // gap boshidagi summa — pasport emas
+  });
+  it('ajratgichli yozuv summalarga tegmaydi: kichik harf, uch harfli so\'z, 7 tadan ko\'p yoki kam raqam', () => {
+    const kept = ['har oy 3500000 topadi', 'My salary is 4500000', 'qarz USD 1500000', 'MIB 1234567-sonli ish', 'AB 12345678', 'AB 123456', "oylik 12 000 000 15 000 000 oralig'ida"];
+    for (const s of kept) expect(maskPII(s)).toBe(s);
+  });
 });

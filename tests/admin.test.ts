@@ -159,11 +159,12 @@ describe('admin: login va parol', () => {
     expect(A.verifyAdminSession(`a1.${far}.${real[2]}`)).toBe(false);
   });
 
-  it("parol terib ko'rish soni cheklangan; baza ishlamasa kirish yopiq", async () => {
+  it("parol terib ko'rish soni cheklangan; baza ishlamasa — xotirada torroq chegara (kirish butunlay yopilmaydi)", async () => {
     for (let i = 0; i < A.LOGIN_LIMIT.perIp10m; i++) expect(await A.loginAllowed(req())).toBe(true);
     expect(await A.loginAllowed(req())).toBe(false);
     expect(await A.loginAllowed(req({ 'x-forwarded-for': '198.51.100.9' }))).toBe(true); // boshqa manzil alohida sanaladi
     h.storeDown = true;
+    for (let i = 0; i < 5; i++) expect(await A.loginAllowed(req({ 'x-forwarded-for': '198.51.100.10' }))).toBe(true);
     expect(await A.loginAllowed(req({ 'x-forwarded-for': '198.51.100.10' }))).toBe(false);
   });
 

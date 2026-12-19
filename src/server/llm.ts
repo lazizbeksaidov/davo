@@ -42,6 +42,9 @@ ${LANG_RULE[lang]}
 
 export const SYSTEM_PROMPT = systemPrompt('uz');
 
+// Javob 1–3 qisqa gap yoki bitta vosita chaqiruvi: shundan uzun chiqishga hojat yo'q, chegara esa bitta chaqiruv narxini bog'lab turadi
+const MAX_OUTPUT_TOKENS = 600;
+
 interface ToolCall {
   name: string;
   args: Record<string, unknown>;
@@ -74,7 +77,7 @@ async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
         systemInstruction: { parts: [{ text: systemPrompt(lang) + context }] },
         contents,
         tools: [{ functionDeclarations: TOOL_SPECS.map((t) => ({ name: t.name, description: t.description, parameters: upper(t.parameters) })) }],
-        generationConfig: { temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { temperature: 0.1, maxOutputTokens: MAX_OUTPUT_TOKENS, thinkingConfig: { thinkingBudget: 0 } },
       }),
     });
   const t0 = Date.now();
@@ -128,10 +131,17 @@ async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
         model,
         messages,
         temperature: 0.3,
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
         tools: TOOL_SPECS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
       }),
     });
-    if (!res.ok) throw new Error(`openai ${res.status} ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 200);
+      // Bu yo'l ham jim yiqilmasin: balans yoki kalit sabab bo'lsa egasi bilsin. Ogohlantirishlar ro'yxatida OpenAI uchun alohida
+      // qator yo'q, shuning uchun xabar Gemini qatori bilan ketadi — qaysi xizmatligi matn boshida yozilgan.
+      await reportFailure('gemini', res.status, `OpenAI (${model}): ${body}`);
+      throw new Error(`openai ${res.status} ${body}`);
+    }
     const msg = (await res.json()).choices[0].message;
     return {
       raw: msg,
@@ -148,8 +158,18 @@ async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
 async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx, lang: Lang = 'uz', pro = false) {
   const actions: Action[] = [];
   let reply = '';
+  /** Vosita bergan oxirgi tayyor gap: keyingi model chaqiruvi yiqilsa, natija shu gap bilan qaytadi */
+  let lastSay = '';
   for (let i = 0; i < 4; i++) {
-    const step = await call();
+    let step: S;
+    try {
+      step = await call();
+    } catch (e) {
+      // Vosita allaqachon ishlagan (masalan, kalkulyator hisoblab bo'lgan), model esa faqat shu gapni foydalanuvchi tiliga o'girishi
+      // kerak edi: xato sabab tayyor natijani tashlab yubormaymiz. Raqamlar to'g'ri, gap o'zbekcha bo'lishi mumkin.
+      if (actions.length && lastSay) return { reply: lastSay, actions };
+      throw e;
+    }
     if (step.text) reply = step.text;
     if (!step.calls.length) break;
     const says: string[] = [];
@@ -161,6 +181,7 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
       if (!r.i18n) localized = false;
       return { call: c, result: r.result };
     });
+    if (says.length) lastSay = says[says.length - 1];
     // Har bir vosita tayyor javob bergan bo'lsa, AI'ni ikkinchi marta chaqirmaymiz: javob ikki baravar tez chiqadi
     // va raqamlar aynan kalkulyatordan olinadi. Tayyor javoblar o'zbekcha; boshqa tilda faqat tarjimasi bor javoblar (i18n) tayyor —
     // qolganini model foydalanuvchi tiliga o'girib aytadi.
@@ -175,10 +196,14 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
 }
 
 export function provider(): 'gemini' | 'openai' | 'none' {
-  const p = process.env.LLM_PROVIDER;
-  if (p === 'gemini' || p === 'openai') return p;
-  if (process.env.OPENAI_API_KEY) return 'openai';
-  if (process.env.GEMINI_API_KEY) return 'gemini';
+  const has = { gemini: !!process.env.GEMINI_API_KEY, openai: !!process.env.OPENAI_API_KEY };
+  // Aniq tanlov faqat kaliti bor bo'lsa hisobga olinadi (katta-kichik harf va bo'sh joy farq qilmaydi)
+  const p = (process.env.LLM_PROVIDER || '').trim().toLowerCase();
+  if ((p === 'gemini' || p === 'openai') && has[p]) return p;
+  // Tanlov yo'q yoki xato yozilgan: Gemini ustun. Oldin OpenAI birinchi turardi — o'zgaruvchi tushib qolsa, hamma savol
+  // mablag'i yo'q kalitga ketib, Davo jim zaxira javobga o'tib qolardi.
+  if (has.gemini) return 'gemini';
+  if (has.openai) return 'openai';
   return 'none';
 }
 

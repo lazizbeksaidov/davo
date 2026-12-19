@@ -90,10 +90,21 @@ export const LOGIN_LIMIT = { perIp10m: 20, allPerHour: 300 } as const;
 /** Chegaradan oshgan manzil yoki umumiy chegara shu serverda eslab qolinadi: keyingi urinishlar bazaga bormaydi */
 const blocked = new Map<string, number>();
 
+// Baza bir lahza javob bermasa (uzgich 30 soniya ochiq yoki yangi server) parol bilan kirish butunlay yopilmasin, lekin eshik ham
+// ochiq qolmasin: shu server xotirasida ancha torroq chegara (manzilga 10 daqiqada 5 ta, hammasi soatiga 30 ta)
+const OFFLINE_LIMIT = { perIp10m: 5, allPerHour: 30 } as const;
+const offline = new Map<string, number>();
+const offlineHit = (key: string) => {
+  if (offline.size > 5000) offline.clear();
+  const n = (offline.get(key) ?? 0) + 1;
+  offline.set(key, n);
+  return n;
+};
+
 /**
  * Parol terib ko'rishlar soni chegarasi. Hisob bazada (barcha serverlar uchun umumiy): bitta manzildan 10 daqiqada 20 ta,
  * hamma manzillardan jami soatiga 300 ta. Manzil chegarasidan oshgan so'rov umumiy hisobga qo'shilmaydi — bitta odam
- * hammaga kirishni yopib qo'ya olmaydi. Baza javob bermasa rad etiladi (kirish eshigi ochiq qolmasin).
+ * hammaga kirishni yopib qo'ya olmaydi. Baza javob bermasa — shu server xotirasidagi torroq chegara (OFFLINE_LIMIT).
  * Bitta Wi-Fi'dagi odamlar manzilni bo'lishadi: kimdir chegarani to'ldirsa, parol bilan kirish 10 daqiqaga yopiladi —
  * shunda ham Telegram orqali kirish ishlayveradi.
  */
@@ -107,10 +118,10 @@ export async function loginAllowed(req: Request, now = Date.now()): Promise<bool
   if (blocked.size > 5000) blocked.clear();
   try {
     const mine = await incrementWindow(ipKey, 600);
-    if (mine === null) return false;
+    if (mine === null) return offlineHit(ipKey) <= OFFLINE_LIMIT.perIp10m && offlineHit(allKey) <= OFFLINE_LIMIT.allPerHour;
     if (mine > LOGIN_LIMIT.perIp10m) return blocked.set(ipKey, (ipBucket + 1) * 600_000), false;
     const all = await incrementWindow(allKey, 3600);
-    if (all === null) return false;
+    if (all === null) return offlineHit(allKey) <= OFFLINE_LIMIT.allPerHour;
     if (all > LOGIN_LIMIT.allPerHour) return blocked.set(allKey, (hourBucket + 1) * 3_600_000), false;
     return true;
   } catch {
@@ -119,4 +130,7 @@ export async function loginAllowed(req: Request, now = Date.now()): Promise<bool
 }
 
 /** Sinovlar uchun: xotiradagi bloklarni tozalaydi */
-export const resetLoginBlocks = () => blocked.clear();
+export const resetLoginBlocks = () => {
+  blocked.clear();
+  offline.clear();
+};

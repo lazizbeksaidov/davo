@@ -1,11 +1,9 @@
-// POST /api/agent — { messages: [{role, text}], workspace?: {kind, id, values} } → { reply, actions, source }
+// POST /api/agent — { messages: [{role, text}], workspace?: {kind, id, values} } → { reply, actions, source, lang, unavailable? }
 import { CALCULATORS } from '../src/domain/calculators/index.js';
 import { DOCUMENTS } from '../src/domain/documents.js';
 import { asLang } from '../src/domain/lang.js';
-import { answer, cleanTurns, type OpenTool } from '../src/server/answer.js';
-import { getAccount, hasPro } from '../src/server/billing.js';
-import { allow, LIMITS, tooMany, withinBudget } from '../src/server/ratelimit.js';
-import { verifySession } from '../src/server/telegram.js';
+import { answer, answerOffline, cleanTurns, type OpenTool } from '../src/server/answer.js';
+import { allowUser, crossSite, LIMITS, proOrAdmin, sessionOf, spend, tooMany } from '../src/server/ratelimit.js';
 import { recordEvent } from '../src/server/store.js';
 
 /** Mijoz yuborgan "ochiq vosita": faqat mavjud kalkulyator yoki hujjat, maydonlari ham faqat o'sha vositaniki */
@@ -27,11 +25,9 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 export async function POST(req: Request) {
-  if (!(await allow(req, LIMITS.agent))) {
-    recordEvent('rate_limited', { detail: 'agent' }).catch(() => {});
-    return tooMany();
-  }
-  if (!(await withinBudget('agent'))) return tooMany();
+  if (crossSite(req)) return json({ error: 'bad request' }, 400);
+  // Limitdan oshgan so'rov bazaga hodisa yozmaydi: rad etilgan so'rovlar bepul rejadagi kunlik yozuv kvotasini yemasin
+  if (!(await allowUser(req, LIMITS.agent))) return tooMany();
   let body: { messages?: unknown; workspace?: OpenTool; lang?: unknown };
   try {
     body = await req.json();
@@ -41,10 +37,16 @@ export async function POST(req: Request) {
   if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
   const messages = cleanTurns(body.messages);
   if (!messages.length || messages[messages.length - 1].role !== 'user') return json({ error: 'no user message' }, 400);
+  const tool = knownTool(body.workspace);
+  const lang = asLang(body.lang);
   // Obuna holati: ayrim vositalar (ta'til kalkulyatori) faqat PRO yoki admin uchun
-  const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
-  const pro = tgId ? await hasPro(tgId, await getAccount(tgId).catch(() => undefined)) : false;
-  const out = await answer(messages, knownTool(body.workspace), asLang(body.lang), pro);
+  const tgId = sessionOf(req);
+  const pro = tgId ? await proOrAdmin(tgId) : false;
+  // Kunlik umumiy chegara faqat tekshiruvdan o'tgan savol uchun sanaladi: yaroqsiz so'rovlar hammaning javoblarini yemaydi
+  const paid = await spend(req, { agent: 1 });
+  // Chegara tugagan: «keyinroq urining» degan xato o'rniga pulsiz zaxira yo'l — kalkulyator va arizalar ochilaveradi
+  if (paid !== 'ok') return json(answerOffline(messages, tool, lang, pro, paid));
+  const out = await answer(messages, tool, lang, pro);
   recordEvent(out.source === 'llm' ? 'agent_request' : 'agent_fallback').catch(() => {});
   return json(out);
 }

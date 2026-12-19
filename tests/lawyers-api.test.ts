@@ -26,7 +26,7 @@ vi.mock('../src/server/store.js', () => ({
   recordEvent: async (type: string, opts: { detail?: string } = {}) => void h.events.push([type, opts.detail]),
   upsertAccount: async (u: { id: number; first_name?: string; last_name?: string; username?: string }) => {
     await h.db.doc(`accounts/${u.id}`).set({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(' '), username: u.username || null }, { merge: true });
-    return { isNew: false };
+    return { isNew: false, stored: true };
   },
 }));
 vi.mock('../src/server/telegram.js', async (orig) => ({

@@ -7,6 +7,8 @@ import type { Lang } from '../domain/lang';
 import type { Act } from '../store';
 
 const MAX_BYTES = 4 * 1024 * 1024;
+// Server PDF uchun torroq chegara qo'yadi (model har sahifa uchun haq oladi): katta faylni yuklab o'tirmasdan aniq sabab aytiladi
+const PDF_MAX_BYTES = 1.5 * 1024 * 1024;
 const MAX_SIDE = 2000; // matn o'qilishi uchun yetarli, fayl esa kichik
 
 /** Telefon kamerasidagi rasm 5–10 MB bo'ladi: yuborishdan oldin kichraytiramiz (JPEG) */
@@ -42,6 +44,7 @@ export async function analyze(dispatch: Dispatch<Act>, input: File | string, lan
     body = await shrinkImage(input);
     type = 'image/jpeg';
   } else return fail('type');
+  if (type === 'application/pdf' && typeof body !== 'string' && body.size > PDF_MAX_BYTES) return fail('pdf_size');
   if (typeof body !== 'string' && body.size > MAX_BYTES) return fail('size');
 
   dispatch({ t: 'analysis', patch: { status: 'loading', name, lang, error: undefined } });
@@ -49,7 +52,9 @@ export async function analyze(dispatch: Dispatch<Act>, input: File | string, lan
     const session = getAccount()?.session;
     const res = await api(`/api/analyze?lang=${lang}`, { method: 'POST', headers: { 'Content-Type': type, ...(session ? { 'X-Davo-Session': session } : {}) }, body });
     if (!res.ok) {
-      const code = res.status === 429 ? 'rate' : ((await res.json().catch(() => ({}))) as { error?: string }).error;
+      const j = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
+      // 413: PDF chegarasi aniq sababi bilan (1,5 MB yoki 20 sahifa); 429: kunlik yoki «kirmaganlar» chegarasi — o'z matni bilan
+      const code = res.status === 429 ? (j.error === 'daily' || j.error === 'address' ? j.error : 'rate') : (j.reason ?? j.error);
       return fail(code && code in ANALYSIS_LABELS[lang].errors ? code : 'failed');
     }
     const out = (await res.json()) as { analysis: Analysis; pro: boolean };

@@ -1,6 +1,6 @@
 // POST /api/event — { uid, type, detail? }. Faqat anonim hisoblagichlar; matn va shaxsiy ma'lumot qabul qilinmaydi.
-import { EVENT_TYPES, recordEvent, setAccountRole, touchAccount, touchUser, type EventType } from '../src/server/store.js';
-import { allow } from '../src/server/ratelimit.js';
+import { DB_DEADLINE, EVENT_TYPES, recordEvent, setAccountRole, touchAccount, type EventType } from '../src/server/store.js';
+import { allow, allowUser, clientIp, crossSite } from '../src/server/ratelimit.js';
 import { CALCULATORS } from '../src/domain/calculators/index.js';
 import { DOCUMENTS } from '../src/domain/documents.js';
 import { PROBLEM_AREAS } from '../src/domain/lawyers.js';
@@ -12,8 +12,64 @@ const ROLES = new Set(['citizen', 'lawyer', 'business']);
 // Statistikada faqat shu nomlar bo'yicha hisob yuritiladi; boshqa har qanday matn tashlab yuboriladi
 const DETAILS = new Set<string>([...Object.keys(CALCULATORS), ...Object.keys(DOCUMENTS), ...Object.keys(SERVICES), ...Object.keys(SERVICES).map((k) => `${k}_link`), ...ROLES, 'guide', 'analysis', 'live', ...PROBLEM_AREAS, "iste'molchi"]);
 
+const UID_RE = /^[a-z0-9-]{8,64}$/i;
+const MAX_BODY = 4096; // haqiqiy hodisa 300 baytdan oshmaydi
+
+// Har hodisa bazaga yozuv. Bepul rejada kuniga 20 ming yozuv bor: tizimga kirmagan (ID'ni o'zi tanlaydigan) yuboruvchilar uchun
+// manzil bo'yicha chegara (10 daqiqada va kunda), Telegram orqali kirganlar esa imzolangan hisobi bo'yicha sanaladi — zaldagi Mini App
+// foydalanuvchilari bitta Wi-Fi manzilini bo'lishsa ham bir-birini to'smaydi. Hisob shu server xotirasida (bazaga murojaatsiz).
+// Yangi brauzer ID'li tashrif ikkita yozuv va «yangi foydalanuvchi»: uning chegarasi alohida va torroq.
+const VISIT_NEW_MAX = 60; // manzilga, 10 daqiqada (kirmaganlar)
+const VISIT_NEW_DAY = 600; // manzilga, kuniga (kirmaganlar)
+const VISIT_NEW_USER = 10; // bitta Telegram hisobiga, 10 daqiqada (brauzer ID'larini almashtirib yozuv qilinmasin)
+const ANON_EVENTS = { win: 150, day: 1500 }; // kirmaganlarning boshqa hodisalari, manzilga
+const WINDOW_MS = 600_000;
+const DAY_MS = 86_400_000;
+const hits = new Map<string, { n: number; reset: number }>();
+/** Shu server ko'rgan brauzer ID'lari: qayta kelgan brauzer «yangi» sanalmaydi va chegaraga kirmaydi */
+const known = new Set<string>();
+
+/** Xotiradagi oynali hisoblagich: chegaradan oshmagan bo'lsa sanaydi va true qaytaradi */
+function take(key: string, max: number, windowMs: number, now: number): boolean {
+  let w = hits.get(key);
+  if (!w || w.reset <= now) {
+    if (hits.size > 20_000) for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
+    hits.set(key, (w = { n: 0, reset: now + windowMs }));
+  }
+  if (w.n >= max) return false;
+  w.n++;
+  return true;
+}
+const peek = (key: string, max: number, now: number) => {
+  const w = hits.get(key);
+  return !w || w.reset <= now || w.n < max;
+};
+
+/** Bu tashrif bazaga yoziladimi. false — yangi ID'lar chegarasi to'lgan (keyingi oynada yana qabul qilinadi). */
+function visitCounts(ip: string, uid: string | undefined, tgId: number | null, now: number): boolean {
+  if (uid && known.has(uid)) return true;
+  if (tgId) {
+    if (!take(`vu:${tgId}`, VISIT_NEW_USER, WINDOW_MS, now)) return false;
+  } else {
+    if (!peek(`vd:${ip}`, VISIT_NEW_DAY, now) || !take(`vw:${ip}`, VISIT_NEW_MAX, WINDOW_MS, now)) return false;
+    take(`vd:${ip}`, VISIT_NEW_DAY, DAY_MS, now);
+  }
+  if (uid) {
+    if (known.size >= 20_000) known.clear();
+    known.add(uid);
+  }
+  return true;
+}
+
+/** Kirmagan yuboruvchining (tashrifdan boshqa) hodisasi: manzilga 10 daqiqada 150 ta, kuniga 1500 ta */
+function anonEventCounts(ip: string, now: number): boolean {
+  if (!peek(`ed:${ip}`, ANON_EVENTS.day, now) || !take(`ew:${ip}`, ANON_EVENTS.win, WINDOW_MS, now)) return false;
+  return take(`ed:${ip}`, ANON_EVENTS.day, DAY_MS, now);
+}
+
 export async function POST(req: Request) {
-  if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600, shared: false }]))) return new Response(null, { status: 429 });
+  if (crossSite(req)) return new Response(null, { status: 400 });
+  if (Number(req.headers.get('content-length')) > MAX_BODY) return new Response(null, { status: 400 });
   let body: { uid?: string; type?: string; detail?: string; session?: string };
   try {
     body = await req.json();
@@ -21,20 +77,40 @@ export async function POST(req: Request) {
     return new Response(null, { status: 400 });
   }
   if (!body || typeof body !== 'object') return new Response(null, { status: 400 });
+  const uid = typeof body.uid === 'string' && UID_RE.test(body.uid) ? body.uid : undefined;
+  // Ilova hodisalarni sendBeacon bilan yuboradi, u esa X-Davo-Uid sarlavhasini qo'sha olmaydi. Brauzer ID'si tanadan olinmasa,
+  // bitta Wi-Fi'dagi hamma odam «ID'siz» qattiq chegarani (manzilga 240 ta) bo'lishardi va zaldagi hodisalarning bir qismi sanalmay qolardi.
+  const header = req.headers.get('x-davo-uid') || '';
+  const who = UID_RE.test(header) ? header : uid;
+  // Telegram orqali kirgan odam (imzolangan sessiya tanada) hisobi bo'yicha sanaladi: manzil chegarasi unga qo'llanmaydi
+  const tgId = verifySession(body.session);
+  const asUser = new Request(req.url, { headers: { 'x-forwarded-for': clientIp(req), ...(who ? { 'x-davo-uid': who } : {}), ...(tgId ? { 'x-davo-session': String(body.session) } : {}) } });
+  const limit = [{ name: 'event-10m', max: 120, windowSec: 600, shared: false }];
+  if (!(await (tgId ? allowUser(asUser, limit) : allow(asUser, limit)))) return new Response(null, { status: 429 });
   const type = body.type as EventType;
   if (!EVENT_TYPES.includes(type) || !CLIENT_EVENTS.has(type)) return new Response(null, { status: 400 });
-  const uid = typeof body.uid === 'string' ? body.uid : undefined;
+  const now = Date.now();
   const raw = typeof body.detail === 'string' ? body.detail.slice(0, 40) : undefined;
   const norm = raw?.trim().toLowerCase().replace(/[‘’ʻ`]/g, "'");
   const detail = norm && DETAILS.has(norm) ? norm : raw && DETAILS.has(raw) ? raw : type === 'lawyer_request' ? 'boshqa' : undefined;
   try {
-    if (type === 'visit' && uid) await touchUser(uid);
-    await recordEvent(type, { uid, detail });
-    const tgId = verifySession(body.session);
-    if (tgId && type !== 'visit') await touchAccount(tgId);
-    if (tgId && type === 'onboard' && detail && ROLES.has(detail)) await setAccountRole(tgId, detail);
+    // Bu so'rovni hech kim kutmaydi (sendBeacon), shuning uchun bazaga uzunroq muddat beriladi: yangi ishga tushgan
+    // serverdagi birinchi yozuv (1–2 soniya) ham yetib boradi. Baza javob bermasa hodisa tashlab yuboriladi, javob baribir 204.
+    if (type === 'visit') {
+      if (visitCounts(clientIp(req), uid, tgId, now)) await recordEvent('visit', { uid }, DB_DEADLINE.account);
+    } else if (tgId || anonEventCounts(clientIp(req), now)) {
+      await recordEvent(type, { detail }, DB_DEADLINE.account);
+      if (tgId) await touchAccount(tgId);
+      if (tgId && type === 'onboard' && detail && ROLES.has(detail)) await setAccountRole(tgId, detail);
+    }
   } catch (e) {
     console.error('event', String(e).slice(0, 200));
   }
   return new Response(null, { status: 204 });
 }
+
+/** Sinovlar uchun: xotiradagi tashrif hisobini tozalaydi */
+export const resetVisits = () => {
+  hits.clear();
+  known.clear();
+};
