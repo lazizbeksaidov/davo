@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Copy, Download, FileAudio, Lock, PenLine, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useAccount } from '../account';
 import { api } from '../analytics';
+import { copyText } from '../clipboard';
 import { renderDocHtml, type DocBody } from '../domain/documents';
 import { t } from '../i18n';
 import { getLang } from '../lang';
@@ -12,12 +13,38 @@ type Steno = { text: string; summary: string };
 const ERR: Record<string, string> = {
   short: "Juda qisqa. Vaziyatni to'liqroq yozing yoki uzunroq yozuv yuklang.",
   size: 'Fayl 4 MB dan katta. Qisqaroq yozuv tanlang.',
+  long: "Yozuv 10 daqiqadan uzun. Hozircha 10 daqiqagacha bo'lgan yozuvni yuklang.",
   type: 'Bu turdagi fayl qabul qilinmaydi. MP3, M4A, OGG yoki WAV yuklang.',
   not_claim: "Bu vaziyat bo'yicha da'vo ariza tuzib bo'lmadi. Aniqroq yozing.",
   locked: 'Bu vosita hali ishlab chiqilmoqda.',
   login: 'Avval Telegram orqali kiring.',
   failed: "Bajarib bo'lmadi. Qayta urinib ko'ring.",
+  copy: "Nusxalab bo'lmadi. Matnni belgilab, qo'lda nusxalang.",
 };
+
+const MAX_AUDIO_SEC = 10 * 60;
+
+/** Yozuv uzunligi (soniya). Brauzer aniqlay olmasa — null: fayl baribir yuboriladi, hajm chegarasi serverda ham bor. */
+function audioSeconds(f: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement('audio');
+    const done = (v: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(v);
+    };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : null);
+    a.onerror = () => done(null);
+    setTimeout(() => done(null), 3000);
+    a.src = url;
+    a.load();
+  });
+}
+
+/** Ariza qoralamasining oddiy matni: Telegram ichida fayl yuklab bo'lmasa, nusxalab olish uchun */
+const docText = (d: DocBody) =>
+  [...d.header, '', d.title, d.subtitle ?? '', '', ...d.paragraphs, '', "Yuqoridagilarga asosan, SO'RAYMAN:", ...d.requests.map((r, i) => `${i + 1}. ${r}`), ...(d.attachments.length ? ['', 'Ilovalar:', ...d.attachments.map((a, i) => `${i + 1}. ${a}`)] : [])].join('\n');
 
 function save(name: string, type: string, parts: BlobPart[]) {
   const a = document.createElement('a');
@@ -34,6 +61,7 @@ export function LabView({ ws }: { ws: Workspace }) {
   const [text, setText] = useState('');
   const [doc, setDoc] = useState<DocBody>();
   const [steno, setSteno] = useState<Steno>();
+  const [copied, setCopied] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const draft = ws.id === 'draft';
 
@@ -67,7 +95,13 @@ export function LabView({ ws }: { ws: Workspace }) {
     setDoc(undefined);
     setSteno(undefined);
     setError(undefined);
+    setCopied(false);
   };
+  const copy = (value: string) =>
+    copyText(value).then((ok) => {
+      setCopied(ok);
+      setError(ok ? undefined : 'copy');
+    });
   const alert = error && (
     <p role="alert" className="flex items-start gap-2 rounded-2xl bg-coral/10 px-4 py-3 font-semibold text-coral">
       <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {t(ERR[error] ?? ERR.failed)}
@@ -83,7 +117,7 @@ export function LabView({ ws }: { ws: Workspace }) {
     return (
       <div aria-live="polite" aria-busy>
         <p className="text-xl font-bold">{draft ? t('Ariza tuzilyapti') : t('Yozuv matnga aylantirilyapti')}…</p>
-        <p className="mt-1 text-muted">{t('20–40 soniya.')}</p>
+        <p className="mt-1 text-muted">{draft ? t('20–40 soniya.') : t('Bir daqiqagacha vaqt oladi.')}</p>
         <div className="mt-5 grid gap-3">
           {[88, 70, 93, 61].map((w, i) => (
             <span key={i} className="block h-4 animate-pulse rounded-full bg-sand" style={{ width: `${w}%`, animationDelay: `${i * 150}ms` }} />
@@ -138,6 +172,11 @@ export function LabView({ ws }: { ws: Workspace }) {
         <button type="button" onClick={() => save("Davo-da'vo-ariza.doc", 'application/msword', ['\ufeff', renderDocHtml(doc)])} className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
           <Download className="size-5" aria-hidden /> {t('Word yuklab olish')}
         </button>
+        {/* Telegram ichida fayl yuklanmasligi mumkin: matnni nusxalab olish ham bor */}
+        {alert}
+        <button type="button" onClick={() => copy(docText(doc))} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+          <Copy className="size-5" aria-hidden /> {copied ? t('Nusxalandi') : t('Nusxalash')}
+        </button>
         {again}
         <p className="text-sm leading-snug text-muted">{t("Bu sun'iy intellekt tuzgan qoralama. Sudga topshirishdan oldin advokat tekshirishi shart.")}</p>
       </div>
@@ -148,9 +187,10 @@ export function LabView({ ws }: { ws: Workspace }) {
       <div className="grid gap-4 text-left">
         {steno.summary && <p className="rounded-2xl bg-mint/60 p-4 leading-relaxed">{steno.summary}</p>}
         <pre className="max-h-[55dvh] overflow-y-auto rounded-2xl border border-sand bg-field p-4 font-sans text-base leading-relaxed whitespace-pre-wrap">{steno.text}</pre>
+        {alert}
         <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={() => navigator.clipboard.writeText(steno.text)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-3 font-bold">
-            <Copy className="size-5" aria-hidden /> {t('Nusxalash')}
+          <button type="button" onClick={() => copy(steno.text)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-3 font-bold">
+            <Copy className="size-5" aria-hidden /> {copied ? t('Nusxalandi') : t('Nusxalash')}
           </button>
           <button type="button" onClick={() => save('Davo-stenogramma.txt', 'text/plain;charset=utf-8', [steno.text])} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-3 font-bold">
             <Download className="size-5" aria-hidden /> {t('Yuklab olish')}
@@ -183,7 +223,15 @@ export function LabView({ ws }: { ws: Workspace }) {
           e.target.value = '';
           if (!f) return;
           if (f.size > 4 * 1024 * 1024) return setError('size');
-          void call({ headers: { 'Content-Type': f.type || 'audio/mpeg' }, body: f }, 'steno');
+          // Uzun yozuv bir so'rov vaqtiga sig'maydi: yuborishdan oldin uzunligi tekshiriladi. Tekshiruv paytida ham "band" holati —
+          // ikkinchi marta bosib, ikki marta yuborib bo'lmaydi
+          setBusy(true);
+          setError(undefined);
+          void audioSeconds(f).then((sec) => {
+            if (sec === null || sec <= MAX_AUDIO_SEC) return call({ headers: { 'Content-Type': f.type || 'audio/mpeg' }, body: f }, 'steno');
+            setBusy(false);
+            setError('long');
+          });
         }}
       />
       <button type="button" onClick={() => file.current?.click()} className="grid place-items-center gap-2 rounded-3xl border-2 border-dashed border-leaf/50 bg-mint/40 px-5 py-9 text-center transition hover:border-leaf">
@@ -191,7 +239,7 @@ export function LabView({ ws }: { ws: Workspace }) {
           <FileAudio className="size-8" aria-hidden />
         </span>
         <span className="text-xl font-bold">{t('Audio yozuvni tanlash')}</span>
-        <span className="max-w-xs leading-snug text-muted">{t("Sud majlisi, uchrashuv yoki suhbat yozuvi. MP3, M4A, OGG yoki WAV, 4 MB gacha.")}</span>
+        <span className="max-w-xs leading-snug text-muted">{t("Sud majlisi, uchrashuv yoki suhbat yozuvi. MP3, M4A, OGG yoki WAV, 4 MB va 10 daqiqagacha.")}</span>
       </button>
       <p className="text-sm leading-snug text-muted">{t("Yozuv matnga aylantirish uchun AI xizmatiga yuboriladi va Davo serverida saqlanmaydi. Suhbatdoshlar roziligisiz yozib olish qonunga zid bo'lishi mumkin.")}</p>
     </div>

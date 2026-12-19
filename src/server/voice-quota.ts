@@ -3,12 +3,14 @@
 // Vaqt token berilganda band qilinadi, suhbat tugaganda ishlatilmagan qismi qaytariladi.
 // Token berilgach uni bekor qilib bo'lmaydi, shuning uchun kunlik boshlash soni ham cheklangan (startsPerDay).
 import { randomUUID } from 'node:crypto';
+import { adminIds } from './billing.js';
 import { getDb, toshkentDay } from './store.js';
 
 export const QUOTA = {
   guestSec: 180,
   userSec: 300,
   proPeriodSec: 1800, // obuna davri (30 kun) uchun jami
+  adminDaySec: 3600, // admin: kuniga (sinov va namoyish uchun)
   sessionMaxSec: 480, // bitta suhbat uzunligi (keyin qaytadan boshlash mumkin)
   minGrantSec: 15,
   globalDailySec: Number(process.env.LIVE_DAILY_CAP_SEC || 14_400), // umumiy kunlik chegara: API balansini himoya qiladi
@@ -26,6 +28,8 @@ export interface Identity {
   who: string; // hisob kaliti
   tier: Tier;
   limit: number;
+  /** Admin: umumiy kunlik chegara qo'llanmaydi — namoyish paytida "band" bo'lib qolmasin */
+  admin?: boolean;
 }
 
 /** Kim gapiryapti va uning limiti qancha */
@@ -33,6 +37,8 @@ export async function identify(tgId: number | null, uid: string | undefined): Pr
   if (tgId) {
     const d = await getDb();
     const acc = d ? ((await d.doc(`accounts/${tgId}`).get()).data() as { plan?: string; proUntil?: number } | undefined) : undefined;
+    // Admin: har kuni yangi hisob (obuna davriga bog'liq emas)
+    if ((await adminIds().catch(() => [] as number[])).includes(tgId)) return { who: `tg_${tgId}_adm_${toshkentDay()}`, tier: 'pro', limit: QUOTA.adminDaySec, admin: true };
     // Obuna muddati o'tgan bo'lsa, foydalanuvchi oddiy tarifga qaytadi
     if (acc?.plan === 'pro' && (acc.proUntil || 0) > Date.now()) return { who: `tg_${tgId}_p${acc.proUntil}`, tier: 'pro', limit: QUOTA.proPeriodSec }; // har to'langan davrga alohida hisob
     return { who: `tg_${tgId}`, tier: 'user', limit: QUOTA.userSec };
@@ -82,7 +88,7 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
       if (globalUsed >= QUOTA.globalDailySec * QUOTA.guestPoolShare) return { ok: false as const, reason: 'guest' as const, left };
       if (ip && (((ip.get('used') as number) || 0) >= QUOTA.ipGuestSec || ((ip.get('starts') as number) || 0) >= QUOTA.ipGuestStarts)) return { ok: false as const, reason: 'guest' as const, left };
     }
-    const { granted, reason } = computeGrant(id.limit, used, globalUsed);
+    const { granted, reason } = computeGrant(id.limit, used, id.admin ? 0 : globalUsed);
     if (!granted) return { ok: false as const, reason: reason!, left };
     const sid = randomUUID();
     tx.set(userRef, { used: FieldValue.increment(granted), tier: id.tier, updated: Date.now(), startsDay: today, starts: starts + 1 }, { merge: true });

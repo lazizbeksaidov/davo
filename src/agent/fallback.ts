@@ -49,12 +49,12 @@ export const SUBMIT_TO: Record<string, string> = { aliment_davo: 'e_sud', qarz_d
 
 export function fallbackAgent(text: string, last = text, ws?: FallbackWorkspace): { reply: string; actions: Action[] } {
   const l = last.toLowerCase().replace(/[‘’ʻʼ`]/g, "'");
-  if (ws && /qayer|topshir|yubor/.test(l)) {
+  if (ws && (/qayer|topshir|yubor/.test(l) || (ws.kind === 'document' && /куда|подать|подавать|where|submit/.test(l)))) {
     const svc = SUBMIT_TO[ws.id] ?? 'e_sud';
     const r = executeTool('open_service', { id: svc });
     return { reply: "Tayyor arizani shu rasmiy sayt orqali topshirasiz. Qadamlarni ekranga chiqardim.", actions: [r.action!] };
   }
-  if (ws?.kind === 'calculator' && NEXT_DOC[ws.id] && /\bha\b|ariza|tayyorla|yozib|xo'p|mayli/.test(l)) {
+  if (ws?.kind === 'calculator' && NEXT_DOC[ws.id] && /\bha\b|ariza|tayyorla|yozib|xo'p|mayli|заявлени|подготов|application|prepare/.test(l)) {
     const r = executeTool('draft_document', { id: NEXT_DOC[ws.id], values: ws.values });
     const missing = (r.result as { yetishmayapti?: string[] }).yetishmayapti ?? [];
     return { reply: `Ariza qoralamasini ochdim. ${missing.length ? `Endi ${missing[0].toLowerCase()} kerak — ekranda to'ldiring yoki ayting.` : "Hammasi to'ldirildi."}`, actions: [r.action!] };

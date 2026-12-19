@@ -3,13 +3,14 @@ import { EVENT_TYPES, recordEvent, setAccountRole, touchAccount, touchUser, type
 import { allow } from '../src/server/ratelimit.js';
 import { CALCULATORS } from '../src/domain/calculators/index.js';
 import { DOCUMENTS } from '../src/domain/documents.js';
+import { PROBLEM_AREAS } from '../src/domain/lawyers.js';
 import { SERVICES } from '../src/domain/services.js';
 import { verifySession } from '../src/server/telegram.js';
 
 const CLIENT_EVENTS = new Set<EventType>(['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'onboard']);
 const ROLES = new Set(['citizen', 'lawyer', 'business']);
 // Statistikada faqat shu nomlar bo'yicha hisob yuritiladi; boshqa har qanday matn tashlab yuboriladi
-const DETAILS = new Set<string>([...Object.keys(CALCULATORS), ...Object.keys(DOCUMENTS), ...Object.keys(SERVICES), ...Object.keys(SERVICES).map((k) => `${k}_link`), ...ROLES, 'guide', 'analysis', 'live', 'oila', 'qarz', 'mehnat', 'uy-joy', "iste'molchi", 'jinoyat', 'boshqa']);
+const DETAILS = new Set<string>([...Object.keys(CALCULATORS), ...Object.keys(DOCUMENTS), ...Object.keys(SERVICES), ...Object.keys(SERVICES).map((k) => `${k}_link`), ...ROLES, 'guide', 'analysis', 'live', ...PROBLEM_AREAS, "iste'molchi"]);
 
 export async function POST(req: Request) {
   if (!(await allow(req, [{ name: 'event-10m', max: 120, windowSec: 600, shared: false }]))) return new Response(null, { status: 429 });

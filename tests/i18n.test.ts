@@ -21,7 +21,11 @@ describe('tarjima', () => {
     expect(t("1 666 667 so'm")).toBe('1 666 667 сум');
     lang = 'en';
     expect(t("1 666 667 so'm")).toBe('1 666 667 UZS');
-    expect(t("Yana 6 ta ma'lumot kerak")).toBe('6 more fields to fill in');
+    expect(t("Yana 6 ta ma'lumot kerak")).toBe('Fields left to fill in: 6');
+    expect(t('45 kun × 0,1%')).toBe('45 days × 0.1%'); // inglizchada o'nlik vergul nuqtaga aylanadi
+    lang = 'ru';
+    expect(t('45 kun × 0,1%')).toBe('45 дн. × 0,1%');
+    lang = 'en';
   });
   it("o'zbekchada va lug'atda yo'q matnda o'zgarishsiz qaytadi", () => {
     expect(t("Lug'atda yo'q gap 123")).toBe("Lug'atda yo'q gap 123");

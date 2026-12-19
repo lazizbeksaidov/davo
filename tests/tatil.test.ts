@@ -54,7 +54,8 @@ describe("ta'til kalkulyatori", () => {
     expect(digits(ok(tatilPuli.compute({ salary: SALARY, days: 21 })).headline)).toBe(3_600_000);
     const r = ok(tatilPuli.compute({ mode: 'pay', salary: SALARY, days: 21, start: '2027-03-01' }));
     expect(digits(r.headline)).toBe(3_800_000); // 19 kun × 200 000
-    expect(r.lines.some((l) => l.label === 'Bayram kunlari')).toBe(true);
+    // Bayram sanalari alohida qatorda: qiymatda faqat sanalar (tarjima qilinadigan gap — sarlavhada)
+    expect(r.lines.find((l) => l.label.startsWith("Ta'tilga to'g'ri kelgan bayramlar"))?.value).toBe('08.03.2027, 21.03.2027');
   });
   it("kompensatsiya: 7 oy ishlagan, ta'til olmagan", () => {
     const r = ok(tatilPuli.compute({ mode: 'comp', salary: SALARY, work_start: '2026-01-10', work_end: '2026-07-24' }));

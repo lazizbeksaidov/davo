@@ -60,7 +60,7 @@ const upper = (s: unknown): unknown => {
   return s;
 };
 
-async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang) {
+async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang, pro: boolean) {
   // Band yoki topilmasa keyingi modelga o'tadi (503 "high demand" va vaqtinchalik 404 uchrab turadi)
   const models = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-flash-latest').split(',').map((m) => m.trim());
   const contents: unknown[] = history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] }));
@@ -105,11 +105,11 @@ async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
   return runLoop(call, (step, results) => {
     contents.push(step.raw);
     contents.push({ role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.call.name, response: { result: r.result } } })) });
-  }, open, lang);
+  }, open, lang, pro);
 }
 
 // ---------- OpenAI ----------
-async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang) {
+async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | undefined, lang: Lang, pro: boolean) {
   const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
   const messages: unknown[] = [{ role: 'system', content: systemPrompt(lang) + context }, ...history.map((t) => ({ role: t.role, content: t.text }))];
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
@@ -135,10 +135,10 @@ async function openaiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
   return runLoop(call, (step, results) => {
     messages.push(step.raw);
     for (const r of results) messages.push({ role: 'tool', tool_call_id: r.call.id, content: JSON.stringify(r.result) });
-  }, open, lang);
+  }, open, lang, pro);
 }
 
-async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx, lang: Lang = 'uz') {
+async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S, results: { call: ToolCall; result: unknown }[]) => void, open?: OpenCtx, lang: Lang = 'uz', pro = false) {
   const actions: Action[] = [];
   let reply = '';
   for (let i = 0; i < 4; i++) {
@@ -146,18 +146,20 @@ async function runLoop<S extends LlmStep>(call: () => Promise<S>, feed: (step: S
     if (step.text) reply = step.text;
     if (!step.calls.length) break;
     const says: string[] = [];
+    let localized = true;
     const results = step.calls.map((c) => {
-      const r = executeTool(c.name, c.args, { openId: open?.id, prev: open?.values as never, lang });
+      const r = executeTool(c.name, c.args, { openId: open?.id, prev: open?.values as never, lang, pro });
       if (r.action) actions.push(r.action);
       if (r.say) says.push(r.say);
+      if (!r.i18n) localized = false;
       return { call: c, result: r.result };
     });
     // Har bir vosita tayyor javob bergan bo'lsa, AI'ni ikkinchi marta chaqirmaymiz: javob ikki baravar tez chiqadi
-    // va raqamlar aynan kalkulyatordan olinadi. Tayyor javoblar o'zbekcha; boshqa tilda faqat qo'llanma javobi tarjima qilingan —
+    // va raqamlar aynan kalkulyatordan olinadi. Tayyor javoblar o'zbekcha; boshqa tilda faqat tarjimasi bor javoblar (i18n) tayyor —
     // qolganini model foydalanuvchi tiliga o'girib aytadi.
-    const ready = lang === 'uz' || step.calls.every((c) => c.name === 'show_guide' || c.name === 'check_document');
+    const ready = lang === 'uz' || localized;
     if (ready && says.length === step.calls.length) {
-      reply = [step.text, says[says.length - 1]].filter(Boolean).join(' ');
+      reply = localized ? says[says.length - 1] : [step.text, says[says.length - 1]].filter(Boolean).join(' ');
       break;
     }
     feed(step, results);
@@ -173,11 +175,11 @@ export function provider(): 'gemini' | 'openai' | 'none' {
   return 'none';
 }
 
-export async function runAgent(history: ChatTurn[], context = '', open?: OpenCtx, lang: Lang = 'uz') {
+export async function runAgent(history: ChatTurn[], context = '', open?: OpenCtx, lang: Lang = 'uz', pro = false) {
   const p = provider();
   if (p === 'none') throw new Error('no llm key');
   // Sanalarni to'g'ri yilga bog'lash uchun bugungi sana (Toshkent vaqti)
   const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
   const ctx = `\n\nBugungi sana: ${today}. Foydalanuvchi yilni aytmasa, bugungi kundan oldingi eng yaqin sanani ol (kelajak sana emas).${context}`;
-  return p === 'gemini' ? geminiLoop(history, ctx, open, lang) : openaiLoop(history, ctx, open, lang);
+  return p === 'gemini' ? geminiLoop(history, ctx, open, lang, pro) : openaiLoop(history, ctx, open, lang, pro);
 }

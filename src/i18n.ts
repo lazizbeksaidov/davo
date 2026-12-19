@@ -21,5 +21,8 @@ export function t(text: string): string {
   const tpl = DICT[toKey(text)];
   if (!tpl?.[i]) return text;
   let n = 0;
-  return tpl[i].replace(/#/g, () => nums[n++] ?? '');
+  return tpl[i].replace(/#/g, () => {
+    const v = nums[n++] ?? '';
+    return lang === 'en' ? v.replace(/(\d),(\d)/g, '$1.$2') : v;
+  });
 }

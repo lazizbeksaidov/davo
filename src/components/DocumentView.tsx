@@ -76,7 +76,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
             </div>
           ))}
         </div>
-        {missing.length > 0 && <p className="mt-4 text-center text-[13px] font-bold uppercase tracking-[0.3em] text-[#b23c27] print:hidden">Qoralama — to'ldirilmagan</p>}
+        {missing.length > 0 && <p className="mt-4 text-center text-[13px] font-bold uppercase tracking-[0.3em] text-[#b23c27] print:hidden">{t("Qoralama — to'ldirilmagan")}</p>}
         <h3 className="mt-8 text-center font-bold tracking-wide">{body.title}</h3>
         {body.subtitle && <p className="text-center">{body.subtitle}</p>}
         <div className="mt-5 space-y-3 text-left sm:text-justify">
@@ -159,7 +159,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
             <Send className="h-5 w-5 shrink-0 text-[#229ED9]" aria-hidden /> {tgState === 'sending' ? t('Yuborilmoqda…') : tgState === 'sent' ? t('Yuborildi ✓') : t("Telegram'ga yuborish")}
           </button>
         </div>
-        <button type="button" onClick={() => onAsk('Bu arizani qayerga topshiraman?')} className="glass inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+        <button type="button" onClick={() => onAsk(t('Bu arizani qayerga topshiraman?'))} className="glass inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
           <MapPin className="h-5 w-5 shrink-0" aria-hidden /> {t('Qayerga topshiraman?')}
         </button>
       </div>

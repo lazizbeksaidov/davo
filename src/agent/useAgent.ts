@@ -208,7 +208,10 @@ export function useAgent() {
     liveRef.current = live;
     try {
       const history = stateRef.current.messages.map(({ role, text }) => ({ role, text }));
-      await live.start({ history, lang: getLang(), context: openToolContext(stateRef.current.workspace), micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
+      // Qulflangan vosita ochiq bo'lsa, model uning maydonlarini so'rab o'tirmaydi (bepul daqiqalar bekorga ketmasin)
+      const ws = stateRef.current.workspace;
+      const context = ws?.kind === 'calculator' && !canUse('open_calculator', { id: ws.id }) ? undefined : openToolContext(ws);
+      await live.start({ history, lang: getLang(), context, micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
       track('message_voice', 'live');
     } catch (e) {
       liveRef.current = null;

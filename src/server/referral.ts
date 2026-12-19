@@ -6,6 +6,8 @@ import { BOT_USERNAME } from './telegram.js';
 
 export const REF_NEEDED = 3;
 export const REF_PRICE = Math.round(SUB_PRICE / 2);
+/** Taklif faqat yangi odam uchun hisoblanadi: hisobi shu daqiqalarda ochilgan bo'lishi kerak */
+const FRESH_MS = 10 * 60_000;
 
 export interface RefAccount {
   refCount?: number;
@@ -25,7 +27,7 @@ export function parseRef(param: string): number | null {
 }
 
 /**
- * Taklifni hisobga oladi. null — hisoblanmadi (o'zini taklif qilgan, taklif qiluvchi yo'q, bu odam oldin botni ishga tushirgan
+ * Taklifni hisobga oladi. null — hisoblanmadi (o'zini taklif qilgan, taklif qiluvchi yo'q, bu odam Davoda oldin ham bo'lgan
  * yoki allaqachon kimningdir taklifi bilan kelgan).
  */
 export async function addReferral(inviterId: number, inviteeId: number): Promise<{ count: number; reached: boolean; lang?: string } | null> {
@@ -37,6 +39,9 @@ export async function addReferral(inviterId: number, inviteeId: number): Promise
   return d.runTransaction(async (tx) => {
     const [ref, inviter, invitee] = await Promise.all([tx.get(refDoc), tx.get(inviterDoc), tx.get(inviteeDoc)]);
     if (ref.exists || !inviter.exists || invitee.get('refChecked')) return null;
+    // Eski foydalanuvchi (ilovaga yoki botga oldin kirgan) birovning havolasini bossa — "yangi do'st" emas
+    const firstSeen = invitee.get('firstSeen') as number | undefined;
+    if (typeof firstSeen !== 'number' || Date.now() - firstSeen > FRESH_MS) return null;
     const count = ((inviter.get('refCount') as number) || 0) + 1;
     tx.set(refDoc, { by: inviterId, at: Date.now() });
     tx.set(inviterDoc, { refCount: count }, { merge: true });
@@ -45,8 +50,11 @@ export async function addReferral(inviterId: number, inviteeId: number): Promise
   });
 }
 
-/** Birinchi /start qayd etildi: bu odam endi hech kimning taklifi sifatida hisoblanmaydi. Tili ham saqlanadi (xabarlar uchun). */
-export async function markStarted(tgId: number, lang: string) {
+/**
+ * Birinchi /start qayd etildi: bu odam endi hech kimning taklifi sifatida hisoblanmaydi. Tili ham saqlanadi (xabarlar uchun).
+ * `checked: false` — taklifni hisoblash texnik xato bilan uzildi: belgi qo'yilmaydi, havolani qayta bosganda yana urinib ko'riladi.
+ */
+export async function markStarted(tgId: number, lang: string, checked = true) {
   const d = await getDb();
-  if (d) await d.doc(`accounts/${tgId}`).set({ refChecked: true, lang }, { merge: true });
+  if (d) await d.doc(`accounts/${tgId}`).set({ ...(checked ? { refChecked: true } : {}), lang }, { merge: true });
 }

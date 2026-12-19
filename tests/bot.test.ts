@@ -36,25 +36,43 @@ vi.mock('../src/server/referral.js', async (orig) => {
       db.accounts.set(invitee, { ...db.accounts.get(invitee), refChecked: true, invitedBy: inviter });
       return { count, reached: count === real.REF_NEEDED, lang: acc.lang };
     },
-    markStarted: async (id: number, lang: string) => void db.accounts.set(id, { ...db.accounts.get(id), refChecked: true, lang }),
+    markStarted: async (id: number, lang: string, checked = true) => void db.accounts.set(id, { ...db.accounts.get(id), ...(checked ? { refChecked: true } : {}), lang }),
   };
 });
+// Advokatlar: bazasiz, xotirada. Qoidalar haqiqiy moduldagidek (ular tests/server-logic.test.ts da haqiqiy kod bilan tekshiriladi).
 const lawyers = new Map<number, Record<string, any>>();
+const lawyerRequests = new Set<number>();
 vi.mock('../src/server/lawyers.js', () => ({
-  startLawyer: async (tgId: number, name: string, username: string, area: string) => (lawyers.set(tgId, { tgId, name, username, area, status: 'draft' }), true),
+  lawyerStatus: async (tgId: number) => lawyers.get(tgId)?.status,
+  startLawyer: async (tgId: number, name: string, username: string, area: string) => {
+    const cur = lawyers.get(tgId);
+    if (cur?.status === 'approved' || cur?.status === 'pending') return cur.status;
+    if (cur?.status === 'rejected') return 'wait';
+    lawyers.set(tgId, { tgId, name, username, area, status: 'draft' });
+    return 'ok';
+  },
   submitLawyer: async (tgId: number, i: number) => {
     const l = lawyers.get(tgId);
     if (!l) return null;
-    Object.assign(l, { region: `R${i}`, status: 'pending' });
-    return l;
+    if (l.status !== 'draft') return { doc: l, notify: false };
+    Object.assign(l, { region: `R${i}`, status: 'pending', submittedAt: 1_800_000_000_000 + i });
+    return { doc: l, notify: true };
   },
-  decideLawyer: async (tgId: number, ok: boolean) => {
+  getLawyer: async (tgId: number) => lawyers.get(tgId),
+  adminLawyers: async () => [...lawyers.values()].filter((l) => l.status === 'pending' || l.status === 'approved'),
+  decideLawyer: async (tgId: number, action: 'ok' | 'no' | 'off' | 're', stamp?: number) => {
     const l = lawyers.get(tgId);
-    if (!l || l.status !== 'pending') return l ?? null;
-    l.status = ok ? 'approved' : 'rejected';
-    return l;
+    if (!l) return null;
+    if (l.submittedAt !== undefined && l.submittedAt !== stamp) return { doc: l, changed: false, gifted: false, stale: true };
+    const allowed = action === 'off' ? l.status === 'approved' : action === 're' ? l.status === 'rejected' : l.status === 'pending';
+    if (!allowed) return { doc: l, changed: false, gifted: false };
+    const approve = action === 'ok' || action === 're';
+    l.status = approve ? 'approved' : 'rejected';
+    const gifted = approve && !l.gift;
+    if (gifted) l.gift = true;
+    return { doc: l, changed: true, gifted };
   },
-  requestLawyer: async () => {},
+  requestLawyer: async (tgId: number) => (lawyerRequests.has(tgId) ? false : (lawyerRequests.add(tgId), true)),
 }));
 vi.mock('../src/server/bot-docs.js', () => ({ chatDocument: vi.fn(async (_c: number, _u: number, fileId: string) => void chat.docs.push(fileId)) }));
 vi.mock('../src/server/bot-chat.js', () => ({
@@ -63,7 +81,7 @@ vi.mock('../src/server/bot-chat.js', () => ({
   chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
   resetChat: vi.fn(async () => void chat.reset++),
 }));
-vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
+vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), incrementWindow: vi.fn(async () => 1), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
   let n = 0;
@@ -97,6 +115,7 @@ vi.mock('../src/server/billing.js', async (orig) => {
 });
 
 const { handleUpdate, parseDecision, subscriptionText, accountText } = await import('../src/server/bot');
+const store = await import('../src/server/store.js');
 const { extendUntil, isPro, awaiting, contentKey, fileKey } = await import('../src/server/billing');
 
 type U = { id: number; first_name: string; username?: string };
@@ -115,6 +134,8 @@ beforeEach(() => {
   db.payments.clear();
   db.receipts.clear();
   db.admins = [900];
+  lawyers.clear();
+  lawyerRequests.clear();
   process.env.PAY_CARD = '0000 1111 2222 3333';
   process.env.PAY_OWNER = 'Test Egasi';
 });
@@ -247,19 +268,118 @@ describe('bot oqimi', () => {
     expect(JSON.stringify([...sent].reverse().find((s) => s.method === 'sendMessage')!.body.reply_markup)).toContain('t.me/share/url');
   });
 
+  const admin = { id: 900, first_name: 'Admin' };
+  const applications = () => sent.filter((s) => s.method === 'sendMessage' && s.body.chat_id === 900 && String(s.body.text).includes('Advokat arizasi'));
+  const toldLawyer = (part: string) => sent.filter((s) => s.body.chat_id === user.id && String(s.body.text).includes(part)).length;
+
   it("advokat ro'yxati: yo'nalish → hudud → adminga ariza → tasdiq", async () => {
-    db.admins.push(900);
     await handleUpdate(cb('lawyer:join'));
     expect(JSON.stringify([...sent].reverse().find((s) => s.method === 'sendMessage')!.body.reply_markup)).toContain('la:mehnat');
     await handleUpdate(cb('la:mehnat'));
     await handleUpdate(cb('lr:0'));
-    const toAdmin = sent.find((s) => s.body.chat_id === 900 && String(s.body.text).includes('Advokat arizasi'))!;
-    expect(JSON.stringify(toAdmin.body.reply_markup)).toContain(`law:ok:${user.id}`);
-    await handleUpdate(cb(`law:ok:${user.id}`)); // admin emas — o'zini tasdiqlay olmaydi
+    expect(applications()).toHaveLength(1);
+    expect(applications()[0].body.text).toContain(`tg://user?id=${user.id}`);
+    const ok = JSON.stringify(applications()[0].body.reply_markup).match(/law:ok:101:[0-9a-z]+/)![0];
+    await handleUpdate(cb('lr:0')); // tugmani qayta bosish adminga ikkinchi xabar yubormaydi
+    await handleUpdate(cb('la:oila'));
+    expect(applications()).toHaveLength(1);
+    expect(lawyers.get(user.id)).toMatchObject({ status: 'pending', area: 'mehnat' });
+    await handleUpdate(cb(ok)); // admin emas — o'zini tasdiqlay olmaydi
     expect(lawyers.get(user.id)?.status).toBe('pending');
-    await handleUpdate(cb(`law:ok:${user.id}`, { id: 900, first_name: 'Admin' }));
+    await handleUpdate(cb(ok, admin));
     expect(lawyers.get(user.id)?.status).toBe('approved');
-    expect(sent.some((s) => s.body.chat_id === user.id && String(s.body.text).includes("ro'yxatiga qo'shildingiz"))).toBe(true);
+    expect(toldLawyer("ro'yxatiga qo'shildingiz")).toBe(1);
+    expect(toldLawyer('1 oylik Davo PRO')).toBe(1);
+    await handleUpdate(cb(ok, admin)); // ikkinchi bosish: advokatga yana xabar bormaydi
+    expect(toldLawyer("ro'yxatiga qo'shildingiz")).toBe(1);
+  });
+
+  it("tasdiqlangan advokat /advokat ni qayta bossa ro'yxatdan tushmaydi; admin ro'yxatdan chiqara oladi", async () => {
+    await handleUpdate(cb('la:mehnat'));
+    await handleUpdate(cb('lr:0'));
+    const ok = JSON.stringify(applications()[0].body.reply_markup).match(/law:ok:101:[0-9a-z]+/)![0];
+    await handleUpdate(cb(ok, admin));
+    const edited = [...sent].reverse().find((s) => s.method === 'editMessageText')!;
+    expect(JSON.stringify(edited.body.reply_markup)).toContain('law:off:101');
+    await handleUpdate(msg({ text: '/advokat' }));
+    expect(lastText()).toContain("allaqachon");
+    await handleUpdate(cb('la:oila')); // eski xabardagi yo'nalish tugmasi
+    await handleUpdate(cb('lr:3'));
+    expect(lawyers.get(user.id)).toMatchObject({ status: 'approved', area: 'mehnat', region: 'R0' });
+    expect(applications()).toHaveLength(1);
+    await handleUpdate(cb(ok.replace('law:ok', 'law:off'))); // admin emas
+    expect(lawyers.get(user.id)?.status).toBe('approved');
+    await handleUpdate(cb(ok.replace('law:ok', 'law:off'), admin));
+    expect(lawyers.get(user.id)?.status).toBe('rejected');
+    expect(toldLawyer("ro'yxatidan chiqarildingiz")).toBe(1);
+    expect(toldLawyer('1 oylik Davo PRO')).toBe(1);
+    await handleUpdate(cb(ok, admin)); // oddiy "Tasdiqlash" rad etilgan arizani qaytarmaydi
+    expect(lawyers.get(user.id)?.status).toBe('rejected');
+    const rejected = [...sent].reverse().find((s) => s.method === 'editMessageText')!;
+    expect(JSON.stringify(rejected.body.reply_markup)).toContain('law:re:101');
+    await handleUpdate(cb(ok.replace('law:ok', 'law:re'), admin)); // xatoni tuzatish: qayta tasdiqlash — sovg'a ikkinchi marta aytilmaydi
+    expect(lawyers.get(user.id)?.status).toBe('approved');
+    expect(toldLawyer('1 oylik Davo PRO')).toBe(1);
+    expect(toldLawyer("ro'yxatiga qo'shildingiz")).toBe(2);
+  });
+
+  it('eski arizadagi tugma boshqa arizani tasdiqlamaydi', async () => {
+    await handleUpdate(cb('la:mehnat'));
+    await handleUpdate(cb('lr:0'));
+    await handleUpdate(cb(`law:ok:${user.id}:zz`, admin));
+    expect(lawyers.get(user.id)?.status).toBe('pending');
+    expect(lastText()).toContain('eski ariza');
+    await handleUpdate(cb(`law:ok:${user.id}`, admin)); // oldingi versiyadagi belgisiz tugma
+    expect(lawyers.get(user.id)?.status).toBe('pending');
+  });
+
+  it("admin: /admin → Advokatlar ro'yxati va /advokat <id> — arizalar tugmalari bilan qayta chiqadi", async () => {
+    await handleUpdate(cb('la:mehnat'));
+    await handleUpdate(cb('lr:0'));
+    sent.length = 0;
+    await handleUpdate(cb('adm:law')); // admin emas
+    expect(sent.filter((s) => s.method === 'sendMessage')).toHaveLength(0);
+    await handleUpdate(cb('adm:law', admin));
+    expect(applications()).toHaveLength(1);
+    expect(JSON.stringify(applications()[0].body.reply_markup)).toMatch(/law:ok:101:[0-9a-z]+/);
+    sent.length = 0;
+    await handleUpdate(msg({ text: `/advokat ${user.id}` }, admin));
+    expect(applications()).toHaveLength(1);
+    await handleUpdate(msg({ text: '/advokat 555' }, admin));
+    expect(lastText()).toContain('topilmadi');
+    sent.length = 0;
+    await handleUpdate(msg({ text: `/advokat ${user.id}` })); // admin emas: o'z arizasi holati, boshqa hech narsa
+    expect(applications()).toHaveLength(0);
+    expect(lastText()).toContain("ko'rib chiqilmoqda");
+  });
+
+  it("advokat so'rovi: yo'nalishi bilan adminga bir marta boradi", async () => {
+    const requests = () => sent.filter((s) => s.body.chat_id === 900 && String(s.body.text).includes("Advokat so'rovi"));
+    await handleUpdate(msg({ text: '/start need_mehnat' }));
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0].body.text).toContain("Yo'nalish: Mehnat");
+    expect(lastText()).toContain('qabul qilindi');
+    await handleUpdate(cb('need:oila'));
+    await handleUpdate(cb('need'));
+    expect(requests()).toHaveLength(1);
+    expect(lastText()).toContain('bizda bor');
+  });
+
+  it("/murojaat: matn adminga boradi (teglar zararsizlantirilgan), kunlik chegara bor", async () => {
+    await handleUpdate(msg({ text: '/murojaat' }));
+    expect(lastText()).toContain('/murojaat');
+    expect(sent.some((s) => s.body.chat_id === 900)).toBe(false);
+    await handleUpdate(msg({ text: "/murojaat To'lov qildim, <b>obuna</b> yoqilmadi" }));
+    const toAdmin = sent.find((s) => s.body.chat_id === 900)!;
+    expect(toAdmin.body.text).toContain('Murojaat');
+    expect(toAdmin.body.text).toContain('&lt;b&gt;obuna');
+    expect(toAdmin.body.text).toContain(`tg://user?id=${user.id}`);
+    expect(lastText()).toContain('adminga yuborildi');
+    expect(chat.text).toHaveLength(0); // murojaat AI'ga savol bo'lib ketmaydi
+    vi.mocked(store.incrementWindow).mockResolvedValueOnce(4);
+    await handleUpdate(msg({ text: '/murojaat yana bir xabar' }));
+    expect(lastText()).toContain('tugadi');
+    expect(sent.filter((s) => s.body.chat_id === 900)).toHaveLength(1);
   });
 
   it('advokat toifasi: ro\'yxatga yozilish taklifi va rozilik saqlanadi', async () => {

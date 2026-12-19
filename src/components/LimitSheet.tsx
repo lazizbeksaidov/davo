@@ -51,7 +51,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
             {(tier === 'user' || tier === 'pro') && (
               <>
                 <p className="text-lg text-ink/80">
-                  {t("Davo PRO — 30 kunga 29 000 so'm: 30 daqiqa jonli suhbat va to'liq hujjat tahlili. Kalkulyatorlar va arizalar bepul qoladi.")}
+                  {t("Davo PRO — 30 kunga 29 000 so'm: 30 daqiqa jonli suhbat, to'liq hujjat tahlili va ta'til kalkulyatori. Qolgan kalkulyatorlar va arizalar bepul.")}
                 </p>
                 <a
                   href={`https://t.me/${BOT_USERNAME}?start=sub`}

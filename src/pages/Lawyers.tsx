@@ -28,7 +28,7 @@ export function Lawyers() {
   const chip = (active: boolean) => `shrink-0 rounded-full px-3.5 text-[0.92rem] font-bold min-h-11 ${active ? 'on-deep bg-deep' : 'glass'}`;
 
   return (
-    <div className="rise grid gap-3.5">
+    <div className="rise grid grid-cols-1 gap-3.5">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         <button type="button" onClick={() => setArea(undefined)} className={chip(!area)}>
           {t('Hammasi')}
@@ -47,17 +47,17 @@ export function Lawyers() {
           ))}
         </div>
       ) : shown.length ? (
-        <ul className="grid gap-2.5">
+        <ul className="grid grid-cols-1 gap-2.5">
           {shown.map((l) => (
             <li key={l.username} className={`tint-${TINT[l.area] ?? 'sud'} card flex items-center gap-3 p-3.5`}>
               <span className="tint-badge grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold">{l.name.slice(0, 1).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 leading-tight font-bold">
-                  <span className="truncate">{l.name}</span> <BadgeCheck className="size-4 shrink-0 text-leaf" aria-label={t('Tasdiqlangan')} />
+                  <span className="line-clamp-2 break-words">{l.name}</span> <BadgeCheck className="size-4 shrink-0 text-leaf" aria-label={t('Tasdiqlangan')} />
                 </p>
                 <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">{LAW_AREAS[l.area]?.[lang] ?? l.area}</p>
                 <p className="flex items-center gap-1 text-[0.85rem] text-muted">
-                  <MapPin className="size-3.5 shrink-0" aria-hidden /> {l.region}
+                  <MapPin className="size-3.5 shrink-0" aria-hidden /> {t(l.region)}
                 </p>
               </div>
               <a href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" aria-label={`${t('Telegramda yozish')}: ${l.name}`} className="on-deep grid size-12 shrink-0 place-items-center rounded-full bg-deep">
@@ -76,15 +76,15 @@ export function Lawyers() {
         </div>
       )}
 
-      <a href={`https://t.me/${BOT_USERNAME}?start=need`} target="_blank" rel="noreferrer" className="on-deep flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-4 text-center text-lg leading-tight font-bold">
+      <a href={`https://t.me/${BOT_USERNAME}?start=need${area ? `_${area}` : ''}`} target="_blank" rel="noreferrer" className="on-deep flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-4 text-center text-lg leading-tight font-bold">
         <Send className="size-5 shrink-0" aria-hidden /> {t("Advokat kerak — so'rov qoldirish")}
       </a>
 
-      <div className="card flex items-center gap-3 p-4">
+      <div className="card flex flex-wrap items-center gap-3 p-4">
         <span className="tint-mehnat tint-badge grid size-12 shrink-0 place-items-center rounded-2xl">
           <UserPlus className="size-6" aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="leading-tight font-bold">{t('Advokatmisiz?')}</p>
           <p className="text-[0.9rem] leading-snug text-muted">{t("Ro'yxatga bepul qo'shiling: mijozlar sizga Telegram orqali yozadi.")}</p>
         </div>

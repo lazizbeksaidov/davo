@@ -1,4 +1,5 @@
 // Agent vositalari: LLM faqat shularni chaqiradi. Hisob va hujjat KOD bilan bajariladi.
+import { PROBLEM_AREAS } from '../domain/lawyers.js';
 import { CALCULATORS } from '../domain/calculators/index.js';
 import { som } from '../domain/legal.js';
 import type { CalcValues } from '../domain/calculators/types.js';
@@ -79,10 +80,10 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'connect_lawyer',
-    description: "Murakkab yoki individual holatda advokatga ulanish oynasini ochadi. summary — advokat uchun ish xulosasi (holat, talablar, hisob-kitob), 3-6 gap.",
+    description: "Murakkab yoki individual holatda advokatlar oynasini ochadi: foydalanuvchi shu sohadagi advokatga Telegram orqali O'ZI yozadi (advokat o'zi bog'lanmaydi — bunday va'da berma). summary — advokat uchun ish xulosasi (holat, talablar, hisob-kitob), 3-6 gap.",
     parameters: {
       type: 'object',
-      properties: { area: { type: 'string', description: 'Soha: oila, qarz, mehnat, uy-joy, iste\'molchi, jinoyat, boshqa' }, summary: { type: 'string' } },
+      properties: { area: { type: 'string', enum: [...PROBLEM_AREAS], description: 'Muammo sohasi' }, summary: { type: 'string' } },
       required: ['area', 'summary'],
     },
   },
@@ -125,12 +126,33 @@ const CHECK_SAY: Record<Lang, string> = {
   en: 'I opened the upload window. Choose a photo or PDF and I will read it and show the risky points.',
 };
 
-export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues; lang?: Lang } = {}): { action?: Action; result: unknown; say?: string } {
+/** Pullik vosita qulflanganda aytiladigan gap */
+export const PRO_ONLY: Record<Lang, string> = {
+  uz: "Ta'til kalkulyatori Davo PRO tarifida ochiladi. Obunani Telegram botda yoqishingiz mumkin.",
+  ru: 'Калькулятор отпускных доступен в тарифе Davo PRO. Подписку можно оформить в Telegram-боте.',
+  en: 'The vacation calculator is part of Davo PRO. You can subscribe in the Telegram bot.',
+};
+
+/** Advokat o'zi bog'lanmaydi: foydalanuvchi ro'yxatdagi advokatga o'zi yozadi yoki so'rov qoldiradi */
+export const LAWYER_SAY: Record<Lang, string> = {
+  uz: "Advokatlar oynasini ochdim. Xulosani nusxalab, mos advokatga Telegram orqali o'zingiz yozing; mos advokat bo'lmasa, so'rov qoldiring.",
+  ru: 'Открыл окно с адвокатами. Скопируйте краткое описание и сами напишите подходящему адвокату в Telegram; если подходящего нет — оставьте запрос.',
+  en: 'I opened the lawyers window. Copy the summary and write to a suitable lawyer on Telegram yourself; if there is none, leave a request.',
+};
+
+/**
+ * `pro: false` — pullik vosita (ta'til kalkulyatori) hisoblanmaydi: natija modelga ham, ekranga ham chiqmaydi.
+ * Brauzerdagi jonli suhbat bu tekshiruvni o'zi qiladi (useAgent.canUse), shuning uchun u yerda `pro` berilmaydi.
+ * Javobdagi `i18n: true` — `say` allaqachon foydalanuvchi tilida (modelni tarjima uchun qayta chaqirish shart emas).
+ */
+export function executeTool(name: string, args: Record<string, unknown>, opts: { openId?: string; prev?: CalcValues; lang?: Lang; pro?: boolean } = {}): { action?: Action; result: unknown; say?: string; i18n?: boolean } {
   switch (name) {
     case 'open_calculator': {
       const id = String(args.id);
       const calc = CALCULATORS[id];
       if (!calc) return { result: { error: "Bunday kalkulyator yo'q" } };
+      if (id === 'tatil' && opts.pro === false)
+        return { action: { type: 'open_calculator', id, values: {} }, result: { qulf: 'Bu kalkulyator faqat Davo PRO tarifida ochiladi. Hisoblama, natija yoki formula aytma.' }, say: PRO_ONLY[opts.lang ?? 'uz'], i18n: true };
       const values = clean(args.values);
       // Model faqat yangi maydonni yuborishi mumkin: hisob ekrandagi oldingi qiymatlar bilan birga qilinadi
       const r = calc.compute(opts.openId === id ? { ...clean(opts.prev), ...values } : values);
@@ -171,14 +193,16 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const question = String(args.question || '').trim();
       if (question.length < 8) return { result: { error: 'Savol juda qisqa' } };
       const title = String(args.title || '').trim().slice(0, 90) || "Qo'llanma";
-      return { action: { type: 'show_guide', title, question: question.slice(0, 1500) }, result: { ochildi: "Qo'llanma tayyorlanmoqda, bir necha soniyada ekranda chiqadi" }, say: GUIDE_SAY[opts.lang ?? 'uz'] };
+      return { action: { type: 'show_guide', title, question: question.slice(0, 1500) }, result: { ochildi: "Qo'llanma tayyorlanmoqda, bir necha soniyada ekranda chiqadi" }, say: GUIDE_SAY[opts.lang ?? 'uz'], i18n: true };
     }
     case 'check_document':
-      return { action: { type: 'check_document' }, result: { ochildi: 'Hujjat yuklash oynasi' }, say: CHECK_SAY[opts.lang ?? 'uz'] };
+      return { action: { type: 'check_document' }, result: { ochildi: 'Hujjat yuklash oynasi' }, say: CHECK_SAY[opts.lang ?? 'uz'], i18n: true };
     case 'connect_lawyer':
       return {
         action: { type: 'connect_lawyer', area: String(args.area || 'boshqa'), summary: String(args.summary || '') },
-        result: { ochildi: 'Advokatga ulanish oynasi' },
+        result: { ochildi: "Advokatlar oynasi. Advokat o'zi bog'lanmaydi: foydalanuvchi ro'yxatdagi advokatga Telegram orqali o'zi yozadi yoki so'rov qoldiradi." },
+        say: LAWYER_SAY[opts.lang ?? 'uz'],
+        i18n: true,
       };
     default:
       return { result: { error: 'unknown tool' } };

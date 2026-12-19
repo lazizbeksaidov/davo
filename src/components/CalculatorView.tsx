@@ -23,7 +23,7 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
         <p className="text-xl font-bold">{t('Bu kalkulyator Davo PRO tarifida')}</p>
         <p className="max-w-xs leading-snug text-muted">{t("Ta'til puli, bo'shaganda kompensatsiya va necha kun ta'til tegishli ekanini amaldagi Mehnat kodeksi bo'yicha hisoblaydi.")}</p>
         <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-          <Zap className="size-5" aria-hidden /> {t('Obunani yoqish')} · <span className="whitespace-nowrap">29 000 {t("so'm")}</span>
+          <Zap className="size-5 shrink-0" aria-hidden /> {t('Obunani yoqish')} · <span className="whitespace-nowrap">29 000 {t("so'm")}</span>
         </a>
         <p className="text-sm text-muted">{t("3 ta do'stni taklif qilsangiz — 50% chegirma. Botda: /taklif")}</p>
       </div>
@@ -56,7 +56,7 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
               </dl>
             </div>
             {result.nextDocument && DOCUMENTS[result.nextDocument] && (
-              <button type="button" onClick={() => onAsk('Ha, ariza tayyorlab bering')} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-[#0b3d2e] transition hover:brightness-105">
+              <button type="button" onClick={() => onAsk(t('Ha, ariza tayyorlab bering'))} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-[#0b3d2e] transition hover:brightness-105">
                 <FileText className="h-5 w-5" /> {t('Arizani tayyorlash')}
               </button>
             )}

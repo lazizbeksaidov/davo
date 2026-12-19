@@ -4,18 +4,22 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { BOT_USERNAME, loginWithWidget } from '../account';
+import { getLang } from '../lang';
 
 export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: string; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
+  // onClose har chizishda yangi funksiya bo'lib keladi: vidjet qayta yuklanib, tugma miltillamasligi uchun ref orqali chaqiriladi
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open || !box.current) return;
     setError('');
     (window as unknown as { onDavoTelegramAuth?: (u: unknown) => void }).onDavoTelegramAuth = (user) => {
       loginWithWidget(user)
-        .then(onClose)
-        .catch((e: Error) => setError(e.message));
+        .then(() => close.current())
+        .catch(() => setError(t("Telegram tasdig'i o'tmadi. Qaytadan urinib ko'ring.")));
     };
     const s = document.createElement('script');
     s.src = 'https://telegram.org/js/telegram-widget.js?22';
@@ -23,11 +27,11 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
     s.setAttribute('data-telegram-login', BOT_USERNAME);
     s.setAttribute('data-size', 'large');
     s.setAttribute('data-radius', '14');
-    s.setAttribute('data-lang', 'uz');
+    s.setAttribute('data-lang', getLang());
     s.setAttribute('data-request-access', 'write');
     s.setAttribute('data-onauth', 'onDavoTelegramAuth(user)');
     box.current.replaceChildren(s);
-  }, [open, onClose]);
+  }, [open]);
 
   return (
     <AnimatePresence>

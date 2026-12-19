@@ -82,11 +82,20 @@ export async function createPayment(p: { tgId: number; name: string; username: s
   const payment: Payment = { id, tgId: p.tgId, name: p.name, username: p.username, amount: p.amount ?? SUB_PRICE, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now(), ...(p.discount ? { discount: true } : {}) };
   return d.runTransaction(async (tx) => {
     const refs = p.keys.map((k) => d.doc(`receipts/${k}`));
-    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    const accRef = d.doc(`accounts/${p.tgId}`);
+    const [acc, ...snaps] = await Promise.all([tx.get(accRef), ...refs.map((r) => tx.get(r))]);
+    // Ikki chek bir vaqtda kelsa ham faqat bittasi o'tadi: hisobda kutayotgan to'lov belgisi shu tranzaksiyada qo'yiladi
+    const open = acc.get('pendingPayment') as string | undefined;
+    if (open && /^[0-9a-f]{12}$/.test(open) && (await tx.get(d.doc(`payments/${open}`))).get('status') === 'pending') return { ok: false as const, reason: 'pending' as const };
     if (snaps.some((s) => s.exists)) return { ok: false as const, reason: 'duplicate' as const };
+    // Chegirma bir marta ishlaydi: narx hisoblangandan keyin boshqa to'lov tasdiqlanib, chegirma ishlatilgan bo'lsa, to'liq narx yoziladi
+    if (payment.discount && acc.get('refDiscountUsed')) {
+      payment.amount = SUB_PRICE;
+      delete payment.discount;
+    }
     for (const r of refs) tx.set(r, { paymentId: id, tgId: p.tgId, at: payment.createdAt });
     tx.set(d.doc(`payments/${id}`), payment);
-    tx.set(d.doc(`accounts/${p.tgId}`), { awaitingReceipt: null }, { merge: true });
+    tx.set(accRef, { awaitingReceipt: null, pendingPayment: id }, { merge: true });
     return { ok: true as const, payment };
   });
 }
@@ -108,12 +117,12 @@ export async function decidePayment(id: string, approve: boolean, adminId: numbe
     const next: Payment = { ...payment, status: approve ? 'approved' : 'rejected', decidedAt: now, decidedBy: adminId };
     tx.set(ref, next);
     if (!approve) {
-      tx.set(accRef, { awaitingReceipt: now }, { merge: true }); // yangi chek yuborishi mumkin
+      tx.set(accRef, { awaitingReceipt: now, pendingPayment: null }, { merge: true }); // yangi chek yuborishi mumkin
       return { payment: next, changed: true };
     }
     const proUntil = extendUntil(acc?.proUntil, now);
     // Chegirma bir marta ishlaydi: tasdiqlangach ishlatilgan deb belgilanadi
-    tx.set(accRef, { plan: 'pro', proUntil, paidTotal: FieldValue.increment(payment.amount), ...(payment.discount ? { refDiscountUsed: true } : {}) }, { merge: true });
+    tx.set(accRef, { plan: 'pro', proUntil, pendingPayment: null, paidTotal: FieldValue.increment(payment.amount), ...(payment.discount ? { refDiscountUsed: true } : {}) }, { merge: true });
     tx.set(d.doc(`daily/${toshkentDay()}`), { date: toshkentDay(), revenue: FieldValue.increment(payment.amount), events: { payment: FieldValue.increment(1) } }, { merge: true });
     return { payment: next, changed: true, proUntil };
   });
@@ -155,11 +164,23 @@ export async function billingSummary(): Promise<BillingSummary> {
 
 // ---------- adminlar ----------
 
+/** PRO imkoniyatlari: to'langan obuna yoki admin (admin hamma vositani sinab ko'ra olishi kerak) */
+export async function hasPro(tgId: number, acc?: { plan?: string; proUntil?: number }): Promise<boolean> {
+  return isPro(acc) || (await adminIds().catch(() => [] as number[])).includes(tgId);
+}
+
 /** Adminlar: ADMIN_TG_ID (vergul bilan) va bir martalik havola orqali tasdiqlanganlar (config/admin) */
 export async function adminIds(): Promise<number[]> {
   const fromEnv = (process.env.ADMIN_TG_ID || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isSafeInteger(n) && n > 0);
-  const d = await getDb();
-  const stored = d ? (((await d.doc('config/admin').get()).get('tgIds') as number[] | undefined) ?? []) : [];
+  // Baza javob bermasa ham muhit o'zgaruvchisidagi adminlar tanilaveradi (ro'yxat faqat qisqarishi mumkin, ya'ni xavfsiz tomonga)
+  let stored: number[] = [];
+  try {
+    const d = await getDb();
+    if (d) stored = ((await d.doc('config/admin').get()).get('tgIds') as number[] | undefined) ?? [];
+  } catch (e) {
+    if (!fromEnv.length) throw e;
+    console.error('admin list', String(e).slice(0, 160));
+  }
   return [...new Set([...fromEnv, ...stored])];
 }
 

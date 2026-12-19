@@ -4,6 +4,7 @@ import { ClipboardPaste, FileSearch, FileUp, Lock, MessageCircleQuestion, Rotate
 import { BOT_USERNAME } from '../account';
 import { analyze } from '../agent/analysis';
 import { ANALYSIS_LABELS, lockedCount, type RiskLevel } from '../domain/analysis';
+import { t } from '../i18n';
 import { getLang } from '../lang';
 import { useStore, type Workspace } from '../store';
 
@@ -125,7 +126,7 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
             </p>
             <p className="mt-1.5 leading-snug">{L.lockedHint(locked)}</p>
             <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-              <Zap className="size-5" aria-hidden /> {L.unlock} · 29 000 so'm
+              <Zap className="size-5" aria-hidden /> {L.unlock} · {t("29 000 so'm")}
             </a>
           </section>
         )}

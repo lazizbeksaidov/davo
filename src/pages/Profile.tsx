@@ -4,6 +4,7 @@ import { ChevronRight, Crown, Languages, ScrollText, LogOut, Moon, Send, Share2,
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import { ROLE_TEXT } from '../components/Onboarding';
 import { LANGS, type Lang } from '../domain/lang';
+import { t } from '../i18n';
 import { LANG_LABEL, setLang, UI, useLang } from '../lang';
 import { useRole } from '../role';
 import { toggleTheme, useTheme } from '../theme';
@@ -11,7 +12,7 @@ import { toggleTheme, useTheme } from '../theme';
 const PRICE = "29 000 so'm";
 const SITE = 'https://davo-rho.vercel.app';
 
-const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: string; freeHint: string; pro: string; proHint: string; until: string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
+const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: string; freeHint: string; pro: string; proHint: string; until: (date: string) => string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
   uz: {
     guest: 'Mehmon',
     login: 'Telegram orqali kirish',
@@ -19,8 +20,8 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     free: 'Bepul',
     freeHint: 'Jonli suhbat 3 daqiqa, hujjat tahlili qisqa',
     pro: 'Davo PRO',
-    proHint: "30 daqiqa jonli suhbat, to'liq hujjat tahlili",
-    until: 'gacha faol',
+    proHint: "30 daqiqa jonli suhbat, to'liq hujjat tahlili, ta'til kalkulyatori",
+    until: (d) => `${d} gacha faol`,
     upgrade: 'Obuna',
     general: 'Umumiy',
     theme: 'Tungi rejim',
@@ -43,8 +44,8 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     free: 'Бесплатный',
     freeHint: 'Живой разговор 3 минуты, краткий анализ документов',
     pro: 'Davo PRO',
-    proHint: '30 минут живого разговора, полный анализ документов',
-    until: 'активен до',
+    proHint: '30 минут живого разговора, полный анализ документов, калькулятор отпускных',
+    until: (d) => `активен до ${d}`,
     upgrade: 'Подписка',
     general: 'Общее',
     theme: 'Тёмная тема',
@@ -67,8 +68,8 @@ const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: str
     free: 'Free',
     freeHint: '3 minutes of live voice, short document check',
     pro: 'Davo PRO',
-    proHint: '30 minutes of live voice, full document check',
-    until: 'active until',
+    proHint: '30 minutes of live voice, full document check, vacation calculator',
+    until: (d) => `active until ${d}`,
     upgrade: 'Subscribe',
     general: 'General',
     theme: 'Dark mode',
@@ -139,14 +140,14 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-lg leading-tight font-bold">{pro ? T.pro : T.free}</p>
-          <p className="text-[0.95rem] leading-snug text-muted">{pro ? `${T.proHint}${account?.proUntil ? ` · ${T.until} ${date(account.proUntil)}` : ''}` : T.freeHint}</p>
+          <p className="text-[0.95rem] leading-snug text-muted">{pro ? `${T.proHint}${account?.proUntil ? ` · ${T.until(date(account.proUntil))}` : ''}` : T.freeHint}</p>
         </div>
         {!pro && (
           <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-11 shrink-0 flex-col items-center justify-center rounded-2xl bg-deep px-3.5 text-center leading-tight font-bold">
             <span className="inline-flex items-center gap-1">
               <Zap size={16} aria-hidden /> {T.upgrade}
             </span>
-            <span className="text-xs font-semibold opacity-80">{PRICE}</span>
+            <span className="text-xs font-semibold opacity-80">{t(PRICE)}</span>
           </a>
         )}
       </div>

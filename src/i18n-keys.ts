@@ -3,8 +3,10 @@
 import { CALCULATORS } from './domain/calculators/index.js';
 import type { CalcValues } from './domain/calculators/types.js';
 import { DOCUMENTS } from './domain/documents.js';
+import { LAW_REGIONS } from './domain/lawyers.js';
 import { DISCLAIMER } from './domain/legal.js';
 import { SERVICES } from './domain/services.js';
+import { TERMS_SECTIONS, TERMS_TEXT } from './domain/terms.js';
 
 const NUM = /\d+(?:[ \u00a0.,]\d+)*/g;
 const key = (s: string) => s.replace(NUM, '#');
@@ -29,14 +31,16 @@ const EXTRA = [
   'Aliment undirish', 'Qarzni undirish', 'Ish haqini talab qilish', 'Ijara garovini qaytarish', 'Sotuvchiga shikoyat',
   'Kalkulyator', 'Hujjat', 'Rasmiy xizmat', 'Advokat', "Qo'llanma", 'Hujjat tahlili', "Yana 5 ta ma'lumot kerak", 'Sinovda',
   "Sudga da'vo ariza", 'Har qanday vaziyat uchun AI tuzadi', 'Stenogramma', 'Audio yozuvni matnga aylantiradi',
-  "Juda qisqa. Vaziyatni to'liqroq yozing yoki uzunroq yozuv yuklang.", 'Fayl 4 MB dan katta. Qisqaroq yozuv tanlang.', 'Bu turdagi fayl qabul qilinmaydi. MP3, M4A, OGG yoki WAV yuklang.',
-  "Bu vaziyat bo'yicha da'vo ariza tuzib bo'lmadi. Aniqroq yozing.", 'Bu vosita hali ishlab chiqilmoqda.', 'Avval Telegram orqali kiring.', "Bajarib bo'lmadi. Qayta urinib ko'ring.",
+  "Juda qisqa. Vaziyatni to'liqroq yozing yoki uzunroq yozuv yuklang.", 'Fayl 4 MB dan katta. Qisqaroq yozuv tanlang.', "Yozuv 10 daqiqadan uzun. Hozircha 10 daqiqagacha bo'lgan yozuvni yuklang.", 'Bu turdagi fayl qabul qilinmaydi. MP3, M4A, OGG yoki WAV yuklang.',
+  "Bu vaziyat bo'yicha da'vo ariza tuzib bo'lmadi. Aniqroq yozing.", 'Bu vosita hali ishlab chiqilmoqda.', 'Avval Telegram orqali kiring.', "Bajarib bo'lmadi. Qayta urinib ko'ring.", "Nusxalab bo'lmadi. Matnni belgilab, qo'lda nusxalang.",
 ];
 
 export function collectKeys(): string[] {
   const out = new Set<string>();
-  const add = (s: unknown) => typeof s === 'string' && s.trim() && out.add(key(s));
+  // Faqat raqam va belgilardan iborat qiymat ("01.05.2027, 09.05.2027") tarjima qilinmaydi
+  const add = (s: unknown) => typeof s === 'string' && /\p{L}/u.test(s) && out.add(key(s));
   EXTRA.forEach(add);
+  LAW_REGIONS.forEach(add);
   add(DISCLAIMER);
   for (const c of Object.values(CALCULATORS)) {
     add(c.title);
@@ -63,6 +67,11 @@ export function collectKeys(): string[] {
       f.options?.forEach((o) => add(o.label));
     }
     d.render({}).assumes?.forEach(add);
+  }
+  Object.values(TERMS_TEXT).forEach(add);
+  for (const s of TERMS_SECTIONS) {
+    add(s.title);
+    s.items.forEach(add);
   }
   for (const s of Object.values(SERVICES)) {
     add(s.title);

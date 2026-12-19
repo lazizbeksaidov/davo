@@ -10,6 +10,15 @@ export const LAW_AREAS: Record<string, Record<Lang, string>> = {
   biznes: { uz: 'Biznes', ru: 'Бизнес', en: 'Business' },
 };
 
+/** Yordamchi (connect_lawyer) aytadigan muammo sohalari */
+export const PROBLEM_AREAS = ['oila', 'qarz', 'mehnat', 'uy-joy', 'istemolchi', 'jinoyat', 'biznes', 'boshqa'] as const;
+const PROBLEM_TO_AREA: Record<string, string> = { oila: 'oila', mehnat: 'mehnat', qarz: 'fuqarolik', fuqarolik: 'fuqarolik', istemolchi: 'fuqarolik', "iste'molchi": 'fuqarolik', 'uy-joy': 'uy', uy: 'uy', jinoyat: 'jinoyat', biznes: 'biznes' };
+/** Muammo sohasi → advokatlar ro'yxatidagi yo'nalish. Mos kelmasa (masalan "boshqa") — undefined. */
+export const lawyerAreaOf = (problem: string | undefined): string | undefined => {
+  const k = (problem || '').trim().toLowerCase().replace(/[‘’ʻ`]/g, "'");
+  return Object.hasOwn(PROBLEM_TO_AREA, k) ? PROBLEM_TO_AREA[k] : undefined;
+};
+
 export const LAW_REGIONS = ['Toshkent shahri', 'Toshkent viloyati', 'Andijon', 'Buxoro', "Farg'ona", 'Jizzax', 'Namangan', 'Navoiy', 'Qashqadaryo', "Qoraqalpog'iston", 'Samarqand', 'Sirdaryo', 'Surxondaryo', 'Xorazm'];
 
 /** Ilovada ko'rinadigan ma'lumot: faqat advokat o'zi rozi bo'lib bergan va admin tasdiqlagan */

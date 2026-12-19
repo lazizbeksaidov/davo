@@ -158,7 +158,7 @@ export default function App() {
           )}
           {pageTitle ? (
             // Ichki bo'limlarda logo o'rnida sahifa nomi turadi: kontent bir qator yuqoriroqdan boshlanadi
-            <h1 className="truncate font-display text-[clamp(1.35rem,6.4vw,1.75rem)] leading-tight font-bold tracking-tight">{pageTitle}</h1>
+            <h1 className="truncate font-display text-[clamp(0.95rem,calc((100vw_-_14rem)/6.2),1.75rem)] leading-tight font-bold tracking-tight">{pageTitle}</h1>
           ) : session ? (
             <button type="button" onClick={reset} aria-label={t('Bosh sahifa')}>
               <Logo compact />

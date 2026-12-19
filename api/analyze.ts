@@ -3,7 +3,7 @@
 import { lockAnalysis } from '../src/domain/analysis.js';
 import { asLang } from '../src/domain/lang.js';
 import { ANALYZE_MAX_BYTES, analyzeDocument, sniffMime } from '../src/server/analyze.js';
-import { getAccount, isPro } from '../src/server/billing.js';
+import { getAccount, hasPro } from '../src/server/billing.js';
 import { allow, LIMITS, tooMany, withinBudget } from '../src/server/ratelimit.js';
 import { recordEvent, touchAccount } from '../src/server/store.js';
 import { verifySession } from '../src/server/telegram.js';
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   }
 
   const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
-  const pro = tgId ? isPro(await getAccount(tgId).catch(() => undefined)) : false;
+  const pro = tgId ? await hasPro(tgId, await getAccount(tgId).catch(() => undefined)) : false;
   const result = await analyzeDocument(input, lang);
   if (result === 'not_document') return json({ error: 'not_document' }, 422);
   recordEvent(result ? 'analyze' : 'analyze_fail', { detail: pro ? 'pro' : 'free' }).catch(() => {});

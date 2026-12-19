@@ -1,11 +1,12 @@
 // Botning o'zida savol-javob: foydalanuvchi yozadi yoki ovozli xabar yuboradi — Davo xuddi saytdagidek javob beradi.
 // Hisob kod bilan, tayyor ariza fayl bo'lib keladi, ovozli savolga "Amaki" ovozida javob qaytadi.
-import type { Action } from '../agent/tools.js';
+import { LAWYER_SAY, type Action } from '../agent/tools.js';
 import { DOCUMENTS, docFileName, renderDocHtml } from '../domain/documents.js';
 import { DISCLAIMER } from '../domain/legal.js';
 import { SERVICES } from '../domain/services.js';
-import { answer, cleanTurns, type OpenTool } from './answer.js';
-import { getAccount, isPro } from './billing.js';
+import { lawyerAreaOf } from '../domain/lawyers.js';
+import { answer, cleanTurns, lockedFor, type OpenTool } from './answer.js';
+import { getAccount, hasPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
 import { synthesize, transcribe } from './speech.js';
 import { getDb, recordEvent, toshkentDay, incrementWindow } from './store.js';
@@ -74,6 +75,9 @@ export function forChat(reply: string): string {
     .replace(/Hujjat yuklash oynasini ochdim\. Rasm yoki PDF tanlang/g, 'Hujjat rasmini yoki PDF faylini shu yerga yuboring')
     .replace(/Открыл окно загрузки документа\. Выберите фото или PDF/g, 'Отправьте сюда фото или PDF документа')
     .replace(/I opened the upload window\. Choose a photo or PDF/g, 'Send a photo or PDF of the document here')
+    .replace(LAWYER_SAY.uz, "Advokat kerak bo'lsa, pastdagi tugma bilan so'rov qoldiring yoki ilovadagi «Advokat» bo'limidan mos advokatga o'zingiz yozing.")
+    .replace(LAWYER_SAY.ru, 'Если нужен адвокат, оставьте запрос кнопкой ниже или сами напишите подходящему адвокату из раздела «Адвокат» в приложении.')
+    .replace(LAWYER_SAY.en, 'If you need a lawyer, leave a request with the button below or write to a suitable lawyer from the “Lawyer” section of the app yourself.')
     .replace(/[Ee]kranda /g, '');
 }
 
@@ -113,21 +117,31 @@ export async function resetChat(tgId: number) {
 
 const NOTICE: Record<Lang, string> = { uz: DISCLAIMER, ru: 'Это справочная информация, а не юридическая консультация.', en: 'This is information, not legal advice.' };
 
-const appKeyboard = (extra: { text: string; url: string }[] = []) => ({
+type Button = { text: string; url: string } | { text: string; callback_data: string };
+const appKeyboard = (extra: Button[] = []) => ({
   inline_keyboard: [...extra.map((b) => [b]), [{ text: '🎙 Ilovada ochish', web_app: { url: MINI_APP_URL } }, { text: '🔄 Yangi savol', callback_data: 'new' }]],
 });
+const LAWYER_BUTTON: Record<Lang, string> = { uz: "🙋 Advokat so'rovi qoldirish", ru: '🙋 Оставить запрос адвокату', en: '🙋 Request a lawyer' };
+const SUB_BUTTON: Record<Lang, string> = { uz: '⭐ Obuna', ru: '⭐ Подписка', en: '⭐ Subscribe' };
 
 async function respond(chatId: number, tgId: number, s: ChatState, userText: string, viaVoice: boolean, pro = false) {
   s.messages.push({ role: 'user', text: userText });
+  // Oldin saqlangan qulflangan vosita (eski suhbat yoki obuna tugagan) kontekstdan olib tashlanadi
+  if (!pro && s.ws?.kind === 'calculator' && s.ws.id === 'tatil') s.ws = undefined;
   const out = await answer(cleanTurns(s.messages), s.ws, undefined, pro);
   const lang = out.lang;
-  s.ws = applyActions(s.ws, out.actions);
+  // Qulflangan vosita "ochiq vosita" bo'lib qolmaydi: aks holda keyingi har bir xabar yana obuna haqidagi javobga borardi
+  const locked = lockedFor(out.actions, pro);
+  s.ws = applyActions(s.ws, locked ? out.actions.filter((a) => !(a.type === 'open_calculator' && a.id === 'tatil')) : out.actions);
   const reply = forChat(out.reply || "Tushunmadim. Muammoingizni bir-ikki gap bilan aytib bering.");
   s.messages.push({ role: 'assistant', text: reply });
   await save(tgId, s);
   recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});
 
-  const links = out.actions.filter((a) => a.type === 'open_service').map((a) => ({ text: `🏛 ${SERVICES[a.id]?.title ?? 'Rasmiy sayt'}`, url: SERVICES[a.id]?.url ?? APP_URL }));
+  const links: Button[] = out.actions.filter((a) => a.type === 'open_service').map((a) => ({ text: `🏛 ${SERVICES[a.id]?.title ?? 'Rasmiy sayt'}`, url: SERVICES[a.id]?.url ?? APP_URL }));
+  const lawyer = out.actions.find((a) => a.type === 'connect_lawyer');
+  if (lawyer?.type === 'connect_lawyer') links.push({ text: LAWYER_BUTTON[lang], callback_data: `need${lawyerAreaOf(lawyer.area) ? `:${lawyerAreaOf(lawyer.area)}` : ''}` });
+  if (locked) links.push({ text: SUB_BUTTON[lang], callback_data: 'sub' });
   await tg('sendMessage', { chat_id: chatId, text: `${reply.slice(0, 3800)}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(links), disable_web_page_preview: true });
 
   if (viaVoice) {
@@ -175,19 +189,21 @@ const limitKeyboard = { inline_keyboard: [[{ text: '⭐ Obuna', callback_data: '
 
 export async function chatText(chatId: number, tgId: number, text: string) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
-  if (quotaLeft(s, 'text', isPro(acc)) <= 0 || !(await takeQuota(tgId, 'text', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text', isPro(acc)), reply_markup: limitKeyboard }));
+  const pro = await hasPro(tgId, acc);
+  if (quotaLeft(s, 'text', pro) <= 0 || !(await takeQuota(tgId, 'text', pro))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('text', pro), reply_markup: limitKeyboard }));
   s.text++;
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-  await respond(chatId, tgId, s, text.slice(0, 1500), false, isPro(acc));
+  await respond(chatId, tgId, s, text.slice(0, 1500), false, pro);
 }
 
 export async function chatVoice(chatId: number, tgId: number, voice: { file_id: string; duration?: number; mime_type?: string }) {
   const [s, acc] = await Promise.all([load(tgId), getAccount(tgId)]);
-  if (quotaLeft(s, 'voice', isPro(acc)) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', isPro(acc)), reply_markup: limitKeyboard }));
+  const pro = await hasPro(tgId, acc);
+  if (quotaLeft(s, 'voice', pro) <= 0) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', pro), reply_markup: limitKeyboard }));
   if ((voice.duration ?? 0) > MAX_VOICE_SEC) return void (await tg('sendMessage', { chat_id: chatId, text: `Ovozli xabar ${MAX_VOICE_SEC} soniyadan qisqa bo'lsin. Asosiy gapni qisqa qilib ayting.` }));
   tg('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
   // Tanib bo'lmagan ovoz ham hisobga kiradi: aks holda shovqin yuborib tanish xizmatini cheksiz ishlatish mumkin edi
-  if (!(await takeQuota(tgId, 'voice', isPro(acc)))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', isPro(acc)), reply_markup: limitKeyboard }));
+  if (!(await takeQuota(tgId, 'voice', pro))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', pro), reply_markup: limitKeyboard }));
   const bytes = await tgDownload(voice.file_id);
   const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg') : { error: 'download' };
   if ('error' in heard || !heard.text) {
@@ -196,5 +212,5 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   }
   s.voice++;
   await tg('sendMessage', { chat_id: chatId, text: `🎙 «${heard.text}»` });
-  await respond(chatId, tgId, s, heard.text.slice(0, 1500), true, isPro(acc));
+  await respond(chatId, tgId, s, heard.text.slice(0, 1500), true, pro);
 }

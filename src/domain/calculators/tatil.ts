@@ -101,7 +101,7 @@ function pay(v: CalcValues): CalcResult {
     paid = p.paid;
     lines.push({ label: "Haq to'lanadigan kunlar", value: `${paid} (${days} kundan ${p.sundays} yakshanba chiqarildi)` });
     lines.push({ label: "Ta'til davri", value: `${showDay(start)} – ${showDay(p.end)}` });
-    if (p.holidays.length) lines.push({ label: 'Bayram kunlari', value: `${p.holidays.map(showDay).join(', ')} — ta'til shuncha kunga uzaydi` });
+    if (p.holidays.length) lines.push({ label: "Ta'tilga to'g'ri kelgan bayramlar (ta'til shuncha kunga uzayadi)", value: p.holidays.map(showDay).join(', ') });
     notes.push(HAYIT_NOTE);
   } else {
     const sundays = sundaysIn(days);

@@ -2,6 +2,7 @@
 // mikrofon → 16 kHz PCM oqimi; javob → 24 kHz PCM, navbat bilan ijro; gap bo'linsa ijro darhol to'xtaydi.
 import { api, uid } from '../analytics';
 import { getAccount } from '../account';
+import { maskPII } from '../domain/pii';
 import { StreamSpeaker, type SpeakerConfig } from './speaker';
 
 const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
@@ -179,9 +180,10 @@ export class LiveSession {
 
   /** Oldingi yozishmalarni kontekst sifatida beradi; suhbat yangi bo'lsa — model qisqa salom beradi */
   private startGreeting(history: { role: 'user' | 'assistant'; text: string }[], lang = 'uz', context?: string) {
-    const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }));
+    // Pasport, JShShIR va karta raqamlari modelga yuborilmaydi (yozma matn uchun; ovozda buni qilib bo'lmaydi)
+    const turns = history.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: maskPII(m.text) }] }));
     // Ekranda vosita ochiq: model shuni davom ettiradi va yetishmayotgan birinchi ma'lumotni so'raydi
-    if (context) this.send({ clientContent: { turns: [...turns, { role: 'user', parts: [{ text: context }] }], turnComplete: true } });
+    if (context) this.send({ clientContent: { turns: [...turns, { role: 'user', parts: [{ text: maskPII(context) }] }], turnComplete: true } });
     else if (turns.length) this.send({ clientContent: { turns, turnComplete: false } });
     else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: lang === 'ru' ? '(Разговор начался. Поздоровайся одной фразой по-русски и спроси, в чём проблема.)' : lang === 'en' ? '(The conversation has started. Greet in one sentence in English and ask what the problem is.)' : "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
   }
@@ -343,7 +345,7 @@ export class LiveSession {
     this.speaker?.interrupt();
     this.cutSpeech();
     this.dropAudio = false;
-    this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } });
+    this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: maskPII(text) }] }], turnComplete: true } });
     this.h.onStatus('thinking');
   }
 
