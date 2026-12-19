@@ -11,6 +11,11 @@ export interface LawyerDoc extends LawyerCard {
   /** Ariza yuborilgan vaqt: admin tugmasi aynan shu arizaga tegishli ekanini tekshirish uchun */
   submittedAt?: number;
   decidedAt?: number;
+  /** Mijoz so'rovlari navbati (./leads.ts): oxirgi so'rov yuborilgan vaqt — eng uzoq kutgan advokat keyingi so'rovni oladi */
+  lastLeadAt?: number;
+  /** Shu advokatga yuborilgan va u qabul qilgan so'rovlar soni */
+  leadsSent?: number;
+  leadsTaken?: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -62,6 +67,35 @@ export async function submitLawyer(tgId: number, regionIndex: number): Promise<{
     tx.set(ref, next);
     return { doc: next, notify: true };
   });
+}
+
+/** Ro'yxatga qo'shilish natijasi. auto — admin tasdig'i kutilmadi; gifted — shu qadamda 1 oylik PRO berildi. */
+export interface JoinResult {
+  doc: LawyerDoc;
+  notify: boolean;
+  auto: boolean;
+  gifted: boolean;
+}
+
+/**
+ * Hudud tanlandi — ro'yxatga qo'shilish. Birinchi marta topshirgan advokat darhol ro'yxatda: admin tasdig'i kutilmaydi va
+ * 1 oylik PRO shu zahoti beriladi (advokatlar ko'p — har birini qo'lda tasdiqlash to'siq bo'lib qolmasin).
+ * Admin avval rad etgan yoki ro'yxatdan chiqargan advokatning qayta arizasi esa tekshiruvda qoladi: u o'zi qaytib qo'shila olmaydi.
+ */
+export async function joinLawyer(tgId: number, regionIndex: number): Promise<JoinResult | null> {
+  const r = await submitLawyer(tgId, regionIndex);
+  if (!r) return null;
+  const manual: JoinResult = { ...r, auto: false, gifted: false };
+  // Tugma qayta bosilgan yoki bu arizaga avval admin qaror chiqargan: holat o'zgarmaydi
+  if (!r.notify || r.doc.decidedAt !== undefined) return manual;
+  try {
+    const ok = await decideLawyer(tgId, 'ok', r.doc.submittedAt);
+    return ok?.changed ? { doc: ok.doc, notify: true, auto: true, gifted: ok.gifted } : manual;
+  } catch (e) {
+    // Tasdiqlab bo'lmadi: ariza kutayotgan holatda qoladi, admin uni tugma bilan tasdiqlaydi
+    console.error('lawyer auto-approve', String(e).slice(0, 160));
+    return manual;
+  }
 }
 
 /**

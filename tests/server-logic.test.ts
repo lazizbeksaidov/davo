@@ -69,6 +69,25 @@ describe("advokatlar ro'yxati", () => {
     expect(await L.decideLawyer(7, 'ok', second.doc.submittedAt)).toMatchObject({ changed: true, gifted: true });
   });
 
+  it("qo'shilish: birinchi marta topshirgan advokat darhol ro'yxatda va PRO oladi; admin chiqargani o'zi qaytib qo'shila olmaydi", async () => {
+    expect(await L.joinLawyer(7, 0)).toBeNull(); // yo'nalish tanlanmagan
+    expect(await L.startLawyer(7, 'Aziz Karimov', 'aziz_adv', 'mehnat')).toBe('ok');
+    const first = (await L.joinLawyer(7, 0))!;
+    expect(first).toMatchObject({ notify: true, auto: true, gifted: true, doc: { status: 'approved', region: 'Toshkent shahri' } });
+    expect(doc('accounts/7')).toMatchObject({ plan: 'pro', lawyerGift: true, proUntil: T0 + 30 * 24 * HOUR });
+    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri' }]);
+    expect(await L.joinLawyer(7, 3)).toMatchObject({ notify: false, auto: false, gifted: false, doc: { status: 'approved', region: 'Toshkent shahri' } }); // qayta bosish
+    // Admin ro'yxatdan chiqardi: sutkadan keyin qayta topshirsa ham o'zi qo'shilmaydi — ariza tekshiruvda qoladi
+    expect(await L.decideLawyer(7, 'off', first.doc.submittedAt)).toMatchObject({ changed: true, doc: { status: 'rejected' } });
+    vi.setSystemTime(T0 + 25 * HOUR);
+    expect(await L.startLawyer(7, 'Aziz Karimov', 'aziz_adv', 'oila')).toBe('ok');
+    const second = (await L.joinLawyer(7, 1))!;
+    expect(second).toMatchObject({ notify: true, auto: false, gifted: false, doc: { status: 'pending', area: 'oila' } });
+    expect(await L.listLawyers()).toEqual([]);
+    expect(await L.decideLawyer(7, 'ok', second.doc.submittedAt)).toMatchObject({ changed: true, gifted: false, doc: { status: 'approved' } });
+    expect(doc('accounts/7').proUntil).toBe(T0 + 30 * 24 * HOUR); // sovg'a ikkinchi marta qo'shilmaydi
+  });
+
   it("admin: ro'yxatdan chiqarish va xato rad etishni tuzatish; sovg'a qayta berilmaydi", async () => {
     const { doc: l } = await apply();
     expect(await L.decideLawyer(7, 'off', l.submittedAt)).toMatchObject({ changed: false }); // tasdiqlanmagan — chiqarib bo'lmaydi
