@@ -116,8 +116,11 @@ export const davlatBoji: Calculator = {
 };
 
 const DAY = 86_400_000;
-/** Bugungi kunning boshi (UTC yarim tun, ms) — parseDay qaytaradigan qiymat bilan bir xil o'lchovda */
-const today = () => Math.floor(Date.now() / DAY) * DAY;
+/**
+ * Bugungi kun (Toshkent sanasi) boshi, parseDay o'lchovida (UTC yarim tun, ms). Toshkentda 00:00–05:00 orasida UTC hali kechagi kun:
+ * soat qo'shilmasa kunlar bitta kam chiqardi
+ */
+const today = () => Math.floor((Date.now() + 5 * 3600_000) / DAY) * DAY;
 
 export const qarzFoiz: Calculator = {
   id: 'qarz_foiz',

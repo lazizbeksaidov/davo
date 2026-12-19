@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aliment, alimentPenya, davlatBoji, qarzFoiz, tatilPuli } from '../src/domain/calculators';
 import { isoDay, missingOf, withIsoDates, type CalcField, type CalcResult } from '../src/domain/calculators/types';
 import { qarzDavo, zakalatTalab } from '../src/domain/documents';
+import { executeTool } from '../src/agent/tools';
 
 const ok = (r: ReturnType<typeof aliment.compute>) => {
   if ('missing' in r) throw new Error('missing ' + r.missing.join());
@@ -64,6 +65,8 @@ describe('qarz foizi (FK 327, 360 kun)', () => {
     vi.setSystemTime(new Date('2026-12-19T09:00:00Z'));
     expect(ok(qarzFoiz.compute({ debt: 10_000_000, from: '05.03.2026' }))).toEqual(run('2026-03-05', '2026-12-19'));
     expect(ok(qarzFoiz.compute({ debt: 10_000_000, from: '05.03.2026', to: '' }))).toEqual(run('2026-03-05', '2026-12-19'));
+    vi.setSystemTime(new Date('2026-12-19T20:30:00Z')); // Toshkentda 20-dekabr, 01:30 — «bugun» Toshkent sanasi
+    expect(ok(qarzFoiz.compute({ debt: 10_000_000, from: '05.03.2026' }))).toEqual(run('2026-03-05', '2026-12-20'));
   });
 
   it("o'qib bo'lmaydigan sana — yetishmayotgan maydon: taxminiy summa ham, NaN ham chiqmaydi", () => {
@@ -117,6 +120,36 @@ describe('sana maydonlari: umumiy qoida', () => {
     const body = qarzDavo.render(withIsoDates(qarzDavo.fields, { given: '1.2.2026', from: '5/3/2026' }));
     expect(body.paragraphs[0]).toContain('01.02.2026 kuni men javobgar');
     expect(body.paragraphs[0]).toContain('qarzni 05.03.2026 gacha qaytarish');
+  });
+});
+
+describe("agent vositasi: modeldan kelgan sana (KK.OO.YYYY)", () => {
+  const debtDoc = { court: 'Yunusobod sudi', plaintiff: 'A', plaintiff_address: 'B', defendant: 'C', defendant_address: 'D', debt: '5000000', proof: 'tilxat' };
+  it("open_calculator: 05.03.2026 ekrandagi sana maydoniga YYYY-MM-DD bo'lib tushadi", () => {
+    const r = executeTool('open_calculator', { id: 'qarz_foiz', values: { debt: '1000000', from: '05.03.2026', to: '15.03.2026' } });
+    expect(r.action).toEqual({ type: 'open_calculator', id: 'qarz_foiz', values: { debt: '1000000', from: '2026-03-05', to: '2026-03-15' } });
+    expect(r.result).toHaveProperty('natija');
+  });
+  it("open_calculator: o'qib bo'lmaydigan sana qayta so'raladi, eski sana bilan jimgina hisoblanmaydi", () => {
+    const r = executeTool('open_calculator', { id: 'qarz_foiz', values: { from: 'bahorda' } }, { openId: 'qarz_foiz', prev: { debt: '1000000', from: '2026-03-05' } });
+    expect(r.result).toEqual({ missing: ["Qaytarish kerak bo'lgan sana"] });
+    // Aniq bo'sh qiymat: ekran va bot qiymatlarni qo'shganda eski sana (05.03.2026) o'chadi, maydon bo'sh ko'rinadi
+    expect((r.action as { values: object }).values).toEqual({ from: '' });
+  });
+  it("draft_document: o'qilmagan sana bilan «Ariza tayyor» deyilmaydi", () => {
+    const bad = executeTool('draft_document', { id: 'qarz_davo', values: { ...debtDoc, given: '01.02.2026', from: 'kelasi oy' } });
+    expect(bad.say).not.toMatch(/Ariza tayyor/);
+    expect(bad.result).toEqual({ ochildi: qarzDavo.title, yetishmayapti: ["Qaytarish kerak bo'lgan sana"] });
+    const good = executeTool('draft_document', { id: 'qarz_davo', values: { ...debtDoc, given: '1.2.2026', from: '05.03.2026' } });
+    expect(good.say).toMatch(/Ariza tayyor/);
+    expect((good.action as { values: Record<string, unknown> }).values).toMatchObject({ given: '2026-02-01', from: '2026-03-05' });
+  });
+  it("hujjat matni: 5.3.2026 faylda 05.03.2026 bo'lib chiqadi (bot faylni to'g'ridan-to'g'ri chizadi)", () => {
+    const body = qarzDavo.render({ given: '5.3.2026', from: '2026-04-01' });
+    expect(body.paragraphs[0]).toContain('05.03.2026 kuni men javobgar');
+    expect(body.paragraphs[0]).toContain('qarzni 01.04.2026 gacha');
+    // O'qib bo'lmaydigan matn o'zgartirilmaydi (taxmin qilinmaydi)
+    expect(qarzDavo.render({ given: 'bahorda' }).paragraphs[0]).toContain('bahorda kuni');
   });
 });
 

@@ -2,7 +2,7 @@
 import { PROBLEM_AREAS } from '../domain/lawyers.js';
 import { CALCULATORS } from '../domain/calculators/index.js';
 import { som } from '../domain/legal.js';
-import type { CalcValues } from '../domain/calculators/types.js';
+import { withIsoDates, type CalcField, type CalcValues } from '../domain/calculators/types.js';
 import { DOCUMENTS } from '../domain/documents.js';
 import { SERVICES } from '../domain/services.js';
 import type { Lang } from '../domain/lang.js';
@@ -92,6 +92,21 @@ export const TOOL_SPECS: ToolSpec[] = [
 const clean = (v: unknown): CalcValues =>
   Object.fromEntries(Object.entries((v as CalcValues) || {}).filter(([, x]) => x !== undefined && x !== null && String(x).trim() !== ''));
 
+/**
+ * Model sanani istalgan ko'rinishda yuboradi (05.03.2026): ekrandagi sana maydoni faqat YYYY-MM-DD ni ko'rsata oladi.
+ * O'qib bo'lmagan sana bo'shatiladi — shunda u "to'ldirilgan" deb sanalmaydi va qayta so'raladi.
+ * `all` — hisob uchun ekrandagi oldingi qiymatlar bilan birga; yangi o'qilmagan sana eskisini ham bo'shatadi.
+ */
+function datedValues(fields: CalcField[], args: unknown, prev: CalcValues | undefined, merge: boolean): { values: CalcValues; all: CalcValues } {
+  const raw = clean(args);
+  const values = clean(withIsoDates(fields, raw));
+  // O'qib bo'lmagan yangi sana aniq '' bo'lib ketadi: ekran va bot qiymatlarni {...eski, ...yangi} qilib qo'shadi —
+  // sana tashlab yuborilsa, eski sana qolib, hujjat eski sana bilan "tayyor" bo'lib qolardi
+  for (const f of fields) if (f.type === 'date' && f.key in raw && values[f.key] === undefined) values[f.key] = '';
+  const all = withIsoDates(fields, merge ? { ...clean(prev), ...raw } : raw);
+  return { values, all };
+}
+
 const noted = (what: string) => (what ? `Yozib qo'ydim: ${what}.` : "Yozib qo'ydim.");
 const lower = (t: string) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/\.+$/, '');
 
@@ -109,7 +124,7 @@ function spoken(type: string, v: unknown): string {
 
 /** Hozir yozilgan (yangi yoki o'zgargan) maydonlarni qaytarib aytadi: "to'lanmagan summa — 5 500 000 so'm" */
 export function readBack(fields: { key: string; label: string; type: string; options?: { value: string; label: string }[] }[], prev: CalcValues | undefined, next: CalcValues): string {
-  const changed = fields.filter((f) => next[f.key] !== undefined && String(next[f.key]) !== String(prev?.[f.key] ?? ''));
+  const changed = fields.filter((f) => next[f.key] !== undefined && next[f.key] !== '' && String(next[f.key]) !== String(prev?.[f.key] ?? ''));
   const shown = (f: (typeof fields)[number]) => f.options?.find((o) => o.value === String(next[f.key]))?.label.toLowerCase() ?? spoken(f.type, next[f.key]);
   return changed.slice(0, 3).map((f) => `${lower(f.label)} — ${shown(f)}`).join('; ');
 }
@@ -153,9 +168,9 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       if (!calc) return { result: { error: "Bunday kalkulyator yo'q" } };
       if (id === 'tatil' && opts.pro === false)
         return { action: { type: 'open_calculator', id, values: {} }, result: { qulf: 'Bu kalkulyator faqat Davo PRO tarifida ochiladi. Hisoblama, natija yoki formula aytma.' }, say: PRO_ONLY[opts.lang ?? 'uz'], i18n: true };
-      const values = clean(args.values);
       // Model faqat yangi maydonni yuborishi mumkin: hisob ekrandagi oldingi qiymatlar bilan birga qilinadi
-      const r = calc.compute(opts.openId === id ? { ...clean(opts.prev), ...values } : values);
+      const { values, all } = datedValues(calc.fields, args.values, opts.prev, opts.openId === id);
+      const r = calc.compute(all);
       if ('missing' in r) {
         const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
         return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `${noted(readBack(calc.fields, opts.prev, values))} Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
@@ -170,8 +185,7 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       const id = String(args.id);
       const doc = DOCUMENTS[id];
       if (!doc) return { result: { error: "Bunday hujjat yo'q" } };
-      const values = clean(args.values);
-      const all = opts.openId === id ? { ...clean(opts.prev), ...values } : values;
+      const { values, all } = datedValues(doc.fields, args.values, opts.prev, opts.openId === id);
       const missing = doc.fields.filter((f) => !f.optional && all[f.key] === undefined).map((f) => f.label);
       return {
         action: { type: 'draft_document', id, values },

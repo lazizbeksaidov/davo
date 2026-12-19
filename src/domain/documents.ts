@@ -2,7 +2,8 @@
 // Bo'sh maydon hujjatda "____" bo'lib ko'rinadi — taxmin qilinmaydi.
 import { aliment as alimentCalc, qarzFoiz } from './calculators/index.js';
 import { som } from './legal.js';
-import type { CalcField, CalcValues } from './calculators/types.js';
+import { parseDay, type CalcField, type CalcValues } from './calculators/types.js';
+import { showDay } from './calculators/tatil.js';
 
 export interface DocBody {
   header: string[]; // o'ng yuqori burchak: kimga, kimdan
@@ -28,10 +29,10 @@ const B = '________';
 const s = (v: unknown, fallback = B) => (v === undefined || v === null || String(v).trim() === '' ? fallback : String(v).trim());
 const money = (v: unknown) => (v === undefined || v === '' ? B : som(Number(String(v).replace(/\D/g, ''))));
 const today = () => new Date().toLocaleDateString('ru-RU');
-/** Sana maydoni: 2026-10-31 → 31.10.2026 (rasmiy hujjat ko'rinishi) */
+/** Sana maydoni: 2026-10-31 ham, 5.3.2026 ham → KK.OO.YYYY (bot yuboradigan faylda ham rasmiy ko'rinish bir xil bo'lsin) */
 const dt = (v: unknown) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? '').trim());
-  return m ? `${m[3]}.${m[2]}.${m[1]}` : s(v);
+  const ms = parseDay(v);
+  return ms === undefined ? s(v) : showDay(ms);
 };
 
 const PERSON: CalcField[] = [
