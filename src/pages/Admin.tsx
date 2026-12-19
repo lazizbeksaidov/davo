@@ -3,7 +3,7 @@
 // Telegram kirishi panelni ochmaydi. Sonlar botdagi «Statistika» ekrani bilan bitta manbadan keladi.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LoaderCircle, LogOut, Moon, Presentation, RefreshCw, Sun } from 'lucide-react';
-import { loginFromMiniApp } from '../account';
+import { loginFromMiniApp, miniAppData } from '../account';
 import { DailyColumns, RankedBars, StatTile, type DayRow } from '../components/admin/charts';
 import { LoginForm } from '../components/admin/login';
 import { PaymentsTable, UsersTable, type AccountRow, type PaymentRow } from '../components/admin/tables';
@@ -41,16 +41,11 @@ interface Stats {
 }
 
 const SESSION_KEY = 'davo_admin_s';
-/** Avtomatik yangilanish oralig'i. Server javobni 30 soniya saqlaydi, yengil so'rov jadvallarni qayta o'qimaydi: baza limiti tejaladi */
-const REFRESH_MS = 60_000;
-/** Telegram Mini App ichida ochilgan bo'lsa — uning imzolangan ma'lumoti (manzilning # qismida keladi) */
-const initDataFromHash = () => {
-  try {
-    return new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
-  } catch {
-    return '';
-  }
-};
+/**
+ * Avtomatik yangilanish oralig'i: besh daqiqa. Har yangilanish bazadan kamida 26 ta o'qish: daqiqada bir marta bo'lganda taqdimot ekranida
+ * 8 soat ochiq turgan panel 12 500 ga yaqin o'qish — bepul kunlik limitning (50 000) chorak qismini sarflardi. Hoziroq kerak bo'lsa — «Yangilash» tugmasi.
+ */
+const REFRESH_MS = 300_000;
 type Notice = 'expired' | 'notAdmin' | 'reopen' | '';
 const PRESENT_KEY = 'davo_admin_present';
 const read = (k: string) => {
@@ -74,7 +69,8 @@ export default function Admin() {
   const T = ADMIN_TEXT[lang];
   const theme = useTheme();
   const [session, setSession] = useState(() => read(SESSION_KEY) || '');
-  const initData = useRef(initDataFromHash());
+  // Telegram bergan imzolangan ma'lumot faqat Telegram oynasi ichida olinadi: oddiy brauzerda manzilga yopishtirilgan satr bilan kirib bo'lmaydi
+  const initData = useRef(miniAppData());
   // Telegram ichida birinchi ochilishda parol oynasi emas, kutish belgisi ko'rinadi
   const [tgBusy, setTgBusy] = useState(() => !read(SESSION_KEY) && !!initData.current);
   const [notice, setNotice] = useState<Notice>('');
@@ -163,7 +159,7 @@ export default function Admin() {
   useEffect(() => {
     void load('full');
   }, [load]);
-  // Jonli ko'rinish: oyna ko'rinib turganda daqiqada bir marta yengil yangilanish (eski sonlar joyida turadi, sakramaydi)
+  // Jonli ko'rinish: oyna ko'rinib turganda besh daqiqada bir marta yengil yangilanish (eski sonlar joyida turadi, sakramaydi)
   useEffect(() => {
     if (!session) return;
     const tick = () => document.visibilityState === 'visible' && !inFlight.current && Date.now() - lastLoad.current >= REFRESH_MS - 1000 && void load('light');

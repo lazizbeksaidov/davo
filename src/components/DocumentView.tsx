@@ -1,13 +1,40 @@
 import { t } from '../i18n';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ChevronDown, Download, MapPin, Mic, Printer, Send } from 'lucide-react';
 import { DOCUMENTS, docDate, docFileName, renderDocHtml } from '../domain/documents';
-import { BOT_USERNAME, requestLogin, useAccount } from '../account';
+import { withIsoDates } from '../domain/calculators/types';
+import type { Lang } from '../domain/lang';
+import { BOT_USERNAME, inMiniApp, requestLogin, useAccount } from '../account';
+import { getLang } from '../lang';
 import type { Workspace } from '../store';
 import { Field } from './Field';
 import { api, track } from '../analytics';
 
 const BLANK = '________';
+/** Yuklab olish boshlangach fayl manzili shuncha vaqtdan keyin bekor qilinadi (darhol emas: iOS Safari saqlashni odam tasdiqlagach boshlaydi) */
+const REVOKE_AFTER_MS = 60_000;
+
+/** Telegram ichidagi holat matnlari: u yerda asosiy tugma faylni chatga yuboradi */
+const TG_TEXT: Record<Lang, { again: string; sent: string; failed: string; many: string }> = {
+  uz: {
+    again: 'Qayta yuborish',
+    sent: `Hujjat Telegram'dagi @${BOT_USERNAME} chatiga fayl bo'lib yuborildi.`,
+    failed: "Yuborib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
+    many: "Hozir so'rovlar juda ko'p. Bir necha daqiqadan keyin qayta urinib ko'ring.",
+  },
+  ru: {
+    again: 'Отправить ещё раз',
+    sent: `Документ отправлен файлом в чат с @${BOT_USERNAME} в Telegram.`,
+    failed: 'Не удалось отправить. Проверьте интернет и попробуйте ещё раз.',
+    many: 'Сейчас слишком много запросов. Повторите через несколько минут.',
+  },
+  en: {
+    again: 'Send again',
+    sent: `The document was sent as a file to your Telegram chat with @${BOT_USERNAME}.`,
+    failed: 'Could not send. Check your connection and try again.',
+    many: 'Too many requests right now. Try again in a few minutes.',
+  },
+};
 
 /** "____" bo'shliqlarni ajratib ko'rsatish */
 function Txt({ s }: { s: string }) {
@@ -29,32 +56,47 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
   const [open, setOpen] = useState(true);
   const fillRef = useRef<HTMLDivElement>(null);
   const account = useAccount();
-  const [tgState, setTgState] = useState<'idle' | 'sending' | 'sent' | 'need_start' | 'error'>('idle');
+  const [tgState, setTgState] = useState<'idle' | 'sending' | 'sent' | 'need_start' | 'many' | 'error'>('idle');
+  // Telegram ichida yuklab olish ham, chop etish ham ishlamaydi (bosilsa hech narsa bo'lmaydi): u yerda fayl chatga yuboriladi
+  const inTelegram = inMiniApp();
+  // U yerda yuborish — yagona asosiy tugma: yuborilgandan keyin maydon o'zgarsa «Yuborildi» yozuvi olib tashlanadi, aks holda yangi matnni yuboradigan tugma qolmaydi
+  useEffect(() => {
+    if (inTelegram) setTgState((s) => (s === 'sent' ? 'idle' : s));
+  }, [inTelegram, ws.values]);
   if (!doc) return null;
-  const body = doc.render(ws.values);
-  const missing = doc.fields.filter((f) => !f.optional && (ws.values[f.key] === undefined || ws.values[f.key] === ''));
+  const T = TG_TEXT[getLang()];
+  // Model sanani "05.03.2026" deb yozgan bo'lishi mumkin: hujjat, shakl va yuboriladigan fayl bir xil sanani ko'rsatsin
+  const values = withIsoDates(doc.fields, ws.values);
+  const body = doc.render(values);
+  const missing = doc.fields.filter((f) => !f.optional && (values[f.key] === undefined || values[f.key] === ''));
 
   const download = () => {
     track('doc_download', ws.id);
-    const blob = new Blob(['\ufeff', renderDocHtml(body)], { type: 'application/msword' });
+    const url = URL.createObjectURL(new Blob(['\ufeff', renderDocHtml(body)], { type: 'application/msword' }));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = docFileName(doc);
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
   };
 
   const sendToTelegram = async () => {
     if (!account) return requestLogin(t("Arizani Telegram'ingizga yuborish uchun bir marta kiring."));
     setTgState('sending');
     try {
-      const res = await api('/api/send-doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: account.session, id: ws.id, values: ws.values }) });
+      const res = await api('/api/send-doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: account.session, id: ws.id, values }) });
       if (res.status === 401) return requestLogin(t('Sessiya eskirgan. Qaytadan kiring.')), setTgState('idle');
-      setTgState(res.ok ? 'sent' : res.status === 409 ? 'need_start' : 'error');
+      setTgState(res.ok ? 'sent' : res.status === 409 ? 'need_start' : res.status === 429 ? 'many' : 'error');
     } catch {
       setTgState('error');
     }
   };
+  const failed = tgState === 'error' || tgState === 'many';
+  // Kompyuterdagi Telegram (Desktop, macOS) va Telegram Web'da yuklab olish ishlaydi; telefonda esa — yuborish ishlamasa zaxira yo'l
+  // (aks holda yuborish xato bersa faylni olishning boshqa yo'li qolmasdi)
+  const platform = (window as unknown as { Telegram?: { WebApp?: { platform?: string } } }).Telegram?.WebApp?.platform ?? '';
+  const tgDownload = inTelegram && (failed || ['tdesktop', 'macos', 'weba', 'webk', 'web'].includes(platform));
+  const sendLabel = tgState === 'sending' ? t('Yuborilmoqda…') : tgState === 'sent' ? t('Yuborildi ✓') : inTelegram && failed ? T.again : t("Telegram'ga yuborish");
 
   return (
     <div className="grid gap-5">
@@ -133,7 +175,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
         {open && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {doc.fields.map((f) => (
-              <Field key={f.key} f={f} value={ws.values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
+              <Field key={f.key} f={f} value={values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
             ))}
           </div>
         )}
@@ -141,28 +183,50 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
 
       {/* Amallar: asosiy tugma butun kenglikda, qolganlari ikki ustunda — tor ekranda ham siqilmaydi */}
       <div className="grid gap-2.5 print:hidden">
-        <button type="button" onClick={download} className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-          <Download className="h-5 w-5 shrink-0" aria-hidden /> {t('Word yuklab olish')}
-        </button>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              track('doc_print', ws.id);
-              window.print();
-            }}
-            className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold"
-          >
-            <Printer className="h-5 w-5 shrink-0" aria-hidden /> {t('PDF / chop etish')}
-          </button>
-          <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold disabled:opacity-60">
-            <Send className="h-5 w-5 shrink-0 text-[#229ED9]" aria-hidden /> {tgState === 'sending' ? t('Yuborilmoqda…') : tgState === 'sent' ? t('Yuborildi ✓') : t("Telegram'ga yuborish")}
-          </button>
-        </div>
+        {inTelegram ? (
+          // Telegram ichida asosiy tugma — chatga yuborish; yuklab olish va chop etish tugmalari yo'q (u yerda ular hech narsa qilmaydi)
+          <>
+            <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-2 text-center text-lg leading-tight font-bold disabled:opacity-60">
+              <Send className="h-5 w-5 shrink-0" aria-hidden /> {sendLabel}
+            </button>
+            {tgDownload && (
+              <button type="button" onClick={download} className="glass inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-5 text-lg font-bold">
+                <Download className="h-5 w-5 shrink-0" aria-hidden /> {t('Word yuklab olish')}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={download} className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
+              <Download className="h-5 w-5 shrink-0" aria-hidden /> {t('Word yuklab olish')}
+            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  track('doc_print', ws.id);
+                  window.print();
+                }}
+                className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold"
+              >
+                <Printer className="h-5 w-5 shrink-0" aria-hidden /> {t('PDF / chop etish')}
+              </button>
+              <button type="button" onClick={sendToTelegram} disabled={tgState === 'sending'} className="glass inline-flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-[0.95rem] leading-tight font-bold disabled:opacity-60">
+                <Send className="h-5 w-5 shrink-0 text-[#229ED9]" aria-hidden /> {sendLabel}
+              </button>
+            </div>
+          </>
+        )}
         <button type="button" onClick={() => onAsk(t('Bu arizani qayerga topshiraman?'))} className="glass inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
           <MapPin className="h-5 w-5 shrink-0" aria-hidden /> {t('Qayerga topshiraman?')}
         </button>
       </div>
+      {/* Telegram ichida fayl chatga tushadi, ilova esa chatni yopib turadi: qayerdan topishi aytiladi */}
+      {inTelegram && tgState === 'sent' && (
+        <p role="status" className="rounded-2xl bg-mint px-4 py-3 text-lg">
+          {T.sent}
+        </p>
+      )}
       {tgState === 'need_start' && (
         <p className="rounded-2xl bg-gold-soft px-4 py-3 text-lg">
           {t('Bot sizga yoza olishi uchun avval uni ishga tushiring:')}{' '}
@@ -172,7 +236,12 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
           {t(', keyin tugmani qayta bosing.')}
         </p>
       )}
-      {tgState === 'error' && <p className="rounded-2xl bg-coral/10 px-4 py-3 text-coral">{t("Yuborib bo'lmadi. Hozircha Word faylni yuklab oling.")}</p>}
+      {/* Telegram ichida «yuklab oling» deb bo'lmaydi (u yerda yuklanmaydi): sababi aytiladi, asosiy tugma esa qayta yuboradi */}
+      {failed && (
+        <p role="alert" className="rounded-2xl bg-coral/10 px-4 py-3 text-coral">
+          {inTelegram ? (tgState === 'many' ? T.many : T.failed) : t("Yuborib bo'lmadi. Hozircha Word faylni yuklab oling.")}
+        </p>
+      )}
     </div>
   );
 }

@@ -11,6 +11,9 @@ export const BUILD_TAG = [...buildId].reduce((h, c) => (h * 31 + c.charCodeAt(0)
 export const MINI_APP_URL = `${APP_URL}/?v=${BUILD_TAG}`;
 
 const MAX_AUTH_AGE_SEC = 86_400;
+// Mini App har ochilishda yangi initData beradi, qaytgan odamning 30 kunlik sessiyasi esa saqlangan: eski (ko'chirib olingan)
+// initData satri bilan boshqa joyda sessiya olib bo'lmasin. Bir soat — sekin tarmoqda qayta urinishlarga ham yetadi.
+export const INIT_DATA_MAX_AGE_SEC = 3600;
 const SESSION_DAYS = 30;
 
 const botToken = () => process.env.TELEGRAM_BOT_TOKEN || '';
@@ -37,9 +40,9 @@ const pickUser = (u: Record<string, unknown>): TgUser | null => {
   return { id, first_name: str(u.first_name), last_name: str(u.last_name), username: str(u.username) };
 };
 
-const fresh = (authDate: unknown, nowMs: number) => {
+const fresh = (authDate: unknown, nowMs: number, maxAgeSec = MAX_AUTH_AGE_SEC) => {
   const t = Number(authDate);
-  return Number.isFinite(t) && t > 0 && nowMs / 1000 - t <= MAX_AUTH_AGE_SEC;
+  return Number.isFinite(t) && t > 0 && nowMs / 1000 - t <= maxAgeSec;
 };
 
 /** Login Widget: hash = HMAC_SHA256(data_check_string, SHA256(bot_token)) */
@@ -59,7 +62,7 @@ export function verifyWidget(data: Record<string, unknown>, nowMs = Date.now(), 
 }
 
 /** Mini App initData: secret = HMAC_SHA256(bot_token, "WebAppData"); hash = HMAC_SHA256(data_check_string, secret) */
-export function verifyInitData(initData: string, nowMs = Date.now(), token = botToken()): TgUser | null {
+export function verifyInitData(initData: string, nowMs = Date.now(), token = botToken(), maxAgeSec = INIT_DATA_MAX_AGE_SEC): TgUser | null {
   if (!token || typeof initData !== 'string' || initData.length > 4096) return null;
   const p = new URLSearchParams(initData);
   const hash = p.get('hash');
@@ -71,7 +74,7 @@ export function verifyInitData(initData: string, nowMs = Date.now(), token = bot
     .join('\n');
   const secret = createHmac('sha256', 'WebAppData').update(token).digest();
   const sig = createHmac('sha256', secret).update(check).digest('hex');
-  if (!safeEq(sig, hash) || !fresh(p.get('auth_date'), nowMs)) return null;
+  if (!safeEq(sig, hash) || !fresh(p.get('auth_date'), nowMs, maxAgeSec)) return null;
   try {
     return pickUser(JSON.parse(p.get('user') || '{}'));
   } catch {

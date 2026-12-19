@@ -31,6 +31,11 @@ describe('Mini App initData', () => {
   it("to'g'ri imzo qabul qilinadi", () => expect(verifyInitData(good, NOW, TOKEN)?.id).toBe(555));
   it("o'zgartirilgan foydalanuvchi rad etiladi", () => expect(verifyInitData(good.replace('555', '556'), NOW, TOKEN)).toBeNull());
   it("bo'sh satr rad etiladi", () => expect(verifyInitData('', NOW, TOKEN)).toBeNull());
+  // Ko'chirib olingan eski initData bilan boshqa joyda 30 kunlik sessiya olib bo'lmaydi (Mini App har ochilishda yangisini beradi)
+  it('bir soatdan eski initData rad etiladi', () => {
+    expect(verifyInitData(good, NOW + 50 * 60_000, TOKEN)?.id).toBe(555);
+    expect(verifyInitData(good, NOW + 2 * 3600_000, TOKEN)).toBeNull();
+  });
 });
 
 describe('Sessiya', () => {
