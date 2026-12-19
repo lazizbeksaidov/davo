@@ -83,6 +83,23 @@ describe('advokat tanlash (pickLawyers): tasdiqlangan oldin, yashirin profil che
     expect(ids(L.pickLawyers(list, { area: 'mehnat', region: null, exclude: [5] }, 2, zero))).toEqual([3, 1]);
   });
 
+  it("hudud tasdiqdan ustun emas: har bir daraja (tasdiqlangan / tekshirilmagan) ichida avval shu hududdagilar — ular kamroq kutgan bo'lsa ham", () => {
+    const list = [
+      lawyer(1, { region: 'Buxoro', lastLeadAt: 9 }),
+      lawyer(2, { lastLeadAt: 1 }),
+      lawyer(3, { verified: true, region: 'Buxoro', lastLeadAt: 8 }),
+      lawyer(4, { verified: true, lastLeadAt: 2 }),
+      lawyer(5, { verified: true, region: 'Buxoro', lastLeadAt: 7 }),
+    ];
+    const pick = (region: string | null, n = 5) => ids(L.pickLawyers(list, { area: 'mehnat', region, exclude: [] }, n, zero));
+    // Tasdiqlanganlar: Buxorodagilar (5, 3) eng uzoq kutgan 4 dan oldin; keyin tekshirilmaganlar — yana Buxorodagisi oldin
+    expect(pick('Buxoro')).toEqual([5, 3, 4, 1, 2]);
+    // Uchta joy: tekshirilmagan buxorolik advokat boshqa hududdagi tasdiqlangan advokatdan o'tib ketmaydi
+    expect(pick('Buxoro', 3)).toEqual([5, 3, 4]);
+    // Hududsiz, advokati yo'q hudud va ro'yxatda yo'q hudud — bir xil: har darajada faqat navbat
+    for (const region of [null, 'Xorazm', 'Mars']) expect(pick(region)).toEqual([4, 5, 3, 2, 1]);
+  });
+
   it('yo‘nalishda bo‘sh advokat qolmasa — qolganlar ichida ham tasdiqlangan oldin, yashirin profil baribir chetda', () => {
     const list = [lawyer(1, { area: 'oila', lastLeadAt: 1 }), lawyer(2, { area: 'oila', name: 'Г И' }), lawyer(3, { area: 'oila', verified: true, lastLeadAt: 7 }), lawyer(4, { name: 'A.C' })];
     expect(ids(L.pickLawyers(list, { area: 'mehnat', region: null, exclude: [] }, 3, zero))).toEqual([3, 1]); // 4 — yo'nalishda yagona, lekin yashirin

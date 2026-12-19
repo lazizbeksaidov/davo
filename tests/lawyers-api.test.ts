@@ -6,6 +6,7 @@ import { fakeDb } from './helpers/fake-db';
 import { asLawyerState, type LawyerState } from '../src/account';
 import { applyTake, asDirectory, cabinetOutcome, LEAD_TAKE_DAILY, needBody, needOutcome, takeOutcome, type NeedDraft } from '../src/components/cabinet/logic';
 import type { Lang } from '../src/domain/lang';
+import { LAW_REGIONS } from '../src/domain/lawyers';
 import type { LawyerStatus } from '../src/server/lawyers';
 
 const h = vi.hoisted(() => ({
@@ -18,15 +19,29 @@ const h = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   /** Berilgan bo'lsa, qabul qilish natijasi sifatida shu qaytadi (ma'lumot qatlamiga bormasdan); null — haqiqiy oqim */
   accept: null as null | (() => Promise<{ result: string }>),
+  /** Hudud necha marta bazaga yozilgani (rad etilgan so'rov yozmasligi kerak) */
+  regionWrites: 0,
+  /** true — baza hudud yozuvini tasdiqlamaydi (rad etdi yoki 3 soniyada ulgurmadi: store.ts, keepWrite) */
+  regionFails: false,
 }));
 vi.mock('../src/server/store.js', () => ({
   getDb: async () => h.db,
   toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10),
   incrementWindow: async () => null,
   recordEvent: async (type: string, opts: { detail?: string } = {}) => void h.events.push([type, opts.detail]),
+  // Haqiqiy store.ts dagidek: saqlangan hudud (bo'lsa) hisob yozilayotganda o'qilgan hujjatdan qaytadi — kirishga alohida o'qish qo'shilmaydi
   upsertAccount: async (u: { id: number; first_name?: string; last_name?: string; username?: string }) => {
     await h.db.doc(`accounts/${u.id}`).set({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(' '), username: u.username || null }, { merge: true });
-    return { isNew: false, stored: true };
+    const region = h.db.docs.get(`accounts/${u.id}`).region;
+    return { isNew: false, stored: true, ...(typeof region === 'string' ? { region } : {}) };
+  },
+  // Hisob hujjatining `region` maydoni; null — tanlov olib tashlanadi. Natija — yozuv tasdiqlandimi (haqiqiy yozuv
+  // tests/store-resilience.test.ts da tekshiriladi)
+  setAccountRegion: async (tgId: number, region: string | null) => {
+    h.regionWrites++;
+    if (h.regionFails) return false;
+    await h.db.doc(`accounts/${tgId}`).set({ region }, { merge: true });
+    return true;
   },
 }));
 vi.mock('../src/server/telegram.js', async (orig) => ({
@@ -115,6 +130,8 @@ beforeEach(async () => {
   h.lawyerReads = 0;
   h.hold = null;
   h.accept = null;
+  h.regionWrites = 0;
+  h.regionFails = false;
   for (const l of [lawyer(1), lawyer(2), lawyer(4, { area: 'oila' }), lawyer(8, { status: 'pending' })]) await h.db.doc(`lawyers/${l.tgId}`).set(l);
   await h.db.doc(`accounts/${CLIENT}`).set({ id: CLIENT, name: 'Nodira Karimova', username: 'nodira_k', lang: 'uz' });
 });
@@ -266,6 +283,38 @@ describe("/api/lawyers: fuqaro so'rovi", () => {
     expect(leads()[1]).toMatchObject({ tgId: 5003, name: 'Foydalanuvchi', username: null, area: null, lang: 'uz' });
     expect(leads()[1].text).toHaveLength(700);
     expect(h.events).toEqual([['lawyer_request', 'fuqarolik'], ['lawyer_request', 'boshqa']]);
+  });
+
+  it("hudud: region kaliti bor bo'lsa — aynan o'sha (null, '' va ro'yxatda yo'q qiymat — «farqi yo'q», hududsiz); kalit yo'q bo'lsa — hisobda saqlangani", async () => {
+    // Buxorodagi advokat yaqinda so'rov olgan (navbatda oxirida turadi): hudud mos kelsa, baribir birinchi bo'lib oladi
+    await h.db.doc('lawyers/5').set(lawyer(5, { region: 'Buxoro', lastLeadAt: Date.now() - 1000 }));
+    const saved = [[6001, 'Buxoro'], [6002, 'Buxoro'], [6003, 'Buxoro'], [6004, 'Buxoro'], [6005, 'Buxoro'], [6006, 'Mars'], [6007, null], [6008, null]] as const;
+    for (const [tgId, region] of saved) await h.db.doc(`accounts/${tgId}`).set({ id: tgId, name: 'Fuqaro', username: null, region });
+    const of = (tgId: number) => leads().find((l) => l.tgId === tgId)!;
+    const need = (tgId: number, extra: Record<string, unknown> = {}) => post(tgId, { action: 'need', area: 'mehnat', text: 'Oylik berilmadi', ...extra });
+    const offerTo5 = (tgId: number) => to(5).find((m) => m.reply_markup?.inline_keyboard?.flat().some((b: { callback_data?: string }) => b.callback_data === `ld:t:${of(tgId).id}`))!.text as string;
+
+    // Kalit yo'q (hudud yubormaydigan eski ilova): hisobda saqlangan hudud ishlatiladi
+    expect(await need(6001)).toEqual({ status: 200, body: { ok: true, sent: 3, again: false }, cache: 'no-store' });
+    expect([of(6001).region, of(6001).sentTo[0]]).toEqual(['Buxoro', 5]);
+    // «Farqi yo'q»: null — hududi saqlangan odamning so'rovi ham hududsiz ketadi; bo'sh satr va ro'yxatda yo'q qiymat ham shunday
+    for (const [tgId, region] of [[6002, null], [6003, ''], [6004, 'Mars']] as const) {
+      expect((await need(tgId, { region })).body).toEqual({ ok: true, sent: 3, again: false });
+      expect(of(tgId).region).toBeNull();
+      expect(offerTo5(tgId)).not.toContain('Hudud:'); // advokat hududni ko'rmaydi
+      expect(h.db.docs.get(`accounts/${tgId}`).region).toBe('Buxoro'); // saqlangan hudud o'zgarmaydi
+    }
+    expect(offerTo5(6001)).toContain('Hudud: Buxoro');
+    // So'rovdagi yaroqli hudud ustun: fuqaro bu safar boshqa hududdan advokat so'rayapti — hisobdagisi o'zgarmaydi
+    await need(6005, { region: 'Toshkent shahri' });
+    expect([of(6005).region, of(6005).sentTo[2], h.db.docs.get('accounts/6005').region]).toEqual(['Toshkent shahri', 5, 'Buxoro']);
+    // Kalit yo'q, hisobda ro'yxatda yo'q qiymat yoki null: so'rov hududsiz, lekin baribir yetib boradi
+    expect([(await need(6006)).body, (await need(6007)).body]).toEqual(Array(2).fill({ ok: true, sent: 3, again: false }));
+    expect([of(6006).region, of(6007).region]).toEqual([null, null]);
+    // Hududi saqlanmagan odam so'rovda hudud yuboradi — o'sha bilan
+    await need(6008, { region: 'Buxoro' });
+    expect([of(6008).region, of(6008).sentTo[0]]).toEqual(['Buxoro', 5]);
+    expect(h.regionWrites).toBe(0); // so'rov yuborish hisobdagi hududga tegmaydi
   });
 
   it("so'rovlar soni hisobga bog'langan: brauzer ID'sini almashtirib chegaradan o'tib bo'lmaydi", async () => {
@@ -437,28 +486,109 @@ describe('ilova va server bir-birini tushunadi', () => {
   });
 });
 
-describe('/api/auth: advokat holati', () => {
-  /** Telegram Mini App beradigan imzolangan ma'lumot (bot tokeni bilan) */
-  const signInit = (user: Record<string, unknown>) => {
-    const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000) - 5), query_id: 'AAE', user: JSON.stringify(user) });
-    const check = [...p.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([k, v]) => `${k}=${v}`)
-      .join('\n');
-    p.set('hash', createHmac('sha256', createHmac('sha256', 'WebAppData').update(TOKEN).digest()).update(check).digest('hex'));
-    return p.toString();
-  };
-  const login = async (id: number) => answer(await auth.POST(request('/api/auth', { body: { initData: signInit({ id, first_name: 'Test' }) } })));
-  const me = async (id: number) => answer(await auth.POST(request('/api/auth', { body: { action: 'me', session: makeSession(id) } })));
+/** Telegram Mini App beradigan imzolangan ma'lumot (bot tokeni bilan) */
+const signInit = (user: Record<string, unknown>) => {
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000) - 5), query_id: 'AAE', user: JSON.stringify(user) });
+  const check = [...p.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n');
+  p.set('hash', createHmac('sha256', createHmac('sha256', 'WebAppData').update(TOKEN).digest()).update(check).digest('hex'));
+  return p.toString();
+};
+const login = async (id: number) => answer(await auth.POST(request('/api/auth', { body: { initData: signInit({ id, first_name: 'Test' }) } })));
+const me = async (id: number) => answer(await auth.POST(request('/api/auth', { body: { action: 'me', session: makeSession(id) } })));
 
+describe('/api/auth: fuqaroning hududi', () => {
+  /** { action: 'region', session, region }; `raw` — tanani o'zi beradi (maydon umuman yo'q holat uchun), `header` — sessiya sarlavhada */
+  const setRegion = async (session: unknown, region: unknown, extra: { uid?: string; header?: string; raw?: Record<string, unknown> } = {}) =>
+    answer(await auth.POST(request('/api/auth', { body: extra.raw ?? { action: 'region', session, region }, uid: extra.uid, session: extra.header })));
+  const saved = (tgId: number) => h.db.docs.get(`accounts/${tgId}`)?.region;
+
+  it("tanlangan hudud saqlanadi va `me` hamda kirish javobida qaytadi; null — tanlovni olib tashlaydi", async () => {
+    expect((await me(CLIENT)).body.region).toBeNull();
+    expect(await setRegion(makeSession(CLIENT), 'Samarqand')).toEqual({ status: 200, body: { ok: true, region: 'Samarqand' }, cache: 'no-store' });
+    expect(h.db.docs.get(`accounts/${CLIENT}`)).toEqual({ id: CLIENT, name: 'Nodira Karimova', username: 'nodira_k', lang: 'uz', region: 'Samarqand' }); // hisobning qolgan maydonlari joyida
+    expect((await me(CLIENT)).body).toEqual({ pro: false, proUntil: null, admin: false, lawyer: null, region: 'Samarqand' });
+    expect((await login(CLIENT)).body.user).toEqual({ id: CLIENT, name: 'Test', username: null, lawyer: null, region: 'Samarqand' });
+    expect([(await me(5002)).body.region, saved(5002)]).toEqual([null, undefined]); // boshqa hisobga ta'sir qilmaydi
+
+    expect((await setRegion(makeSession(CLIENT), "Qoraqalpog'iston")).body).toEqual({ ok: true, region: "Qoraqalpog'iston" });
+    expect((await me(CLIENT)).body.region).toBe("Qoraqalpog'iston");
+    expect(await setRegion(makeSession(CLIENT), null)).toEqual({ status: 200, body: { ok: true, region: null }, cache: 'no-store' });
+    expect(saved(CLIENT)).toBeNull();
+    expect([(await me(CLIENT)).body.region, (await login(CLIENT)).body.user.region]).toEqual([null, null]);
+    // Bazada ro'yxatda yo'q qiymat turgan bo'lsa ham ilovaga chiqmaydi
+    await h.db.doc('accounts/5002').set({ region: 'Mars' }, { merge: true });
+    expect([(await me(5002)).body.region, (await login(5002)).body.user.region]).toEqual([null, null]);
+  });
+
+  it("ro'yxatda yo'q qiymat — 400: hech narsa yozilmaydi, avvalgi tanlov joyida qoladi", async () => {
+    await setRegion(makeSession(CLIENT), 'Buxoro');
+    for (const bad of ['Mars', '', 'buxoro', ' Buxoro', 'Buxoro viloyati', 3, 0, true, ['Buxoro'], { region: 'Buxoro' }]) {
+      expect(await setRegion(makeSession(CLIENT), bad)).toMatchObject({ status: 400, body: { error: 'region' } });
+    }
+    // Maydonning o'zi yo'q: bu «tanlovni olib tashlash» emas (uning uchun aniq null yuboriladi)
+    expect(await setRegion(null, null, { raw: { action: 'region', session: makeSession(CLIENT) } })).toMatchObject({ status: 400, body: { error: 'region' } });
+    expect([h.regionWrites, saved(CLIENT)]).toEqual([1, 'Buxoro']);
+  });
+
+  it("sessiyasiz yoki yaroqsiz sessiya bilan — 401: hech kimning hisobiga yozilmaydi", async () => {
+    for (const session of [undefined, null, '', 'soxta', 12345, `${makeSession(CLIENT)}x`, makeSession(CLIENT, Date.now() - 31 * 24 * HOUR)]) {
+      expect(await setRegion(session, 'Buxoro')).toMatchObject({ status: 401, body: { error: 'session' } });
+    }
+    // `me` kabi: sessiya so'rov tanasida keladi — faqat sarlavhadagisi yetarli emas
+    expect(await setRegion(undefined, 'Buxoro', { header: makeSession(CLIENT) })).toMatchObject({ status: 401, body: { error: 'session' } });
+    expect([h.regionWrites, saved(CLIENT)]).toEqual([0, undefined]);
+  });
+
+  it("cheklov hisobga bog'langan: 10 daqiqada 20 marta, ortig'i bazaga yozilmaydi; brauzer ID'sini almashtirish yordam bermaydi", async () => {
+    const session = makeSession(CLIENT);
+    // Yaroqsiz so'rovlar sanalmaydi: ular bazaga yozmaydi va odamning chegarasini yemaydi
+    for (let i = 0; i < 25; i++) expect((await setRegion(session, `Mars-${i}`)).status).toBe(400);
+    const codes: number[] = [];
+    for (let i = 0; i < 22; i++) codes.push((await setRegion(session, LAW_REGIONS[i % LAW_REGIONS.length], { uid: `browser-${i}-aaaa-bbbb` })).status);
+    expect([codes.slice(0, 20).every((c) => c === 200), codes.slice(20)]).toEqual([true, [429, 429]]);
+    expect([h.regionWrites, saved(CLIENT)]).toEqual([20, LAW_REGIONS[19 % LAW_REGIONS.length]]);
+    expect((await setRegion(makeSession(5002), 'Buxoro')).status).toBe(200); // shu manzildagi boshqa hisob o'z hisobida
+    expect((await me(CLIENT)).status).toBe(200); // holat so'rovi alohida sanaladi
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    expect((await setRegion(session, null)).status).toBe(200); // 10 daqiqadan keyin yana ochiladi
+  });
+
+  it("hududni yozish bazadan hech narsa o'qimaydi: bitta yozuv", async () => {
+    const real = h.db;
+    let reads = 0;
+    h.db = {
+      ...real,
+      doc: (path: string) => ({ ...real.doc(path), get: () => (reads++, real.doc(path).get()) }),
+      collection: (name: string) => (reads++, real.collection(name)),
+      runTransaction: (fn: (tx: unknown) => Promise<unknown>) => (reads++, real.runTransaction(fn)),
+    };
+    expect((await setRegion(makeSession(CLIENT), 'Xorazm')).status).toBe(200);
+    expect([reads, h.regionWrites, saved(CLIENT)]).toEqual([0, 1, 'Xorazm']);
+  });
+
+  it("baza yozuvni tasdiqlamasa (rad etdi yoki 3 soniyada ulgurmadi) — 503: ilovaga «saqlandi» deyilmaydi, avvalgi tanlov joyida", async () => {
+    expect((await setRegion(makeSession(CLIENT), 'Buxoro')).status).toBe(200);
+    h.regionFails = true;
+    for (const region of ['Xorazm', null]) expect(await setRegion(makeSession(CLIENT), region)).toEqual({ status: 503, body: { error: 'unavailable' }, cache: 'no-store' });
+    h.regionFails = false;
+    expect([saved(CLIENT), (await me(CLIENT)).body.region]).toEqual(['Buxoro', 'Buxoro']);
+    // Baza tuzalgach xuddi shu so'rov o'tadi
+    expect(await setRegion(makeSession(CLIENT), 'Xorazm')).toEqual({ status: 200, body: { ok: true, region: 'Xorazm' }, cache: 'no-store' });
+  });
+});
+
+describe('/api/auth: advokat holati', () => {
   it('kirish va `me` javobida holat bor: tasdiqlangan, kutayotgan yoki advokat emas', async () => {
     const approved = await login(1);
     expect(approved).toMatchObject({ status: 200, body: { user: { id: 1, name: 'Test', username: null, lawyer: 'approved' }, session: expect.any(String) } });
     expect((await login(8)).body.user.lawyer).toBe('pending');
-    expect((await login(5002)).body.user).toEqual({ id: 5002, name: 'Test', username: null, lawyer: null });
-    expect(await me(1)).toEqual({ status: 200, body: { pro: false, proUntil: null, admin: false, lawyer: 'approved' }, cache: 'no-store' });
+    expect((await login(5002)).body.user).toEqual({ id: 5002, name: 'Test', username: null, lawyer: null, region: null });
+    expect(await me(1)).toEqual({ status: 200, body: { pro: false, proUntil: null, admin: false, lawyer: 'approved', region: null }, cache: 'no-store' });
     expect((await me(8)).body.lawyer).toBe('pending');
-    expect((await me(900)).body).toEqual({ pro: true, proUntil: null, admin: true, lawyer: null });
+    expect((await me(900)).body).toEqual({ pro: true, proUntil: null, admin: true, lawyer: null, region: null });
     // Ilova shu qiymatlarni o'z funksiyasi bilan o'qiydi. Holat nomlari ikki tomonda alohida e'lon qilingan
     // (serverda LawyerStatus, ilovada LawyerState): biri o'zgarsa, quyidagi qatorda tsc xato beradi.
     const sameNames: [LawyerState] extends [LawyerStatus] ? ([LawyerStatus] extends [LawyerState] ? true : never) : never = true;

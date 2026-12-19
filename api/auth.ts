@@ -1,10 +1,15 @@
 // POST /api/auth — Telegram orqali kirish.
 // { widget: {...Login Widget ma'lumoti}, uid? } yoki { initData: "...", uid? } → { user, session }
-// { action: 'me', session } → { pro, proUntil, admin, lawyer }. `lawyer` (user ichida ham) — advokat arizasining holati yoki null.
+// { action: 'me', session } → { pro, proUntil, admin, lawyer, region }. `lawyer` (user ichida ham) — advokat arizasining holati yoki null;
+//   `region` (user ichida ham) — fuqaro tanlagan hudud (LAW_REGIONS dan biri) yoki null.
+// { action: 'region', session, region } → 200 { ok: true, region }: region — LAW_REGIONS dan biri (saqlanadi) yoki null (tanlov olib tashlanadi).
+//   Boshqa har qanday qiymat — 400 { error: 'region' }; sessiya yaroqsiz — 401 { error: 'session' }; baza yozuvni rad etdi yoki
+//   3 soniyada tasdiqlamadi — 503 { error: 'unavailable' } (tanlov saqlangan deb ko'rsatilmaydi, avvalgisi qoladi).
 // Juda ko'p so'rov — 429: kimligi hali noma'lum so'rov manzil va brauzer ID bo'yicha, sessiyasi bor yoki kimligi tasdiqlangan so'rov —
 // Telegram hisobi bo'yicha sanaladi (manzil chegarasisiz: zalda yuzlab odam bitta Wi-Fi'dan kiradi).
+import { regionKey } from '../src/domain/lawyers.js';
 import { allow, allowAccount, sessionOf, tooMany, type Limit } from '../src/server/ratelimit.js';
-import { upsertAccount } from '../src/server/store.js';
+import { setAccountRegion, upsertAccount } from '../src/server/store.js';
 import { adminIds, getAccount, isPro } from '../src/server/billing.js';
 import { lawyerStatus, type LawyerStatus } from '../src/server/lawyers.js';
 import { displayName, makeSession, telegramEnabled, verifyInitData, verifySession, verifyWidget } from '../src/server/telegram.js';
@@ -20,6 +25,8 @@ const lawyerOf = (tgId: number): Promise<LawyerStatus | null> =>
 /** `me` — har chaqiruvda bazadan uchta o'qish; kirish — har safar bazaga yozuv. Ikkalasi bitta Telegram hisobiga 10 daqiqada shuncha marta. */
 const ME_LIMIT: Limit = { name: 'auth-me-10m', max: 40, windowSec: 600 };
 const SIGN_IN_LIMIT: Limit = { name: 'auth-in-10m', max: 12, windowSec: 600 };
+/** Hududni tanlash — har safar bazaga bitta yozuv. Odam ro'yxatdan bir necha marta qayta tanlashi mumkin, undan ortig'i kerak emas. */
+const REGION_LIMIT: Limit = { name: 'auth-region-10m', max: 20, windowSec: 600 };
 /** Kimligi hali noma'lum so'rov (birinchi kirish): bitta brauzerga 60 ta, bitta manzilga 600 ta / 10 daqiqa */
 const ADDRESS_LIMIT: Limit = { name: 'auth-10m', max: 60, windowSec: 600, shared: false };
 /** Sessiyasi bor so'rovlarning hammasi (holat, qayta kirish, yaroqsiz tana ham): bitta hisobga 10 daqiqada shuncha */
@@ -39,7 +46,7 @@ export async function POST(req: Request) {
   const known = sessionOf(req);
   if (known ? await limited(known, ACCOUNT_LIMIT) : !(await allow(req, [ADDRESS_LIMIT]))) return tooMany();
   if (!telegramEnabled()) return Response.json({ error: 'telegram not configured' }, { status: 503 });
-  let body: { widget?: Record<string, unknown>; initData?: string; uid?: string; action?: string; session?: string };
+  let body: { widget?: Record<string, unknown>; initData?: string; uid?: string; action?: string; session?: string; region?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -59,7 +66,21 @@ export async function POST(req: Request) {
     const [acc, admins, lawyer] = await Promise.all([getAccount(tgId).catch(() => undefined), adminIds().catch(() => [] as number[]), lawyerOf(tgId)]);
     // admin: sinovdagi vositalar (AI ariza, stenogramma) faqat adminlarga ochiq; ular PRO imkoniyatlarini ham ko'radi
     const admin = admins.includes(tgId);
-    return Response.json({ pro: isPro(acc) || admin, proUntil: isPro(acc) ? acc!.proUntil : null, admin, lawyer }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ pro: isPro(acc) || admin, proUntil: isPro(acc) ? acc!.proUntil : null, admin, lawyer, region: regionKey(acc?.region) }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (body.action === 'region') {
+    // Fuqaro hududini tanladi (yoki tanlovni olib tashladi): advokat so'rovi avval shu hududdagi advokatlarga boradi
+    const tgId = verifySession(body.session);
+    if (!tgId) return Response.json({ error: 'session' }, { status: 401 });
+    // null — «hudud tanlanmagan» degan aniq tanlov; qolgan hamma narsa ro'yxatdagi hududlardan biri bo'lishi shart (maydonning yo'qligi ham xato)
+    const region = regionKey(body.region);
+    if (!region && body.region !== null) return Response.json({ error: 'region' }, { status: 400 });
+    // Chegara yozuvlarni sanaydi: yaroqsiz so'rov bazaga yetib bormaydi va odamning chegarasini yemaydi
+    if (await limited(tgId, REGION_LIMIT)) return tooMany();
+    // Yozishdan oldin hisob o'qilmaydi: bu so'rov bazaga bitta yozuv bo'lib qoladi. Yozuv tasdiqlanmasa «saqlandi» deyilmaydi —
+    // aks holda ilova hududni saqlangan deb ko'rsatar, keyingi ochilishda esa eskisi qaytib chiqardi
+    if (!(await setAccountRegion(tgId, region))) return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ok: true, region }, { headers: { 'Cache-Control': 'no-store' } });
   }
   const viaMiniApp = typeof body.initData === 'string';
   const user = viaMiniApp ? verifyInitData(body.initData!) : body.widget ? verifyWidget(body.widget) : null;
@@ -67,13 +88,16 @@ export async function POST(req: Request) {
   if (await limited(user.id, SIGN_IN_LIMIT)) return tooMany();
   // Hisob yozilayotgan paytda o'qiladi: kirish shu sabab sekinlashmaydi
   const lawyer = lawyerOf(user.id);
+  // Hudud hisob yozilayotganda o'qilgan hujjatning o'zidan olinadi: kirishga alohida o'qish qo'shilmaydi. Hisob yozilmagan bo'lsa (baza
+  // javob bermadi) — null: ilova kirgandan keyin baribir `me` ni so'raydi
+  let region: string | null = null;
   try {
-    await upsertAccount(user, viaMiniApp ? 'miniapp' : 'widget', typeof body.uid === 'string' ? body.uid : undefined);
+    region = regionKey((await upsertAccount(user, viaMiniApp ? 'miniapp' : 'widget', typeof body.uid === 'string' ? body.uid : undefined)).region);
   } catch (e) {
     console.error('auth store', String(e).slice(0, 200));
   }
   return Response.json(
-    { user: { id: user.id, name: displayName(user), username: user.username ?? null, lawyer: await lawyer }, session: makeSession(user.id) },
+    { user: { id: user.id, name: displayName(user), username: user.username ?? null, lawyer: await lawyer, region }, session: makeSession(user.id) },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }

@@ -53,7 +53,8 @@ export interface PendingFile {
   isPhoto: boolean;
 }
 
-export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null; refCount?: number; refDiscountUsed?: boolean; lang?: string } | undefined> {
+/** `region` — fuqaro tanlagan hudud (LAW_REGIONS dan biri); tanlanmagan bo'lsa yo'q yoki null. O'qigan joy regionKey bilan tekshiradi. */
+export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null; refCount?: number; refDiscountUsed?: boolean; lang?: string; region?: string | null } | undefined> {
   const d = await getDb();
   return d ? ((await d.doc(`accounts/${tgId}`).get()).data() as never) : undefined;
 }

@@ -269,6 +269,65 @@ describe('hisob yozuvlari va hodisalar', () => {
     expect(real.docs.get('accounts/11')).toMatchObject({ lawyerLead: true, role: 'lawyer' });
   });
 
+  it("fuqaroning hududi: yoziladi, almashadi, null bilan olib tashlanadi; ro'yxatda yo'q qiymat bazaga tushmaydi; kirish uni alohida o'qishsiz qaytaradi", async () => {
+    await S.upsertAccount({ id: 7, first_name: 'Ali' }, 'miniapp');
+    await S.setAccountRegion(7, 'Samarqand');
+    expect(real.docs.get('accounts/7')).toMatchObject({ id: 7, name: 'Ali', source: 'miniapp', region: 'Samarqand' }); // hisobning qolgan maydonlari joyida
+    // Kirish: hudud hisob yozilayotgan tranzaksiya o'qigan hujjatdan olinadi — o'qishlar soni avvalgidek bitta
+    const reads = h.reads;
+    expect(await S.upsertAccount({ id: 7, first_name: 'Ali' }, 'miniapp')).toEqual({ isNew: false, stored: true, region: 'Samarqand' });
+    expect(h.reads - reads).toBe(1);
+    await S.setAccountRegion(7, "Farg'ona");
+    expect(real.docs.get('accounts/7')).toMatchObject({ region: "Farg'ona" });
+    for (const bad of ['Mars', 'samarqand', '']) {
+      await S.setAccountRegion(7, 'Buxoro');
+      await S.setAccountRegion(7, bad);
+      expect(real.docs.get('accounts/7')).toMatchObject({ region: null });
+    }
+    await S.setAccountRegion(7, 'Buxoro');
+    await S.setAccountRegion(7, null);
+    expect(real.docs.get('accounts/7')).toMatchObject({ name: 'Ali', region: null });
+    expect(await S.upsertAccount({ id: 7, first_name: 'Ali' }, 'bot')).toEqual({ isNew: false, stored: true }); // hudud yo'q — javobda maydon ham yo'q
+    // Hisobi hali ochilmagan odam botda hududni tanladi: hujjat shu yozuv bilan paydo bo'ladi, keyingi kirish uni to'liq hisobga aylantiradi
+    await S.setAccountRegion(8, 'Xorazm');
+    expect(real.docs.get('accounts/8')).toEqual({ region: 'Xorazm' });
+    expect(await S.upsertAccount({ id: 8, first_name: 'Vali' }, 'bot')).toEqual({ isNew: false, stored: true, region: 'Xorazm' });
+    expect(real.docs.get('accounts/8')).toMatchObject({ name: 'Vali', source: 'bot', firstSeen: T0, region: 'Xorazm' });
+  });
+
+  it("hudud yozuvi jim tashlab yuborilmaydi va xato tashlamaydi: uzgich ochiq bo'lsa ham urinadi, osilgan bazani 3 soniyadan ortiq kutmaydi", async () => {
+    expect(await S.incrementWindow('a', 600)).toBe(1);
+    h.mode = 'hang';
+    const p = S.incrementWindow('a', 600);
+    await vi.advanceTimersByTimeAsync(1500);
+    await p;
+    expect(S.dbHealthy()).toBe(false);
+    // Baza hali osilgan: yozuv baribir yuboriladi, chaqiruvchi esa 3 soniyadan keyin davom etadi — «tasdiqlanmadi» degan javob bilan
+    const before = h.touched.length;
+    const slow = S.setAccountRegion(11, 'Buxoro');
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(await state(slow)).toBe('pending');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await slow).toBe(false);
+    expect(h.touched.slice(before)).toEqual(['accounts/11']);
+    // Baza tuzaldi, uzgich hali ochiq: yozuv yetib boradi va tasdiqlanadi
+    h.mode = 'ok';
+    expect(S.dbHealthy()).toBe(false);
+    expect(await S.setAccountRegion(11, 'Buxoro')).toBe(true);
+    expect(real.docs.get('accounts/11')).toEqual({ region: 'Buxoro' });
+    // Baza rad etsa ham chaqiruvchiga xato chiqmaydi, lekin «saqlandi» ham demaydi; avvalgi qiymat joyida
+    for (const mode of ['quota', 'unavailable'] as const) {
+      h.mode = mode;
+      await expect(S.setAccountRegion(11, 'Xorazm')).resolves.toBe(false);
+      await expect(S.setAccountRegion(11, null)).resolves.toBe(false);
+      expect(real.docs.get('accounts/11')).toEqual({ region: 'Buxoro' });
+    }
+    // Toifa va advokat belgisi yozuvlari avvalgidek hech narsa qaytarmaydi
+    h.mode = 'ok';
+    await expect(S.setAccountRole(11, 'citizen')).resolves.toBeUndefined();
+    expect(real.docs.get('accounts/11')).toEqual({ region: 'Buxoro', role: 'citizen' });
+  });
+
   it("hodisa bitta yozuv; tafsilot nomi tozalanadi", async () => {
     await S.recordEvent('tool_open', { detail: 'aliment' });
     await S.recordEvent('tool_open', { detail: 'a.b/c' });

@@ -133,6 +133,32 @@ describe("so'rov yaratish (createLead)", () => {
     expect(doc('lawyers/6').leadsSent).toBeUndefined();
   });
 
+  it("hudud: shu hududdagi advokatlar oldin oladi (keyingi tarqatishda ham); hududda advokat bo'lmasa ham so'rov yetib boradi; ro'yxatda yo'q hudud tashlab yuboriladi", async () => {
+    // Toshkentdagi uch advokat hali so'rov olmagan (navbatda oldinda); Buxorodagi to'rttasi yaqinda olgan
+    await addLawyers(lawyer(1), lawyer(2), lawyer(3), ...[4, 5, 6, 7].map((id) => lawyer(id, { region: 'Buxoro', lastLeadAt: T0 - (8 - id) * HOUR })));
+    const local = await L.createLead(ask({ region: 'Buxoro' }));
+    expect(local.lead).toMatchObject({ region: 'Buxoro', sentTo: [4, 5, 6], rounds: 1 }); // hudud navbatdan ustun; ular ichida — uzoqroq kutgani
+    expect(doc(`leads/${local.lead.id}`).region).toBe('Buxoro');
+    const more = (await L.dispatchLead(local.lead.id))!;
+    expect(more.lawyers[0].tgId).toBe(7); // «yana yuborish» ham avval shu hududga
+    expect(ids(more.lawyers.slice(1)).every((id) => [1, 2, 3].includes(id))).toBe(true); // joy qolsa — boshqa hududdan
+
+    // Xorazmda advokat yo'q: so'rov baribir uchta advokatga boradi va hududi saqlanadi
+    vi.setSystemTime(T0 + HOUR);
+    const far = await F.submitLead(ask({ tgId: 5002, region: 'Xorazm' }));
+    expect(far).toMatchObject({ fresh: true, sent: 3, lead: { region: 'Xorazm' } });
+    expect(far.lead.sentTo).toHaveLength(3);
+    expect(to(far.lead.sentTo[0])[0].text).toContain('Hudud: Xorazm');
+
+    // Ro'yxatda yo'q hudud: so'rovga yozilmaydi, advokatga ko'rsatilmaydi, tanlashga ta'sir qilmaydi
+    vi.setSystemTime(T0 + 2 * HOUR);
+    h.sent.length = 0;
+    const junk = await F.submitLead(ask({ tgId: 5003, region: 'Mars' }));
+    expect(junk).toMatchObject({ fresh: true, sent: 3, lead: { region: null } });
+    expect(doc(`leads/${junk.lead.id}`).region).toBeNull();
+    expect(JSON.stringify(h.sent)).not.toMatch(/Mars|Hudud:/);
+  });
+
   it("advokatning o'z so'rovi o'ziga bormaydi", async () => {
     await addLawyers(lawyer(1), lawyer(2), lawyer(6, { area: 'oila' }));
     expect((await L.createLead(ask({ tgId: 1 }))).lead.sentTo).toEqual([2]);

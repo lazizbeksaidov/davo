@@ -14,7 +14,7 @@ const R = await import('../src/server/referral');
 const B = await import('../src/server/billing');
 const V = await import('../src/server/voice-quota');
 const { executeTool, PRO_ONLY, LAWYER_SAY } = await import('../src/agent/tools');
-const { lawyerAreaOf } = await import('../src/domain/lawyers');
+const { LAW_REGIONS, lawyerAreaOf, regionKey } = await import('../src/domain/lawyers');
 const { bySpeaker } = await import('../src/server/labs');
 
 const HOUR = 3_600_000;
@@ -291,6 +291,12 @@ describe("advokatlar ro'yxati", () => {
     expect(lawyerAreaOf('constructor')).toBeUndefined();
     expect(lawyerAreaOf(undefined)).toBeUndefined();
   });
+
+  it("hudud kaliti: faqat ro'yxatdagi qiymatning o'zi; qolgan hamma narsa — null", () => {
+    expect(LAW_REGIONS).toHaveLength(14);
+    expect(LAW_REGIONS.map(regionKey)).toEqual(LAW_REGIONS);
+    for (const bad of ['', 'samarqand', 'Samarqand ', 'Samarqand viloyati', 'Самарканд', 'Mars', 'constructor', 'length', '0', 0, 10, null, undefined, true, ['Samarqand'], { region: 'Samarqand' }, LAW_REGIONS]) expect(regionKey(bad)).toBeNull();
+  });
 });
 
 describe("pickLawyers: so'rov kimlarga boradi", () => {
@@ -330,6 +336,17 @@ describe("pickLawyers: so'rov kimlarga boradi", () => {
     expect(pick(list, { region: 'Buxoro' })).toEqual([3, 2, 1]);
     expect(pick(list, { region: 'Buxoro' }, 2)).toEqual([3, 2]);
     expect(pick(list, { region: null })).toEqual([1, 4, 3]); // hudud tanlanmagan — faqat navbat
+  });
+
+  it("so'ralgan hududda advokat bo'lmasa ham so'rov boshqalarga boradi; ro'yxatda yo'q hudud hech narsani o'zgartirmaydi", () => {
+    const list = [lawyer(1, { lastLeadAt: 300 }), lawyer(2, { region: 'Buxoro', lastLeadAt: 100 }), lawyer(3, { lastLeadAt: 200 }), lawyer(4, { region: 'Buxoro' })];
+    const queue = pick(list, { area: 'mehnat' }, 4);
+    expect(queue).toEqual([4, 2, 3, 1]); // hududsiz: faqat navbat
+    expect(pick(list, { area: 'mehnat', region: 'Xorazm' }, 4)).toEqual(queue); // Xorazmda advokat yo'q: so'rov egasiz qolmaydi
+    expect(pick(list, { area: 'mehnat', region: 'Xorazm' })).toEqual([4, 2, 3]);
+    for (const unknown of ['Mars', 'buxoro', 'Buxoro viloyati', '']) expect(pick(list, { area: 'mehnat', region: unknown }, 4)).toEqual(queue);
+    // Hudud yo'nalishdan ustun emas: boshqa yo'nalishdagi shu hududlik advokat tanlanmaydi
+    expect(pick([...list, lawyer(5, { area: 'oila', region: 'Xorazm' })], { area: 'mehnat', region: 'Xorazm' }, 5)).toEqual(queue);
   });
 
   it("navbat: hech so'rov olmagan eng oldinda, keyin eng uzoq kutgan", () => {

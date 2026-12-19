@@ -20,6 +20,8 @@ export const lawyerAreaOf = (problem: string | undefined): string | undefined =>
 };
 
 export const LAW_REGIONS = ['Toshkent shahri', 'Toshkent viloyati', 'Andijon', 'Buxoro', "Farg'ona", 'Jizzax', 'Namangan', 'Navoiy', 'Qashqadaryo', "Qoraqalpog'iston", 'Samarqand', 'Sirdaryo', 'Surxondaryo', 'Xorazm'];
+/** Ro'yxatdagi hudud bo'lsa — o'sha qiymat, aks holda null: hudud tashqaridan (ilova, bot tugmasi, baza) faqat shu tekshiruv orqali kiradi */
+export const regionKey = (v: unknown): string | null => (typeof v === 'string' && LAW_REGIONS.includes(v) ? v : null);
 
 /** Ilovada ko'rinadigan ma'lumot: faqat advokat o'zi rozi bo'lib bergan va admin tasdiqlagan */
 export interface LawyerCard {

@@ -19,8 +19,21 @@ function merge(base: Data, patch: Data): Data {
 
 export function fakeDb() {
   const docs = new Map<string, Data>();
+  /** Bazaga tushgan har bir yozuv (tranzaksiyadagisi — tasdiqlangandan keyin): sinov nima, necha marta yozilganini ko'radi */
+  const log: { path: string; data: Data }[] = [];
+  /** Hujjat necha marta o'zgargani: tranzaksiya o'qigan hujjat shu orada boshqa yozuv bilan o'zgarganini bilish uchun */
+  const version = new Map<string, number>();
+  const bump = (path: string) => void version.set(path, (version.get(path) ?? 0) + 1);
   let queue: Promise<unknown> = Promise.resolve();
-  const write = (path: string, data: Data, opts?: { merge?: boolean }) => void docs.set(path, merge(opts?.merge ? (docs.get(path) ?? {}) : {}, data));
+  const write = (path: string, data: Data, opts?: { merge?: boolean }) => {
+    docs.set(path, merge(opts?.merge ? (docs.get(path) ?? {}) : {}, data));
+    bump(path);
+    log.push({ path, data });
+  };
+  const remove = (path: string) => {
+    docs.delete(path);
+    bump(path);
+  };
   const snap = (path: string) => {
     const d = docs.get(path);
     return { exists: d !== undefined, id: path.split('/').pop()!, data: () => (d ? { ...d } : undefined), get: (field: string) => d?.[field], ref: { path } };
@@ -30,7 +43,7 @@ export function fakeDb() {
     id: path.split('/').pop()!,
     get: async () => snap(path),
     set: async (data: Data, opts?: { merge?: boolean }) => write(path, data, opts),
-    delete: async () => void docs.delete(path),
+    delete: async () => remove(path),
     create: async (data: Data) => {
       if (docs.has(path)) throw Object.assign(new Error('already exists'), { code: 6 });
       write(path, data);
@@ -49,24 +62,37 @@ export function fakeDb() {
   });
   return {
     docs,
+    log,
     doc,
     collection: (name: string) => query(name),
-    /** Haqiqiy Firestore to'qnashgan tranzaksiyani qayta bajaradi — natija ketma-ket bajarilgandek. Bu yerda ular navbat bilan ishlaydi. */
+    /**
+     * Haqiqiy Firestore to'qnashgan tranzaksiyani qayta bajaradi — natija ketma-ket bajarilgandek. Bu yerda tranzaksiyalar navbat bilan
+     * ishlaydi; tranzaksiya o'qigan hujjatni shu orada tashqi yozuv o'zgartirsa, u (haqiqiy bazadagidek) qaytadan o'qib bajariladi.
+     */
     runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
       const run = queue.then(async () => {
-        const writes: (() => void)[] = [];
-        const out = await fn({
-          // Haqiqiy tranzaksiyada barcha o'qishlar yozishlardan oldin bo'lishi shart
-          get: async (ref: { path: string }) => {
-            if (writes.length) throw new Error('Firestore transactions require all reads to be executed before all writes');
-            return snap(ref.path);
-          },
-          set: (ref: { path: string }, data: Data, opts?: { merge?: boolean }) => void writes.push(() => write(ref.path, data, opts)),
-          update: (ref: { path: string }, data: Data) => void writes.push(() => write(ref.path, data, { merge: true })),
-          delete: (ref: { path: string }) => void writes.push(() => docs.delete(ref.path)),
-        });
-        writes.forEach((w) => w());
-        return out;
+        for (let attempt = 1; ; attempt++) {
+          const seen = new Map<string, number>();
+          const writes: (() => void)[] = [];
+          const out = await fn({
+            // Haqiqiy tranzaksiyada barcha o'qishlar yozishlardan oldin bo'lishi shart
+            get: async (ref: { path: string }) => {
+              if (writes.length) throw new Error('Firestore transactions require all reads to be executed before all writes');
+              seen.set(ref.path, version.get(ref.path) ?? 0);
+              return snap(ref.path);
+            },
+            set: (ref: { path: string }, data: Data, opts?: { merge?: boolean }) => void writes.push(() => write(ref.path, data, opts)),
+            update: (ref: { path: string }, data: Data) => void writes.push(() => write(ref.path, data, { merge: true })),
+            delete: (ref: { path: string }) => void writes.push(() => remove(ref.path)),
+          });
+          const moved = [...seen].some(([path, v]) => (version.get(path) ?? 0) !== v);
+          if (!moved) {
+            writes.forEach((w) => w());
+            return out;
+          }
+          // Haqiqiy SDK ham shuncha urinadi, keyin ABORTED bilan to'xtaydi
+          if (attempt >= 5) throw Object.assign(new Error('10 ABORTED: too much contention on these documents'), { code: 10 });
+        }
       });
       queue = run.catch(() => {});
       return run;

@@ -191,6 +191,8 @@ vi.mock('../src/server/bot-chat.js', () => ({
   budget: vi.fn(async () => true),
   voiceByteLimit: (mime?: string) => (/ogg|opus/i.test(mime ?? 'audio/ogg') ? 1_000_000 : 1_600_000),
 }));
+// Fuqaroning hududi kutilayotgan tavsif bilan bitta hujjatda turadi (accounts/<id>): bot uni shu soxta bazadan o'qiydi, yozuv ham shu yerga
+// tushadi (kutish bilan bitta tranzaksiyada — store.ts orqali emas)
 vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true, stored: true })), incrementWindow: vi.fn(async () => 1), getDb: vi.fn(async () => null), dbHealthy: () => true, toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
@@ -911,11 +913,17 @@ describe("advokat so'rovi va kabinet", () => {
   const answers = () => sent.filter((s) => s.method === 'answerCallbackQuery');
   const edits = () => sent.filter((s) => s.method === 'editMessageReplyMarkup');
   const QUESTION = 'Ikki oydan beri oyligimni berishmayapti';
+  /**
+   * Hisobida hududi yo'q fuqarodan bot avval hududni so'raydi (shu qadamning o'zi — tests/bot-region.test.ts). Bu bo'limdagi sinovlar
+   * tavsif oynasi va undan keyingi qadamlarni tekshiradi: fuqaro savolni «O'tkazib yuborish» bilan o'tadi — oyna avvalgidek keladi.
+   */
+  const skipRegion = (from: U = user) => handleUpdate(cb('lead:rg:skip', from));
 
   beforeEach(() => void vi.mocked(store.getDb).mockResolvedValue(fdb as never));
 
   it("so'rov darhol ketmaydi: avval muammoni yozish so'raladi; bot adminlarga o'zi yozmaydi", async () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }));
+    await skipRegion();
     expect(lastText()).toContain("Advokat so'rovi</b> · Mehnat");
     expect(lastText()).toContain('1–3 gap');
     expect(lastText()).toContain('ovozli xabar qilib ayting');
@@ -943,15 +951,18 @@ describe("advokat so'rovi va kabinet", () => {
     await handleUpdate(cb('need:qarz'));
     expect(draft()).toMatchObject({ area: 'fuqarolik' });
     expect(lastText()).toContain('Qarz va shartnoma');
+    await skipRegion();
     expect(buttons(last())[0].callback_data).toBe('lead:skip:fuqarolik');
     await handleUpdate(cb('need'));
     expect(draft()).toMatchObject({ area: null });
+    await skipRegion();
     expect(buttons(last())[0].callback_data).toBe('lead:skip');
     expect(submits()).toHaveLength(0);
   });
 
   it("keyingi matn — tavsif: submitLead shu matn, yo'nalish va til bilan chaqiriladi", async () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }, await ru(user)));
+    await skipRegion();
     expect(lastText()).toContain('1–3 предложениях');
     expect(lastText()).toContain(`до ${leads.LEAD_BATCH} подходящих адвокатов`);
     expect(buttons(last()).slice(0, 2).map((b) => b.text)).toEqual(['➡️ Отправить без описания', '✖️ Отмена']);
@@ -974,6 +985,7 @@ describe("advokat so'rovi va kabinet", () => {
 
   it("«Yozmasdan yuborish»: so'rov bo'sh matn bilan ketadi va tugma olib tashlanadi", async () => {
     await handleUpdate(msg({ text: '/start need_oila' }));
+    await skipRegion();
     sent.length = 0;
     await handleUpdate(cb('lead:skip:oila'));
     expect(submits()).toEqual([{ tgId: 101, name: 'Nodira', username: 'nodira', area: 'oila', text: '', lang: 'uz' }]);
@@ -1052,6 +1064,7 @@ describe("advokat so'rovi va kabinet", () => {
 
   it("«Bekor qilish»: kutish o'chadi, bir qatorli tasdiq keladi, tugmalar olinadi; keyingi matn — oddiy savol", async () => {
     await handleUpdate(cb('need:mehnat'));
+    await skipRegion();
     sent.length = 0;
     await handleUpdate(cb('lead:cancel'));
     expect(draft()).toBeNull();
@@ -1069,6 +1082,7 @@ describe("advokat so'rovi va kabinet", () => {
 
   it("til almashsa kutish bekor bo'lmaydi: /til yoki til tugmasidan keyin so'rov oynasi yangi tilda qayta yuboriladi", async () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }));
+    await skipRegion();
     await handleUpdate(msg({ text: '/til' }));
     expect(draft()).toMatchObject({ area: 'mehnat' }); // til buyrug'i boshqa buyruqlardan farqli — kutishni bekor qilmaydi
     await handleUpdate(cb('lang:ru')); // /til ostidagi (belgisiz) tugma

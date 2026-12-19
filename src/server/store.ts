@@ -1,6 +1,7 @@
 // Firestore bilan ishlash (firebase-admin). FIREBASE_SERVICE_ACCOUNT (JSON) bo'lmasa — hamma funksiya jim o'tadi.
 // Saqlanadigan narsa minimal: anonim foydalanuvchi ID, hodisa turi, vosita nomi. Matn, ism, raqamlar saqlanmaydi.
 import type { Firestore } from 'firebase-admin/firestore';
+import { regionKey } from '../domain/lawyers.js';
 import { tg } from './telegram.js';
 
 let db: Firestore | null | undefined;
@@ -272,8 +273,9 @@ export type AccountSource = 'widget' | 'miniapp' | 'bot';
  * Telegram orqali ro'yxatdan o'tgan foydalanuvchi. Faqat ism, username va vaqtlar saqlanadi.
  * Baza 3 soniyada javob bermasa kirish to'xtab qolmaydi: hisob yozilmaydi (`stored: false`), keyingi kirishda yoziladi.
  * `stored` — chaqiruvchi «yozildi» va «yozilmadi»ni ajrata olishi uchun: taklif (referral) faqat yozilgan hisob uchun sanaladi.
+ * `region` — hisobda saqlangan hudud (bo'lsa): shu tranzaksiya o'qigan hujjatdan olinadi — kirish javobi uchun hisob alohida o'qilmaydi.
  */
-export async function upsertAccount(u: { id: number; first_name?: string; last_name?: string; username?: string }, source: AccountSource, uid?: string): Promise<{ isNew: boolean; stored: boolean }> {
+export async function upsertAccount(u: { id: number; first_name?: string; last_name?: string; username?: string }, source: AccountSource, uid?: string): Promise<{ isNew: boolean; stored: boolean; region?: string }> {
   const name = [u.first_name, u.last_name].filter(Boolean).join(' ').slice(0, 80);
   const r = await guarded('account', DB_DEADLINE.account, async (d) => {
     const { FieldValue } = await import('firebase-admin/firestore');
@@ -290,30 +292,46 @@ export async function upsertAccount(u: { id: number; first_name?: string; last_n
       else if (blank) Object.assign(data, { firstSeen: Date.now(), firstDay: day(), source });
       tx.set(ref, data, { merge: true });
       tx.set(d.doc(`daily/${day()}`), { date: day(), events: { [isNew ? 'signup' : 'login']: FieldValue.increment(1) } }, { merge: true });
-      return { isNew, stored: true };
+      const region = regionKey(snap.get('region'));
+      return { isNew, stored: true, ...(region ? { region } : {}) };
     });
   });
   return r.ok ? r.value : { isNew: false, stored: false };
 }
 
 /**
- * Yo'qolmasligi kerak bo'lgan hisob yozuvi (toifa, advokat belgisi): uzgich ochiq bo'lsa ham yozishga urinadi.
+ * Yo'qolmasligi kerak bo'lgan hisob yozuvi (toifa, hudud, advokat belgisi): uzgich ochiq bo'lsa ham yozishga urinadi.
  * Javob 3 soniyadan uzoq kutilmaydi; yozuv orqada davom etadi (SDK o'zi qayta urinadi), xato tashlanmaydi.
+ * true — baza yozuvni shu muddatda tasdiqladi. false — rad etdi, ulgurmadi yoki baza ulanmagan: chaqiruvchi «saqlandi» demasin
+ * (osilgan yozuv keyinroq yetib borishi mumkin — shuning uchun «saqlanmadi» ham aniq emas, faqat «tasdiqlanmadi»).
  */
-async function keepWrite(what: string, run: (d: Firestore) => Promise<unknown>): Promise<void> {
+async function keepWrite(what: string, run: (d: Firestore) => Promise<unknown>): Promise<boolean> {
   const d = await getDb();
-  if (!d) return;
+  if (!d) return false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const op = Promise.resolve()
     .then(() => run(d))
-    .catch((e) => console.error(what, String(e).slice(0, 160)));
-  await Promise.race([op, new Promise((resolve) => (timer = setTimeout(resolve, DB_DEADLINE.account)))]);
+    .then(
+      () => true,
+      (e) => (console.error(what, String(e).slice(0, 160)), false),
+    );
+  const done = await Promise.race([op, new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), DB_DEADLINE.account)))]);
   clearTimeout(timer);
+  return done;
 }
 
 /** Kirishda tanlangan toifa: fuqaro, advokat/yurist yoki tadbirkor */
 export async function setAccountRole(tgId: number, role: string) {
   await keepWrite('account role', (d) => d.doc(`accounts/${tgId}`).set({ role }, { merge: true }));
+}
+
+/**
+ * Fuqaro tanlagan hudud (LAW_REGIONS dan biri): advokat so'rovi avval shu hududdagi advokatlarga boradi. null — tanlov olib tashlanadi.
+ * Ro'yxatda yo'q qiymat yozilmaydi (null bo'lib ketadi): bazada faqat tanilgan hudud turadi.
+ * false — yozuv tasdiqlanmadi (keepWrite): ilovaga «saqlandi» deyilmaydi.
+ */
+export async function setAccountRegion(tgId: number, region: string | null): Promise<boolean> {
+  return keepWrite('account region', (d) => d.doc(`accounts/${tgId}`).set({ region: regionKey(region) }, { merge: true }));
 }
 
 /** Advokat mijoz so'rovlarini olishga rozi (ro'yxat ochilganda xabar berish uchun) */

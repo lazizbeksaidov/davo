@@ -1,42 +1,30 @@
-// Botdagi advokat so'rovlari: fuqaro muammosini qisqa yozadi yoki ovozli xabar qilib aytadi → so'rov bir nechta mos advokatga boradi →
-// birinchi bo'lib «Qabul qilaman»ni bosgan advokat mijoz kontaktini oladi. Bu fayl faqat suhbatni yuritadi: savol berish va tugmalarga javob.
-// Advokatlarni tanlash, ularga va adminlarga xabar, kontakt almashish — ./lead-flow.ts da (ilova ham o'shani chaqiradi).
+// Botdagi advokat so'rovlari: fuqaro (bir marta) hududini tanlaydi, muammosini qisqa yozadi yoki ovozli xabar qilib aytadi → so'rov bir nechta
+// mos advokatga boradi → birinchi bo'lib «Qabul qilaman»ni bosgan advokat mijoz kontaktini oladi. Bu fayl faqat suhbatni yuritadi: savol berish
+// va tugmalarga javob. Kutilayotgan tavsif va hisobdagi hudud (baza) — ./bot-lead-draft.ts; hudud qadamining matnlari, tugmalari va
+// tugma bosilgandagi qaror — ./bot-lead-region.ts. Advokatlarni tanlash, ularga va adminlarga xabar, kontakt almashish — ./lead-flow.ts da
+// (ilova ham o'shani chaqiradi).
 import type { Lang } from '../domain/lang.js';
 import { LAW_AREAS, lawyerAreaOf } from '../domain/lawyers.js';
 import { adminIds } from './billing.js';
 import { budget, voiceByteLimit } from './bot-chat.js';
 import { langRow } from './bot-lang.js';
 import { cabinetKeyboard } from './bot-lawyers.js';
+import { areaKey, changeState, live, peekState, readState, saveDraft, takeDraft, takeStored, type LeadDraft, type Stored } from './bot-lead-draft.js';
+import { REGION_CB, REGION_T, regionAskKeyboard, regionListKeyboard, regionName, regionStep, regionTap, type RegionTap } from './bot-lead-region.js';
 import { LEAD_CB_RE, acceptLead, resendLead, submitLead } from './lead-flow.js';
 import { LEAD_BATCH, LEAD_TAKE_DAILY, openLeadOf, type NewLead, type TakeResult } from './leads.js';
 import { maskPII } from './pii.js';
 import { transcribe } from './speech.js';
-import { dbHealthy, getDb, incrementWindow, recordEvent, toshkentDay } from './store.js';
+import { incrementWindow, recordEvent, toshkentDay } from './store.js';
 import { MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 /** So'rov egasi. Ismi va kontakti advokatga faqat u so'rovni qabul qilgach ko'rsatiladi (lead-flow shunday yuboradi). */
 export type LeadFrom = Pick<NewLead, 'tgId' | 'name' | 'username'>;
 
-/** Tavsif shuncha vaqt kutiladi; undan keyin yozilgan matn oddiy savol bo'lib Davoga boradi. Qisqa: odam so'rovni unutib, keyingi savolini advokatlarga yuborib qo'ymasin */
-const DRAFT_TTL_MS = 10 * 60_000;
-/** Kutilayotgan tavsifni o'qish va o'chirish shuncha kutiladi (bot.ts dagi takror tekshiruvi bilan bir xil muddat) */
-const READ_MS = 1_500;
-/** `p` ni ko'pi bilan READ_MS kutadi; ulgurmasa yoki xato bersa — null (kechikkan xato «ushlanmagan» bo'lib chiqmaydi) */
-function soon<R>(p: Promise<R>): Promise<R | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), READ_MS);
-    p.then(resolve, (e) => (console.error('lead draft', String(e).slice(0, 160)), resolve(null))).finally(() => clearTimeout(timer));
-  });
-}
 /** Ovozli tavsif shundan uzun bo'lsa matnga aylantirilmaydi (tavsif — 1–3 gap); botdagi ovozli savol chegarasi bilan bir xil */
 const VOICE_MAX_SEC = 90;
 /** Bir odamdan kuniga shuncha ovozli tavsif matnga aylantiriladi: tanish xizmati pullik — shovqin yuborib uni cheksiz ishlatib bo'lmasin */
 const VOICE_DAILY = 5;
-/** Hisob hujjatidagi `leadDraft` maydoni: fuqarodan tavsif kutilyapti */
-interface LeadDraft {
-  area: string | null;
-  at: number;
-}
 
 /** «Yozmasdan yuborish» tugmasi yo'nalishni o'zida olib yuradi: holat o'chgan yoki eskirgan bo'lsa ham ishlaydi */
 const SKIP_RE = /^lead:skip(?::([a-z]{2,12}))?$/;
@@ -163,63 +151,33 @@ const T: Record<Lang, Texts> = {
 };
 
 const say = (chatId: number, text: string, extra: Record<string, unknown> = {}) => tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
-const areaKey = (v: unknown): string | null => (typeof v === 'string' && Object.hasOwn(LAW_AREAS, v) ? v : null);
 /** Xato bo'lsa ham odam javobsiz qolmasin: xato yoziladi, chaqiruvchi `undefined` oladi va tushunarli matn ko'rsatadi */
 const attempt = <R>(what: string, run: () => Promise<R>): Promise<R | undefined> =>
   Promise.resolve()
     .then(run)
     .catch((e) => (console.error(`lead ${what}`, String(e).slice(0, 160)), undefined));
 
-/** So'rov oynasi tugmalari: tavsifsiz yuborish, bekor qilish va til (havola bilan kelgan odam botni o'zbekcha ko'radi va salomlashuvni ko'rmaydi) */
-const promptKeyboard = (lang: Lang, area: string | null) => ({
-  inline_keyboard: [[{ text: T[lang].skip, callback_data: area ? `lead:skip:${area}` : 'lead:skip' }], [{ text: T[lang].cancel, callback_data: CANCEL }], langRow('need')],
+/** Sarlavha: hudud savoli ham, tavsif oynasi ham shu bilan boshlanadi — odam qaysi so'rov haqida so'ralayotganini ko'radi */
+const heading = (lang: Lang, area: string | null) => `${T[lang].title}${area ? ` · ${LAW_AREAS[area][lang]}` : ''}`;
+/**
+ * Tavsif oynasi matni; hudud ma'lum bo'lsa — sarlavha ostida bitta qator. `brief` — hudud savoliga hozirgina javob berildi: tepadagi xabarda
+ * tanlov va izoh turibdi, shu yerda faqat hududning o'zi
+ */
+const promptText = (lang: Lang, area: string | null, region: string | null, brief = false) =>
+  `${heading(lang, area)}${region ? `\n${REGION_T[lang][brief ? 'brief' : 'line'](regionName(region, lang))}` : ''}\n\n${T[lang].ask}`;
+/**
+ * So'rov oynasi tugmalari: tavsifsiz yuborish, bekor qilish va til (havola bilan kelgan odam botni o'zbekcha ko'radi va salomlashuvni ko'rmaydi).
+ * `change` — hudud ma'lum: uni o'zgartirish tugmasi ham bor (fuqaro boshqa hududdan advokat so'rashi mumkin).
+ */
+const promptKeyboard = (lang: Lang, area: string | null, change = false) => ({
+  inline_keyboard: [
+    [{ text: T[lang].skip, callback_data: area ? `lead:skip:${area}` : 'lead:skip' }],
+    ...(change ? [[{ text: REGION_T[lang].change, callback_data: REGION_CB.list }]] : []),
+    [{ text: T[lang].cancel, callback_data: CANCEL }],
+    langRow('need'),
+  ],
 });
 const appKeyboard = (lang: Lang) => ({ inline_keyboard: [[{ text: T[lang].open, web_app: { url: MINI_APP_URL } }]] });
-
-// ---------- kutilayotgan tavsif (accounts/<id>.leadDraft) ----------
-
-type StoredDraft = Partial<LeadDraft> | null | undefined;
-const asDraft = (raw: StoredDraft): LeadDraft | null => (raw && typeof raw.at === 'number' ? { area: areaKey(raw.area), at: raw.at } : null);
-/** Muddati o'tmagan holat; `ttl` cheksiz bo'lsa — saqlangan har qanday holat */
-const live = (draft: LeadDraft | null, ttl = DRAFT_TTL_MS): LeadDraft | null => (draft && Date.now() - draft.at < ttl ? draft : null);
-
-/** Tavsif kutilayotganini hisob hujjatiga yozadi. false — eslab qolib bo'lmadi (baza ulanmagan yoki javob bermadi). */
-async function saveDraft(tgId: number, draft: LeadDraft): Promise<boolean> {
-  const saved = await attempt('draft save', async () => {
-    const d = await getDb();
-    if (!d) return false;
-    await d.doc(`accounts/${tgId}`).set({ leadDraft: draft }, { merge: true });
-    return true;
-  });
-  return saved ?? false;
-}
-
-/** Saqlangan holatni o'chirmasdan o'qiydi. Muddati o'tgani ham qaytadi: yo'nalishi hali kerak bo'lishi mumkin (muddatni `live` tekshiradi). */
-async function peekDraft(tgId: number): Promise<LeadDraft | null> {
-  const raw = await attempt('draft read', async () => {
-    const d = await getDb();
-    return d ? ((await d.doc(`accounts/${tgId}`).get()).get('leadDraft') as StoredDraft) : null;
-  });
-  return asDraft(raw);
-}
-
-/** Kutilayotgan tavsifni o'qiydi va o'chiradi (bir marta ishlatiladi). Yo'q yoki muddati (10 daqiqa) o'tgan bo'lsa — null. */
-async function takeDraft(tgId: number, ttl = DRAFT_TTL_MS): Promise<LeadDraft | null> {
-  // Bu o'qish har bir matnli xabar oldida turadi: baza hozirgina javob bermagan bo'lsa o'qilmaydi, osilib qolsa — READ_MS dan ortiq
-  // kutilmaydi (xabar oddiy savol bo'lib Davoga o'tadi, kutilayotgan tavsif esa keyingi xabarga qoladi)
-  if (!dbHealthy()) return null;
-  const raw = await attempt('draft read', async () => {
-    const d = await getDb();
-    if (!d) return null;
-    const ref = d.doc(`accounts/${tgId}`);
-    const snap = await soon(ref.get());
-    const cur = snap?.get('leadDraft') as StoredDraft;
-    // O'chirish xato bersa yoki kechiksa ham o'qilgan holat ishlatiladi: fuqaro yozgan tavsif yo'qolmasin
-    if (cur) await soon(ref.set({ leadDraft: null }, { merge: true }));
-    return cur;
-  });
-  return live(asDraft(raw), ttl);
-}
 
 /** Foydalanuvchi boshqa ishga o'tdi (yangi suhbat, tayyor savol, obuna, hisob, taklif): keyingi matni endi tavsif emas, oddiy savol */
 export const dropLeadDraft = async (tgId: number) => void (await takeDraft(tgId));
@@ -228,12 +186,13 @@ export const dropLeadDraft = async (tgId: number) => void (await takeDraft(tgId)
 
 /**
  * So'rovni yuboradi va fuqaroga natijani aytadi. false — yuborib bo'lmadi (fuqaroga «Qayta urinish» tugmasi ko'rsatildi).
+ * `region` — fuqaroning hududi (bo'lsa): so'rov avval shu hududdagi advokatlarga boradi.
  * `spoken` — tavsif ovozli xabardan olingan: fuqaroga advokatlarga ketgan matn ham ko'rsatiladi.
  */
-async function sendLead(chatId: number, who: LeadFrom, lang: Lang, area: string | null, text: string, spoken = false): Promise<boolean> {
+async function sendLead(chatId: number, who: LeadFrom, lang: Lang, area: string | null, region: string | null, text: string, spoken = false): Promise<boolean> {
   const t = T[lang];
   // Pasport, JShShIR va karta raqamlari shu yerning o'zida yashiriladi: matn bundan keyin faqat shu ko'rinishda yuradi
-  const r = await attempt('submit', () => submitLead({ ...who, area, text: maskPII(text.trim()), lang }));
+  const r = await attempt('submit', () => submitLead({ ...who, area, ...(region ? { region } : {}), text: maskPII(text.trim()), lang }));
   if (!r) {
     await say(chatId, t.failed, { reply_markup: { inline_keyboard: [[{ text: t.retry, callback_data: area ? `need:${area}` : 'need' }]] } });
     return false;
@@ -248,19 +207,32 @@ async function sendLead(chatId: number, who: LeadFrom, lang: Lang, area: string 
 
 /**
  * So'rov oynasi: tavsif kutilayotgani eslab qolinadi va fuqarodan muammoni yozish yoki aytish so'raladi. `area` — advokat yo'nalishi.
- * `again` — oyna qayta yuborilyapti (til almashdi): bu holatda so'rov hech qachon shu yerning o'zida yuborib yuborilmaydi.
+ * Hisobida hudud bo'lmagan fuqarodan avval hudud so'raladi (bir marta: tanlangani hisobda qoladi). Tavsif shu paytdan kutiladi — hududni
+ * bosmasdan muammosini yozgan yoki aytgan odamning so'rovi hududsiz ketadi, u savolda to'xtab qolmaydi.
+ * `again` — oyna qayta yuborilyapti (til almashdi): bu holatda so'rov hech qachon shu yerning o'zida yuborib yuborilmaydi;
+ * `prev` — til almashguncha turgan holat: o'sha qadam (hudud savoli yoki tavsif) yangi tilda qaytadi.
  */
-async function ask(chatId: number, who: LeadFrom, lang: Lang, area: string | null, again = false): Promise<void> {
+async function ask(chatId: number, who: LeadFrom, lang: Lang, area: string | null, again = false, prev: LeadDraft | null = null): Promise<void> {
   const t = T[lang];
+  // Ochiq so'rov va hisobdagi hudud birga o'qiladi: hudud qadami javobni kechiktirmaydi
+  const [open, state] = await Promise.all([attempt('open check', () => openLeadOf(who.tgId)), readState(who.tgId)]);
   // Ochiq so'rovi bor odamdan tavsif so'ralmaydi: yangi so'rov baribir yaratilmas, yozgani esa hech kimga bormay yo'qolar edi.
   // Tekshirib bo'lmasa so'rayveramiz — so'rov yaratilayotganda bu qoida yana tekshiriladi.
-  if (await attempt('open check', () => openLeadOf(who.tgId))) {
-    await takeDraft(who.tgId); // eski oynadan qolgan kutish ham bekor: keyingi matn oddiy savol
+  if (open) {
+    if (!state || state.draft) await takeDraft(who.tgId); // eski oynadan qolgan kutish ham bekor: keyingi matn oddiy savol
     return void (await say(chatId, t.already, { reply_markup: appKeyboard(lang) }));
   }
+  // Hudud — faqat hisobdagisi, shu o'qishdan (ilovada olib tashlangan hudud eski oynadan qaytmaydi). Hisobni o'qib bo'lmasa oyna hududsiz
+  // keladi; so'rov baribir yuborilayotgan paytda o'qilgan hisobdagi hudud bilan ketadi
+  const region = state?.region ?? null;
+  // Hudud faqat hisob o'qilgan va unda hudud yo'qligi aniq bo'lganda so'raladi. Hisobni o'qib bo'lmasa so'ralmaydi: javobni eslab qolib
+  // bo'lmasa, savol har so'rovda qaytadan chiqaverardi. Til almashganda — oldin turgan qadam: o'tkazib yuborilgan savol qaytmaydi
+  const pick = !!state && !region && (!prev || prev.pick === true);
+  const draft: LeadDraft = { area, at: Date.now(), ...(pick ? { pick: true as const } : {}) };
   // Holatni eslab qolib bo'lmasa keyingi xabarni tavsif deb taniy olmaymiz: so'rov yo'qolmasligi uchun tavsifsiz darhol yuboriladi
-  if (!(await saveDraft(who.tgId, { area, at: Date.now() })) && !again) return void (await sendLead(chatId, who, lang, area, ''));
-  await say(chatId, `${t.title}${area ? ` · ${LAW_AREAS[area][lang]}` : ''}\n\n${t.ask}`, { reply_markup: promptKeyboard(lang, area) });
+  if (!(await saveDraft(who.tgId, draft)) && !again) return void (await sendLead(chatId, who, lang, area, region, ''));
+  if (pick) return void (await say(chatId, `${heading(lang, area)}\n\n${REGION_T[lang].ask}`, { reply_markup: regionAskKeyboard(lang) }));
+  await say(chatId, promptText(lang, area, region), { reply_markup: promptKeyboard(lang, area, !!region) });
 }
 
 /**
@@ -274,10 +246,10 @@ export const askLead = (chatId: number, who: LeadFrom, lang: Lang, problem?: str
  * yangi tilda qayta yuboriladi va kutish davom etadi. true — javob shu yerda berildi; false — so'rovga aloqasi yo'q.
  */
 export async function reaskLead(chatId: number, who: LeadFrom, lang: Lang, fromPrompt: boolean): Promise<boolean> {
-  const stored = await peekDraft(who.tgId);
-  if (!fromPrompt && !live(stored)) return false;
-  // Muddati o'tgan holatning ham yo'nalishi ishlatiladi: odam aynan o'sha oynadagi til tugmasini bosgan
-  await ask(chatId, who, lang, stored?.area ?? null, true);
+  const before = (await peekState(who.tgId))?.draft ?? null;
+  if (!fromPrompt && !live(before)) return false;
+  // Muddati o'tgan holatning ham yo'nalishi va qadami ishlatiladi: odam aynan o'sha oynadagi til tugmasini bosgan
+  await ask(chatId, who, lang, before?.area ?? null, true, before);
   return true;
 }
 
@@ -288,7 +260,7 @@ export async function reaskLead(chatId: number, who: LeadFrom, lang: Lang, fromP
 export async function onLeadText(chatId: number, who: LeadFrom, lang: Lang, text: string): Promise<boolean> {
   const draft = await takeDraft(who.tgId);
   if (!draft || text.startsWith('/')) return false;
-  await sendLead(chatId, who, lang, draft.area, text);
+  await sendLead(chatId, who, lang, draft.area, draft.region, text);
   return true;
 }
 
@@ -298,24 +270,25 @@ export async function onLeadText(chatId: number, who: LeadFrom, lang: Lang, text
  * false — tavsif kutilmayapti: ovoz odatdagidek Davoga savol bo'lib boradi.
  */
 export async function onLeadVoice(chatId: number, who: LeadFrom, lang: Lang, voice: { file_id: string; duration?: number; mime_type?: string; file_size?: number }): Promise<boolean> {
-  const draft = live(await peekDraft(who.tgId));
+  const seen = await peekState(who.tgId);
+  const draft = live(seen?.draft ?? null);
   if (!draft) return false;
   const t = T[lang];
   // Matnga aylantirib bo'lmadi: kutish bekor bo'lmaydi, muddati yangilanadi — odam yozib yuboradi yoki tugmani bosadi.
   // Holat shu orada o'chgan bo'lsa (bekor qilingan yoki so'rov boshqa xabar bilan ketgan), qayta yoqilmaydi.
-  const keep = async (text: string, cur: LeadDraft | null): Promise<boolean> => {
-    if (!cur) return false;
-    await saveDraft(who.tgId, { area: cur.area, at: Date.now() });
-    await say(chatId, text, { reply_markup: promptKeyboard(lang, cur.area) });
+  const keep = async (text: string, cur: Stored | null): Promise<boolean> => {
+    if (!cur?.draft) return false;
+    await saveDraft(who.tgId, { ...cur.draft, at: Date.now() }); // javobsiz turgan hudud savoli ham joyida qoladi
+    await say(chatId, text, { reply_markup: promptKeyboard(lang, cur.draft.area, !!cur.region) });
     return true;
   };
   // Soniyani yuboruvchi o'zi aytadi: hajm ham tekshiriladi (botdagi ovozli savol bilan bir xil chegara)
   const maxBytes = voiceByteLimit(voice.mime_type);
-  if ((voice.duration ?? 0) > VOICE_MAX_SEC || (voice.file_size ?? 0) > maxBytes) return keep(t.voiceLong, draft);
+  if ((voice.duration ?? 0) > VOICE_MAX_SEC || (voice.file_size ?? 0) > maxBytes) return keep(t.voiceLong, seen);
   const used = await incrementWindow(`botq:leadvoice:${who.tgId}:${toshkentDay()}`, 86_400).catch(() => null);
-  if (used !== null && used > VOICE_DAILY) return keep(t.voiceFail, draft);
+  if (used !== null && used > VOICE_DAILY) return keep(t.voiceFail, seen);
   // Nutqni tanishning kunlik umumiy chegarasi (sayt va bot bilan bitta hisob): tugagan bo'lsa pullik tanish chaqirilmaydi
-  if (!(await budget(who.tgId, 'stt'))) return keep(t.voiceFail, draft);
+  if (!(await budget(who.tgId, 'stt'))) return keep(t.voiceFail, seen);
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   // Yuklab olish va tanish — botdagi ovozli savol bilan bir xil yo'l (./bot-chat.ts); tanish tili — odam botda tanlagan til
   const heard = await attempt('voice', async () => {
@@ -325,11 +298,13 @@ export async function onLeadVoice(chatId: number, who: LeadFrom, lang: Lang, voi
   const text = heard && 'text' in heard ? heard.text.trim() : '';
   if (!text) {
     recordEvent('stt_fail', { detail: 'bot' }).catch(() => {});
-    return keep(t.voiceFail, await peekDraft(who.tgId));
+    return keep(t.voiceFail, await peekState(who.tgId));
   }
-  // Tanish bir necha soniya oladi: shu orada so'rov bekor qilingan yoki boshqa xabar bilan ketgan bo'lsa, ovoz tavsif bo'lmaydi
-  if (!(await takeDraft(who.tgId, Infinity))) return false;
-  await sendLead(chatId, who, lang, draft.area, text, true);
+  // Tanish bir necha soniya oladi: shu orada so'rov bekor qilingan yoki boshqa xabar bilan ketgan bo'lsa, ovoz tavsif bo'lmaydi.
+  // Hudud shu oxirgi o'qishdan olinadi (hisobdagisi): tanish paytida almashtirilgan bo'lsa, so'rov yangi hudud bilan ketadi
+  const taken = await takeDraft(who.tgId, Infinity);
+  if (!taken) return false;
+  await sendLead(chatId, who, lang, draft.area, taken.region, text, true);
   return true;
 }
 
@@ -341,8 +316,60 @@ interface LeadCallback {
   message?: { message_id: number; chat: { id: number } };
 }
 
+type Answer = (text?: string, alert?: boolean) => Promise<unknown>;
+type SetButtons = (rows: unknown[][]) => Promise<void>;
+
 /**
- * So'rov tugmalari: «Yozmasdan yuborish» va «Bekor qilish» (fuqaro), «Qabul qilaman» (advokat), «Yana yuborish» (admin).
+ * Hudud tugmalari. Qaror (bot-lead-region.ts, regionStep) va yozuv bitta tranzaksiyada: tanlov faqat tavsif kutilayotgan paytda va faqat
+ * o'z joyida qabul qilinadi. Eski xabardagi tugma, takroriy bosish va ro'yxatda yo'q hudud hech narsani o'zgartirmaydi, so'rov ham
+ * yaratmaydi — odam o'z tilida qisqa javob oladi. Javob va xabarlar faqat yozuv tasdiqlangandan keyin: ekranda ko'rinadigan hudud —
+ * so'rov aynan u bilan ketadigan hudud.
+ */
+async function onRegionTap(tap: RegionTap, cb: LeadCallback, who: LeadFrom, lang: Lang, answer: Answer, setButtons: SetButtons): Promise<void> {
+  const r = REGION_T[lang];
+  if (tap.kind === 'bad') return void (await answer(r.bad, true));
+  const chatId = cb.message?.chat.id ?? who.tgId;
+  const msgId = cb.message?.message_id;
+  const done = await changeState(who.tgId, (s) => regionStep(tap, s, msgId));
+  // O'qib yoki saqlab bo'lmadi: hech narsa ko'rsatilmaydi, tugmalar joyida qoladi — odam birozdan keyin qayta bosadi
+  if (!done) return void (await answer(T[lang].busy));
+  const step = done.out;
+  if (step.kind === 'stale') {
+    // Tavsif kutilmayapti (so'rov yuborilgan, bekor qilingan yoki muddati o'tgan) yoki tugma boshqa — eski xabarda. Eski oynadagi
+    // «Hududni o'zgartirish» bosilganda uning qolgan tugmalariga tegilmaydi: «Yozmasdan yuborish» hali ham ishlaydi
+    const name = step.region && regionName(step.region, lang);
+    await answer(!name ? r.gone : step.live ? r.chosen(name) : r.old(name), !step.live);
+    if (tap.kind !== 'list') await setButtons([]);
+    return;
+  }
+  await answer();
+  if (step.kind === 'list') {
+    if (step.close !== undefined) {
+      const restore = { chat_id: chatId, message_id: step.close, reply_markup: promptKeyboard(lang, step.area, true) };
+      await tg('editMessageReplyMarkup', restore).catch(() => {});
+    }
+    return setButtons(regionListKeyboard(lang).inline_keyboard);
+  }
+  // Ro'yxat «Hududni o'zgartirish» tugmasi bor oynada ochilgan edi: o'sha tugmalar qaytadi
+  if (step.kind === 'back') return setButtons(promptKeyboard(lang, step.area, true).inline_keyboard);
+  if (step.kind === 'skip') {
+    await setButtons([]);
+    return void (await say(chatId, promptText(lang, step.area, step.region), { reply_markup: promptKeyboard(lang, step.area, !!step.region) }));
+  }
+  const { area, region } = step;
+  // Ro'yxat tavsif oynasining o'zida ochilgan edi: oyna yangi hudud bilan joyiga qaytadi (ro'yxat shu xabarniki bo'lib qoladi — regionStep)
+  if (step.here) {
+    const prompt = { text: promptText(lang, area, region), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: promptKeyboard(lang, area, true) };
+    return void (await tg('editMessageText', { chat_id: chatId, message_id: msgId, ...prompt }).catch(() => {}));
+  }
+  // Savol xabarida tugmalar o'rnida tanlov qoladi, tavsif oynasi esa yangi xabar bo'lib keladi — hudud unda qisqa qator bilan
+  const picked = { text: `${heading(lang, area)}\n\n${r.picked(regionName(region, lang))}`, parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } };
+  if (msgId !== undefined) await tg('editMessageText', { chat_id: chatId, message_id: msgId, ...picked }).catch(() => {});
+  await say(chatId, promptText(lang, area, region, true), { reply_markup: promptKeyboard(lang, area, true) });
+}
+
+/**
+ * So'rov tugmalari: hudud tugmalari, «Yozmasdan yuborish» va «Bekor qilish» (fuqaro), «Qabul qilaman» (advokat), «Yana yuborish» (admin).
  * true — tugma shu yerda ishlandi. Telegram'ga javob ham shu yerda beriladi, chunki u natija matnini ko'rsatadi
  * (bosgan odamning tilida) — shuning uchun bot.ts dagi umumiy bo'sh javobdan oldin chaqiriladi.
  */
@@ -350,7 +377,8 @@ export async function onLeadCallback(cb: LeadCallback, who: LeadFrom, lang: Lang
   const skip = SKIP_RE.exec(cb.data || '');
   const cancel = cb.data === CANCEL;
   const button = LEAD_CB_RE.exec(cb.data || '');
-  if (!skip && !cancel && !button) return false;
+  const tap = regionTap(cb.data);
+  if (!skip && !cancel && !button && !tap) return false;
   const t = T[lang];
   const chatId = cb.message?.chat.id ?? who.tgId;
   const answer = (text?: string, alert = false) => tg('answerCallbackQuery', { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
@@ -358,11 +386,13 @@ export async function onLeadCallback(cb: LeadCallback, who: LeadFrom, lang: Lang
     if (cb.message) await tg('editMessageReplyMarkup', { chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: { inline_keyboard: rows } }).catch(() => {});
   };
 
-  if (skip) {
+  if (tap) {
+    await onRegionTap(tap, cb, who, lang, answer, setButtons);
+  } else if (skip) {
     await answer();
-    await takeDraft(who.tgId);
-    // Yuborilgach tugma olib tashlanadi; yuborib bo'lmagan bo'lsa qoladi — qayta bosish uchun
-    if (await sendLead(chatId, who, lang, areaKey(skip[1]), '')) await setButtons([]);
+    // Yuborilgach tugma olib tashlanadi; yuborib bo'lmagan bo'lsa qoladi — qayta bosish uchun.
+    // Hudud — hisobdagisi, kutishni o'chirgan o'qishning o'zidan: oyna qanchalik eski bo'lmasin, fuqaroning hozirgi tanlovi ishlatiladi
+    if (await sendLead(chatId, who, lang, areaKey(skip[1]), (await takeStored(who.tgId))?.region ?? null, '')) await setButtons([]);
   } else if (cancel) {
     // «Bekor qilindi» faqat haqiqatan kutilayotgan so'rovga aytiladi: allaqachon yuborilgan so'rovni bu tugma qaytarib ololmaydi
     const pending = await takeDraft(who.tgId);

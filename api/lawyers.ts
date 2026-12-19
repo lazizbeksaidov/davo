@@ -4,11 +4,13 @@
 // GET  /api/lawyers?cabinet=1 → advokat kabineti (X-Davo-Session): 401 { error: 'session' } | 403 { error: 'not_lawyer', status } | 200 Cabinet
 //      (profile: verified, hidden — ochiq ro'yxatda ko'rinmaydi, review — admin qarori kutilyapti; tasdiqlanganda fullName, firm, licType, since)
 // POST /api/lawyers (JSON, X-Davo-Session):
-//   { action: 'need', area?, region?, text?, lang? } → { ok: true, sent, again } — fuqaro so'rovi; again — so'rovi allaqachon bor, yangisi yuborilmadi
+//   { action: 'need', area?, region?, text?, lang? } → { ok: true, sent, again } — fuqaro so'rovi; again — so'rovi allaqachon bor, yangisi yuborilmadi.
+//     region kaliti bor bo'lsa — aynan o'sha: LAW_REGIONS dan biri yoki «hudud farqi yo'q» (null, '' va ro'yxatda yo'q qiymat — hududsiz).
+//     Kalitning o'zi yo'q bo'lsa (hudud yubormaydigan eski ilova) — hisobda saqlangan hudud (/api/auth, action: 'region'), u ham bo'lmasa hududsiz
 //   { action: 'take', id } → 200 { result: 'ok', lead } | 409 { result: 'taken' } | 403 { result: 'not_yours' | 'not_lawyer' | 'hidden' } | 404 { result: 'gone' }
 //                            | 429 { result: 'limit' } — advokat bugun kunlik chegaradagi so'rovlarni qabul qilib bo'lgan
 import { asLang } from '../src/domain/lang.js';
-import { LAW_AREAS, lawyerAreaOf, type LawyerCard } from '../src/domain/lawyers.js';
+import { LAW_AREAS, lawyerAreaOf, regionKey, type LawyerCard } from '../src/domain/lawyers.js';
 import { getAccount } from '../src/server/billing.js';
 import { acceptLead, submitLead } from '../src/server/lead-flow.js';
 import { LEAD_TEXT_MAX, cabinetOf, toCabinetLead, type TakeResult } from '../src/server/leads.js';
@@ -119,7 +121,7 @@ interface Body {
 async function need(req: Request, tgId: number, body: Body) {
   if (await limited(req, tgId, { name: 'lead-need-10m', max: 6, windowSec: 600 })) return tooMany();
   // Ism va username so'rovdan emas, hisobdan olinadi: birovning nomidan so'rov yuborib bo'lmaydi
-  const acc = (await getAccount(tgId).catch(() => undefined)) as { name?: string; username?: string | null; langPick?: unknown } | undefined;
+  const acc = (await getAccount(tgId).catch(() => undefined)) as { name?: string; username?: string | null; langPick?: unknown; region?: unknown } | undefined;
   // Ilova yo'nalish kalitini ham, yordamchi aytgan muammo sohasini ham ("qarz", "uy-joy") yuborishi mumkin
   const area = typeof body.area === 'string' ? (Object.hasOwn(LAW_AREAS, body.area) ? body.area : lawyerAreaOf(body.area)) : undefined;
   const r = await submitLead({
@@ -127,7 +129,10 @@ async function need(req: Request, tgId: number, body: Body) {
     name: acc?.name || 'Foydalanuvchi',
     username: acc?.username || null,
     area: area ?? null,
-    region: typeof body.region === 'string' ? body.region : null,
+    // Ilova hududni yuborgan bo'lsa — fuqaro shu so'rov uchun tanlagani: boshqa hudud yoki «farqi yo'q» (null). Saqlangan hudud bu yerda
+    // qo'shilmaydi, aks holda hududi saqlangan odam hech qachon hududsiz so'rov yubora olmasdi. Kalitni umuman yubormaydigan eski ilova —
+    // hisobda saqlangani bilan
+    region: Object.hasOwn(body, 'region') ? regionKey(body.region) : regionKey(acc?.region),
     // Ortiqcha uzun matn shu yerda kesiladi; shaxsiy raqamlarni yashirish va yakuniy uzunlik — so'rov yaratilganda
     text: typeof body.text === 'string' ? body.text.slice(0, LEAD_TEXT_MAX * 4) : '',
     // Til so'rovda kelmasa — odamning o'zi tanlagani (langPick). Hisobdagi `lang` da Telegram ilovasi tilidan qolgan eski qiymat bo'lishi mumkin
