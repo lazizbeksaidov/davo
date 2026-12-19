@@ -27,9 +27,20 @@ const KIND: Record<Action['type'], WorkspaceKind> = {
 export const TATIL_LOCK_SAY = "Ta'til kalkulyatori Davo PRO tarifida ochiladi. Obunani Telegram botda yoqishingiz mumkin.";
 const canUse = (name: string, args: Record<string, unknown>) => !(name === 'open_calculator' && args.id === 'tatil') || !!getAccount()?.pro || !!getAccount()?.admin;
 
-/** Statistikaga: qaysi vosita ochildi */
-const trackAction = (a: Action) =>
-  a.type === 'connect_lawyer' ? track('lawyer_request', a.area) : a.type === 'open_service' ? track('service_open', a.id) : track('tool_open', a.type === 'show_guide' ? 'guide' : a.type === 'check_document' ? 'analysis' : a.id);
+/**
+ * Statistikaga: qaysi vosita ochildi. Agent bitta hisobni to'ldirayotganda vositani har qiymat uchun qayta chaqiradi —
+ * ketma-ket bir xil chaqiruvlar bitta ochilish deb sanaladi.
+ */
+let lastOpened = '';
+const trackAction = (a: Action) => {
+  if (a.type === 'connect_lawyer') return track('lawyer_request', a.area);
+  if (a.type === 'open_service') return track('service_open', a.id);
+  const id = a.type === 'show_guide' ? 'guide' : a.type === 'check_document' ? 'analysis' : a.id;
+  const key = `${a.type}:${a.type === 'show_guide' ? a.question : id}`;
+  if (key === lastOpened) return;
+  lastOpened = key;
+  track('tool_open', id);
+};
 
 /** Jonli suhbat boshlanganda ochiq vosita haqida modelga beriladigan qisqa ma'lumot */
 function openToolContext(ws: Workspace | undefined): string | undefined {

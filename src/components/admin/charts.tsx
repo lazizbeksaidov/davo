@@ -57,8 +57,10 @@ export function DailyColumns({ rows, labels, fmt }: { rows: DayRow[]; labels: Ad
   const last = rows.length - 1;
   const ticks = [max, max / 2, 0].filter((t) => Number.isInteger(t));
   const tip = hover === null ? null : rows[hover];
-  // Chetdagi ustunlarda yozuv ramkadan chiqib ketmasin
-  const tipShift = hover === null ? '-50%' : hover < 2 ? '-12%' : hover > last - 2 ? '-88%' : '-50%';
+  // Yozuv ustun bilan birga siljiydi: chapdagi ustunda chap chetidan, o'ngdagisida o'ng chetidan boshlanadi — grafikdan chiqmaydi
+  const tipAt = hover === null ? 0 : ((hover + 0.5) / rows.length) * 100;
+  // Eng baland va oxirgi ustun yonma-yon bo'lsa, ikki son ustma-ust tushmasin: faqat eng balandi yoziladi
+  const labelled = (i: number) => i === peak || (i === last && Math.abs(last - peak) > 1);
 
   return (
     <figure className="viz-root m-0">
@@ -85,7 +87,7 @@ export function DailyColumns({ rows, labels, fmt }: { rows: DayRow[]; labels: Ad
                 className="relative w-[min(24px,62%)] rounded-t-[4px] bg-[var(--viz-1)] transition-[filter] group-hover:brightness-110 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ink"
                 style={{ height: `${(r.active / max) * 100}%`, minHeight: r.active ? 3 : 0 }}
               >
-                {(i === peak || i === last) && r.active > 0 && hover === null && (
+                {labelled(i) && r.active > 0 && hover === null && (
                   <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-semibold tabular-nums text-ink">{fmt(r.active)}</span>
                 )}
               </div>
@@ -94,16 +96,22 @@ export function DailyColumns({ rows, labels, fmt }: { rows: DayRow[]; labels: Ad
         </div>
         {tip && hover !== null && (
           <div
-            className="pointer-events-none absolute -top-7 z-10 whitespace-nowrap rounded-xl border border-sand bg-paper px-3 py-2 text-sm shadow-lg"
-            style={{ left: `${((hover + 0.5) / rows.length) * 100}%`, transform: `translateX(${tipShift})` }}
+            className="pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-full rounded-xl border border-sand bg-paper px-3 py-2 text-sm shadow-lg"
+            style={{ left: `${tipAt}%`, transform: `translateX(-${tipAt}%)` }}
           >
             <p className="text-xs text-muted">{tip.date}</p>
-            <p>
-              <b className="tabular-nums">{fmt(tip.active)}</b> <span className="text-muted">{labels.active.toLowerCase()}</span>
-              <span className="mx-1.5 text-sand">·</span>
-              <b className="tabular-nums">{fmt(tip.fresh)}</b> <span className="text-muted">{labels.fresh.toLowerCase()}</span>
-              <span className="mx-1.5 text-sand">·</span>
-              <b className="tabular-nums">{fmt(tip.questions)}</b> <span className="text-muted">{labels.questions.toLowerCase()}</span>
+            <p className="flex flex-wrap gap-x-3">
+              {(
+                [
+                  [labels.active, tip.active],
+                  [labels.fresh, tip.fresh],
+                  [labels.questions, tip.questions],
+                ] as const
+              ).map(([k, v]) => (
+                <span key={k}>
+                  <span className="text-muted">{k}:</span> <b className="tabular-nums">{fmt(v)}</b>
+                </span>
+              ))}
             </p>
           </div>
         )}

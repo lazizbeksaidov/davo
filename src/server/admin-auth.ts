@@ -1,15 +1,18 @@
-// Admin panelga kirish. Uch yo'l bor:
+// Admin panelga kirish. Ikki yo'l bor va ikkalasi ham bir xil qisqa sessiya beradi (12 soat, brauzerda faqat shu oynada turadi):
 //   1) login va parol — parol serverda faqat scrypt xeshi ko'rinishida turadi (ADMIN_PASS), uni scripts/set-admin-login.mjs yozadi;
-//   2) Telegram'dagi admin sessiyasi — botdagi «To'liq panel» tugmasi Mini App ichida parolsiz ochadi;
-//   3) eski ADMIN_TOKEN sarlavhasi (skriptlar uchun).
-import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
+//   2) Telegram — botdagi «To'liq panel» tugmasi Mini App'ni ochadi; uning yangi imzolangan ma'lumoti (initData) sessiyaga almashtiriladi.
+// Saytdagi oddiy 30 kunlik foydalanuvchi sessiyasi panelni OCHMAYDI: taqdimot kompyuterida saytga Telegram orqali
+// kirilgan bo'lsa ham /admin parol so'raydi.
+import { createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 import { adminIds } from './billing.js';
 import { clientIp } from './ratelimit.js';
 import { incrementWindow } from './store.js';
-import { safeEq, verifySession } from './telegram.js';
+import { safeEq, verifyInitData } from './telegram.js';
 
-/** Parol sessiyasi 12 soat yashaydi: taqdimot kuni bir marta kirish yetadi, unutilgan oynada esa abadiy qolmaydi */
+/** Sessiya 12 soat yashaydi: taqdimot kuni bir marta kirish yetadi, unutilgan oynada esa abadiy qolmaydi */
 const TTL_MS = 12 * 3_600_000;
+/** Mini App ma'lumoti shuncha vaqt ichida almashtirilishi kerak: eski nusxasi qo'lga tushsa ham yaramaydi */
+const INIT_MAX_AGE_SEC = 3600;
 export const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 } as const;
 
 /** ADMIN_PASS formati: scrypt:<tuz, base64url>:<xesh, base64url> ($ belgisi yo'q — .env o'quvchilar uni o'zgaruvchi deb ochib yubormasin) */
@@ -37,10 +40,15 @@ export function checkLogin(login: unknown, password: unknown): boolean {
   return passOk && loginOk;
 }
 
-/** Sessiya kaliti parol xeshidan olinadi: parol almashtirilsa, eski sessiyalar o'zi bekor bo'ladi */
+/**
+ * Sessiya kaliti ikki sirdan olinadi: bot tokeni va parol xeshi. Faqat xeshni bilgan odam sessiya yasay olmaydi,
+ * parol almashtirilsa esa eski sessiyalar o'zi bekor bo'ladi. Parol o'rnatilmagan bo'lsa ham Telegram orqali kirish ishlaydi.
+ */
 const key = () => {
-  const s = stored();
-  return s ? createHmac('sha256', s.hash).update('davo-admin-session:v1').digest() : null;
+  const token = process.env.TELEGRAM_BOT_TOKEN || '';
+  if (!token) return null;
+  const secret = createHash('sha256').update(token + ':davo-admin-session').digest();
+  return createHmac('sha256', secret).update('v1:' + (stored()?.hash.toString('base64url') ?? 'no-password')).digest();
 };
 const sign = (k: Buffer, exp: number) => createHmac('sha256', k).update(`a1.${exp}`).digest('base64url');
 
@@ -57,33 +65,58 @@ export function verifyAdminSession(session: unknown, nowMs = Date.now()): boolea
   const m = /^a1\.(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(session);
   if (!m) return false;
   const exp = Number(m[1]);
-  return exp * 1000 > nowMs && safeEq(m[2], sign(k, exp));
+  // Muddat ham tekshiriladi: imzo to'g'ri bo'lsa ham 12 soatdan uzoq sessiya qabul qilinmaydi
+  return exp * 1000 > nowMs && exp * 1000 <= nowMs + TTL_MS + 60_000 && safeEq(m[2], sign(k, exp));
 }
-
-/** So'rov admin nomidan kelganmi */
-export async function isAdminRequest(req: Request): Promise<boolean> {
-  if (verifyAdminSession(req.headers.get('x-admin-session'))) return true;
-  const token = process.env.ADMIN_TOKEN || '';
-  const given = req.headers.get('x-admin-token') || '';
-  if (token && given && safeEq(given, token)) return true;
-  const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
-  return !!tgId && (await adminIds().catch(() => [] as number[])).includes(tgId);
-}
-
-export const LOGIN_LIMIT = { perIp10m: 6, allPerHour: 200 } as const;
 
 /**
- * Parol terib ko'rishlar soni chegarasi. Hisob bazada (barcha serverlar uchun umumiy): bitta manzildan 10 daqiqada 6 ta,
- * hamma manzillardan jami soatiga 200 ta. Baza javob bermasa — rad etiladi (kirish eshigi ochiq qolmasin);
- * Telegram orqali kirish bundan mustasno ishlayveradi.
+ * Mini App'dan kelgan ma'lumot: ok — haqiqiy, yangi va admin nomidan; bad — imzo noto'g'ri;
+ * stale — imzo to'g'ri, lekin eskirgan (oynani botdan qayta ochish kerak); not_admin — bu odam admin emas.
+ */
+export async function adminFromInitData(initData: unknown, nowMs = Date.now()): Promise<'ok' | 'bad' | 'stale' | 'not_admin'> {
+  if (typeof initData !== 'string') return 'bad';
+  const authDate = Number(new URLSearchParams(initData).get('auth_date'));
+  if (!Number.isFinite(authDate) || authDate <= 0) return 'bad';
+  // Imzo o'z vaqtiga nisbatan tekshiriladi, yoshi esa pastda alohida: eskirgan ma'lumotga aniq javob berish uchun
+  const user = verifyInitData(initData, authDate * 1000);
+  if (!user) return 'bad';
+  const age = nowMs / 1000 - authDate;
+  if (age < -60 || age > INIT_MAX_AGE_SEC) return 'stale';
+  return (await adminIds().catch(() => [] as number[])).includes(user.id) ? 'ok' : 'not_admin';
+}
+
+export const LOGIN_LIMIT = { perIp10m: 20, allPerHour: 300 } as const;
+
+/** Chegaradan oshgan manzil yoki umumiy chegara shu serverda eslab qolinadi: keyingi urinishlar bazaga bormaydi */
+const blocked = new Map<string, number>();
+
+/**
+ * Parol terib ko'rishlar soni chegarasi. Hisob bazada (barcha serverlar uchun umumiy): bitta manzildan 10 daqiqada 20 ta,
+ * hamma manzillardan jami soatiga 300 ta. Manzil chegarasidan oshgan so'rov umumiy hisobga qo'shilmaydi — bitta odam
+ * hammaga kirishni yopib qo'ya olmaydi. Baza javob bermasa rad etiladi (kirish eshigi ochiq qolmasin).
+ * Bitta Wi-Fi'dagi odamlar manzilni bo'lishadi: kimdir chegarani to'ldirsa, parol bilan kirish 10 daqiqaga yopiladi —
+ * shunda ham Telegram orqali kirish ishlayveradi.
  */
 export async function loginAllowed(req: Request, now = Date.now()): Promise<boolean> {
+  const ip = clientIp(req).replace(/[^0-9a-f:.]/gi, '_');
+  const ipBucket = Math.floor(now / 600_000);
+  const hourBucket = Math.floor(now / 3_600_000);
+  const ipKey = `adm-login:${ip}:${ipBucket}`;
+  const allKey = `adm-login-all:${hourBucket}`;
+  if ((blocked.get(ipKey) ?? 0) > now || (blocked.get(allKey) ?? 0) > now) return false;
+  if (blocked.size > 5000) blocked.clear();
   try {
-    const ip = clientIp(req).replace(/[^0-9a-f:.]/gi, '_');
-    const mine = await incrementWindow(`adm-login:${ip}:${Math.floor(now / 600_000)}`, 600);
-    const all = await incrementWindow(`adm-login-all:${Math.floor(now / 3_600_000)}`, 3600);
-    return mine !== null && all !== null && mine <= LOGIN_LIMIT.perIp10m && all <= LOGIN_LIMIT.allPerHour;
+    const mine = await incrementWindow(ipKey, 600);
+    if (mine === null) return false;
+    if (mine > LOGIN_LIMIT.perIp10m) return blocked.set(ipKey, (ipBucket + 1) * 600_000), false;
+    const all = await incrementWindow(allKey, 3600);
+    if (all === null) return false;
+    if (all > LOGIN_LIMIT.allPerHour) return blocked.set(allKey, (hourBucket + 1) * 3_600_000), false;
+    return true;
   } catch {
     return false;
   }
 }
+
+/** Sinovlar uchun: xotiradagi bloklarni tozalaydi */
+export const resetLoginBlocks = () => blocked.clear();

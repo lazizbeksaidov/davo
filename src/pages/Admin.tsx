@@ -1,12 +1,14 @@
 // /admin — jonli statistika paneli. Kirish: login va parol, yoki Telegram'dagi admin (botdagi «To'liq panel» tugmasi
-// panelni Mini App ichida parolsiz ochadi). Sonlar botdagi «Statistika» ekrani bilan bitta manbadan keladi.
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LogOut, Moon, Presentation, RefreshCw, Sun } from 'lucide-react';
-import { loginFromMiniApp, useAccount } from '../account';
+// panelni Mini App ichida parolsiz ochadi). Ikkala yo'l ham bir xil 12 soatlik sessiya beradi; saytdagi oddiy
+// Telegram kirishi panelni ochmaydi. Sonlar botdagi «Statistika» ekrani bilan bitta manbadan keladi.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoaderCircle, LogOut, Moon, Presentation, RefreshCw, Sun } from 'lucide-react';
+import { loginFromMiniApp } from '../account';
 import { DailyColumns, RankedBars, StatTile, type DayRow } from '../components/admin/charts';
 import { LoginForm } from '../components/admin/login';
 import { PaymentsTable, UsersTable, type AccountRow, type PaymentRow } from '../components/admin/tables';
 import { ADMIN_TEXT, type AdminText } from '../components/admin/text';
+import { t as tr } from '../i18n';
 import { LANG_LABEL, nextLang, useLang } from '../lang';
 import { toggleTheme, useTheme } from '../theme';
 
@@ -22,21 +24,33 @@ interface Report {
   at: number;
   users: { telegram: number; today: number; yesterday: number; bot: number; miniapp: number; site: number; browsers: number; browsersToday: number; activeToday: number };
   activity: { today: Counts; yesterday: Counts; days14: Counts };
-  money: { subscribers: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
+  money: { payers: number; proActive: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
   lawyers: { approved: number; pending: number; requests: number };
   referrals: number;
   topTools: { id: string; title: string; n: number }[];
 }
 interface Stats {
   enabled: boolean;
-  days: { date: string; voiceSec: number; newUsers: number; activeUsers: number; events: Record<string, number> }[];
+  days: { date: string; voiceSec: number; newUsers: number; activeUsers: number; questions: number; tools: number }[];
   registered: number;
-  accounts: AccountRow[];
+  /** Jadvallar faqat to'liq javobda keladi; avtomatik yangilanishda oldingisi joyida qoladi */
+  accounts?: AccountRow[];
   billing?: { recent: PaymentRow[] };
   report?: Report;
 }
 
-const PASS_KEY = 'davo_admin_s';
+const SESSION_KEY = 'davo_admin_s';
+/** Avtomatik yangilanish oralig'i. Server javobni 30 soniya saqlaydi, yengil so'rov jadvallarni qayta o'qimaydi: baza limiti tejaladi */
+const REFRESH_MS = 60_000;
+/** Telegram Mini App ichida ochilgan bo'lsa — uning imzolangan ma'lumoti (manzilning # qismida keladi) */
+const initDataFromHash = () => {
+  try {
+    return new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
+  } catch {
+    return '';
+  }
+};
+type Notice = 'expired' | 'notAdmin' | 'reopen' | '';
 const PRESENT_KEY = 'davo_admin_present';
 const read = (k: string) => {
   try {
@@ -58,96 +72,137 @@ export default function Admin() {
   const lang = useLang();
   const T = ADMIN_TEXT[lang];
   const theme = useTheme();
-  const account = useAccount();
-  const [pass, setPass] = useState(() => read(PASS_KEY) || '');
-  const [tgDenied, setTgDenied] = useState(false);
-  const [notice, setNotice] = useState<'expired' | 'notAdmin' | ''>('');
+  const [session, setSession] = useState(() => read(SESSION_KEY) || '');
+  const initData = useRef(initDataFromHash());
+  // Telegram ichida birinchi ochilishda parol oynasi emas, kutish belgisi ko'rinadi
+  const [tgBusy, setTgBusy] = useState(() => !read(SESSION_KEY) && !!initData.current);
+  const [notice, setNotice] = useState<Notice>('');
   const [stats, setStats] = useState<Stats>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadedAt, setLoadedAt] = useState(0);
-  // Taqdimot rejimi boshida yoqiq: panel ekranga chiqarilganda ismlar ko'rinib qolmasin
+  // Taqdimot rejimi boshida yoqiq: panel ekranga chiqarilganda ismlar ko'rinib qolmasin (ular serverning o'zida yashiriladi)
   const [present, setPresent] = useState(() => read(PRESENT_KEY) !== '0');
+  const seq = useRef(0);
+  const inFlight = useRef(0);
+  const lastLoad = useRef(0);
 
-  useEffect(() => {
-    void loginFromMiniApp();
+  const signIn = useCallback((s: string) => {
+    write(SESSION_KEY, s);
+    setNotice('');
+    setSession(s);
   }, []);
 
-  const tgSession = account?.session && !tgDenied ? account.session : '';
-  const authed = !!pass || !!tgSession;
-
-  const load = useCallback(async () => {
-    const headers: Record<string, string> | null = pass ? { 'X-Admin-Session': pass } : tgSession ? { 'X-Davo-Session': tgSession } : null;
-    if (!headers) return;
-    setLoading(true);
+  /** Telegram ichida: botdagi tugma ochgan oynaning ma'lumotini 12 soatlik sessiyaga almashtiradi */
+  const exchange = useCallback(async (): Promise<boolean> => {
+    if (!initData.current) return false;
+    setTgBusy(true);
     try {
-      const res = await fetch('/api/stats', { headers });
-      if (res.status === 401) {
-        if (pass) {
-          write(PASS_KEY, null);
-          setPass('');
-          setNotice('expired');
-        } else {
-          setTgDenied(true);
-          setNotice('notAdmin');
-        }
-        setStats(undefined);
-        return;
+      const res = await fetch('/api/stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: initData.current }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && typeof j.session === 'string') {
+        signIn(j.session);
+        return true;
       }
-      if (!res.ok) throw new Error(String(res.status));
-      setStats(await res.json());
-      setLoadedAt(Date.now());
-      setError('');
-    } catch (e) {
-      setError(String((e as Error).message || 'net'));
+      if (res.status === 401 || res.status === 403) {
+        initData.current = ''; // shu ma'lumot endi yaramaydi: qayta-qayta yuborilmaydi
+        setNotice(res.status === 403 ? 'notAdmin' : 'reopen');
+      }
+      return false;
+    } catch {
+      return false;
     } finally {
-      setLoading(false);
+      setTgBusy(false);
     }
-  }, [pass, tgSession]);
+  }, [signIn]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-  // Jonli ko'rinish: oyna ochiq turganda har 30 soniyada yangilanadi (eski sonlar joyida turadi, sakramaydi)
+    void loginFromMiniApp(); // Mini App oynasini sozlaydi (katta oyna, ranglar)
+    if (!read(SESSION_KEY)) void exchange();
+  }, [exchange]);
+
+  /** full — jadvallar bilan; light — faqat sonlar (avtomatik yangilanish); fresh — server keshini chetlab («Yangilash») */
+  const load = useCallback(
+    async (mode: 'full' | 'light' | 'fresh' = 'full') => {
+      if (!session) return;
+      const mine = ++seq.current;
+      inFlight.current++;
+      setLoading(true);
+      try {
+        const q = new URLSearchParams({ present: present ? '1' : '0' });
+        if (mode === 'light') q.set('rows', '0');
+        if (mode === 'fresh') q.set('fresh', '1');
+        const res = await fetch(`/api/stats?${q}`, { headers: { 'X-Admin-Session': session } });
+        if (mine !== seq.current) return; // yangiroq so'rov ketgan: eski javob ustiga yozilmaydi
+        if (res.status === 401) {
+          write(SESSION_KEY, null);
+          setSession('');
+          setStats(undefined);
+          // Telegram ichida sessiya jimgina yangilanadi; bo'lmasa login va parol so'raladi
+          if (!(await exchange())) setNotice((n) => n || 'expired');
+          return;
+        }
+        if (!res.ok) throw new Error(String(res.status));
+        const next = (await res.json()) as Stats;
+        setStats((old) => (next.accounts ? next : { ...next, accounts: old?.accounts, billing: old?.billing }));
+        lastLoad.current = Date.now();
+        setLoadedAt(lastLoad.current);
+        setError('');
+      } catch (e) {
+        if (mine === seq.current) setError(String((e as Error).message || 'net'));
+      } finally {
+        inFlight.current--;
+        if (mine === seq.current) setLoading(false);
+      }
+    },
+    [session, present, exchange],
+  );
+
+  // Kirilganda va taqdimot rejimi almashganda to'liq yuklanadi (ochiq ismlar faqat serverdan so'ralganda keladi)
   useEffect(() => {
-    if (!authed) return;
-    const id = setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
-    return () => clearInterval(id);
-  }, [authed, load]);
+    void load('full');
+  }, [load]);
+  // Jonli ko'rinish: oyna ko'rinib turganda daqiqada bir marta yengil yangilanish (eski sonlar joyida turadi, sakramaydi)
+  useEffect(() => {
+    if (!session) return;
+    const tick = () => document.visibilityState === 'visible' && !inFlight.current && Date.now() - lastLoad.current >= REFRESH_MS - 1000 && void load('light');
+    const id = setInterval(tick, REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [session, load]);
 
   const nf = useMemo(() => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ru-RU'), [lang]);
   const fmt = useCallback((n: number) => nf.format(Math.round(n)), [nf]);
-  const when = useCallback((t: number) => (t ? new Date(t).toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'), [lang]);
+  const when = useCallback((ms: number) => (ms ? new Date(ms).toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'), [lang]);
 
   const rows: DayRow[] = useMemo(
     () =>
-      [...(stats?.days ?? [])].reverse().map((d) => {
-        const e = d.events || {};
-        return {
-          date: `${d.date.slice(8, 10)}.${d.date.slice(5, 7)}`,
-          active: d.activeUsers || 0,
-          fresh: d.newUsers || 0,
-          questions: (e.message_text || 0) + (e.message_voice || 0) + (e.bot_text || 0) + (e.bot_voice || 0),
-          tools: e.tool_open || 0,
-          voiceMin: Math.round((d.voiceSec || 0) / 60),
-        };
-      }),
+      [...(stats?.days ?? [])].reverse().map((d) => ({
+        date: `${d.date.slice(8, 10)}.${d.date.slice(5, 7)}`,
+        active: d.activeUsers || 0,
+        fresh: d.newUsers || 0,
+        questions: d.questions || 0,
+        tools: d.tools || 0,
+        voiceMin: Math.round((d.voiceSec || 0) / 60),
+      })),
     [stats],
   );
 
-  if (!authed)
+  if (!session)
     return (
       <Shell>
         <TopBar T={T} lang={lang} theme={theme} />
-        <LoginForm
-          text={T.login}
-          notice={notice ? T.login[notice] : undefined}
-          onDone={(session) => {
-            write(PASS_KEY, session);
-            setNotice('');
-            setPass(session);
-          }}
-        />
+        {tgBusy ? (
+          <p className="mt-24 flex items-center justify-center gap-3 text-lg text-muted" role="status">
+            <LoaderCircle className="h-6 w-6 motion-safe:animate-spin" aria-hidden />
+            {T.login.opening}
+          </p>
+        ) : (
+          <LoginForm text={T.login} notice={notice ? T.login[notice] : undefined} onDone={signIn} />
+        )}
       </Shell>
     );
 
@@ -168,21 +223,22 @@ export default function Admin() {
         <IconButton label={T.present} pressed={present} onClick={() => setPresent((p) => (write(PRESENT_KEY, p ? '0' : '1'), !p))}>
           <Presentation className="h-5 w-5" aria-hidden />
         </IconButton>
-        <IconButton label={T.refresh} onClick={() => void load()}>
+        <IconButton label={T.refresh} disabled={loading} onClick={() => void load('fresh')}>
           <RefreshCw className={`h-5 w-5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden />
         </IconButton>
-        {pass && (
-          <IconButton
-            label={T.logout}
-            onClick={() => {
-              write(PASS_KEY, null);
-              setPass('');
-              setStats(undefined);
-            }}
-          >
-            <LogOut className="h-5 w-5" aria-hidden />
-          </IconButton>
-        )}
+        <IconButton
+          label={T.logout}
+          onClick={() => {
+            // Chiqilgach shu oynada Telegram orqali ham qayta kirilmaydi: panel faqat yangi kirish bilan ochiladi
+            initData.current = '';
+            write(SESSION_KEY, null);
+            setNotice('');
+            setStats(undefined);
+            setSession('');
+          }}
+        >
+          <LogOut className="h-5 w-5" aria-hidden />
+        </IconButton>
       </TopBar>
 
       <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -246,7 +302,7 @@ export default function Admin() {
             </section>
             <section className="card p-5">
               <h2 className="mb-3 text-lg font-bold">{T.tools.title}</h2>
-              <RankedBars rows={r.topTools.map((t) => ({ label: t.title, value: t.n }))} fmt={fmt} empty={T.tools.empty} />
+              <RankedBars rows={r.topTools.map((x) => ({ label: tr(x.title), value: x.n }))} fmt={fmt} empty={T.tools.empty} />
             </section>
           </div>
 
@@ -262,7 +318,8 @@ export default function Admin() {
             <Facts
               title={T.money.title}
               rows={[
-                [T.money.subscribers, fmt(r.money.subscribers)],
+                [T.money.payers, fmt(r.money.payers)],
+                [T.money.proActive, fmt(r.money.proActive)],
                 [T.money.pending, fmt(r.money.pending)],
                 [T.money.revenue, money(r.money.revenue14d)],
                 [T.money.referrals, fmt(r.referrals)],
@@ -294,14 +351,15 @@ function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
   );
 }
 
-function IconButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
+function IconButton({ label, pressed, disabled, onClick, children }: { label: string; pressed?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => !disabled && onClick()}
       aria-label={label}
       title={label}
       aria-pressed={pressed}
+      aria-disabled={disabled || undefined}
       className={`grid h-11 w-11 shrink-0 place-items-center rounded-full font-semibold transition ${pressed ? 'bg-deep text-white' : 'glass hover:bg-sand'}`}
     >
       {children}

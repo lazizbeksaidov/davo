@@ -498,6 +498,21 @@ describe('bot oqimi', () => {
     expect(sent.some((x) => x.method === 'sendMessage')).toBe(false);
   });
 
+  it('statistika: sonlar o‘zgarmagan bo‘lsa «Yangilash» ikkinchi xabar yubormaydi', async () => {
+    const { tg } = await import('../src/server/telegram');
+    vi.mocked(tg).mockImplementation(async (method: string, body: any) => {
+      sent.push({ method, body });
+      return method === 'editMessageText' ? { ok: false, description: 'Bad Request: message is not modified' } : { ok: true };
+    });
+    try {
+      await handleUpdate(cb('adm:stats:r', { id: 900, first_name: 'Admin' }));
+      expect(sent.some((x) => x.method === 'editMessageText')).toBe(true);
+      expect(sent.some((x) => x.method === 'sendMessage')).toBe(false);
+    } finally {
+      vi.mocked(tg).mockImplementation(async (method: string, body: any) => (sent.push({ method, body }), { ok: true }));
+    }
+  });
+
   it('statistika: baza javob bermasa tushunarli xabar chiqadi', async () => {
     statsCalls.fail = true;
     await handleUpdate(msg({ text: '/statistika' }, { id: 900, first_name: 'Admin' }));

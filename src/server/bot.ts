@@ -413,7 +413,8 @@ async function showStats(chatId: number, editId?: number) {
   const reply_markup = { inline_keyboard: [[{ text: '🔄 Yangilash', callback_data: 'adm:stats:r' }], [PANEL_BUTTON]] };
   if (editId) {
     const r = await tg('editMessageText', { chat_id: chatId, message_id: editId, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup });
-    if (r.ok) return r;
+    // Sonlar o'zgarmagan bo'lsa Telegram «o'zgarmadi» deydi — bu xato emas, yangi xabar kerak emas
+    if (r.ok || /not modified/i.test(r.description || '')) return r;
   }
   return say(chatId, text, { reply_markup });
 }

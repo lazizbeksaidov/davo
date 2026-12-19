@@ -20,9 +20,10 @@ export function LoginForm({ text, notice, onDone }: { text: AdminText['login']; 
       const res = await fetch('/api/stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: login.trim(), password }) });
       const j = await res.json().catch(() => ({}));
       if (res.ok && typeof j.session === 'string') return onDone(j.session);
-      setError(res.status === 429 ? text.many : res.status === 503 ? text.notConfigured : text.bad);
+      // Faqat server «juftlik noto'g'ri» degandagina shunday yoziladi; ulanish yoki server xatosi parol xatosi emas
+      setError(res.status === 429 ? text.many : j.error === 'not_configured' ? text.notConfigured : res.status === 401 || res.status === 400 ? text.bad : text.network);
     } catch {
-      setError(text.bad);
+      setError(text.network);
     } finally {
       setBusy(false);
     }

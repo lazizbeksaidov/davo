@@ -22,7 +22,7 @@ export async function getDb(): Promise<Firestore | null> {
 
 export const storeEnabled = async () => !!(await getDb());
 
-export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail', 'live_start', 'live_limit', 'sub_interest', 'payment', 'bot_text', 'bot_voice', 'guide', 'guide_fail', 'onboard', 'analyze', 'analyze_fail', 'lawyer_lead', 'referral'] as const;
+export const EVENT_TYPES = ['visit', 'message_text', 'message_voice', 'tool_open', 'doc_download', 'doc_print', 'service_open', 'lawyer_request', 'agent_request', 'agent_fallback', 'rate_limited', 'signup', 'login', 'doc_telegram', 'bot_start', 'stt_fail', 'live_start', 'live_limit', 'sub_interest', 'payment', 'bot_text', 'bot_voice', 'guide', 'guide_fail', 'onboard', 'analyze', 'analyze_fail', 'lawyer_lead', 'referral', 'lab'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 const day = (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10); // Toshkent vaqti
@@ -77,9 +77,13 @@ export async function upsertAccount(u: { id: number; first_name?: string; last_n
   return d.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const isNew = !snap.exists;
-    const data: Record<string, unknown> = { id: u.id, name, username: u.username || null, lastSeen: Date.now(), lastSource: source };
+    // Hisob boshqa yozuv bilan (faollik hisoblagichi, toifa) yaratilib qolgan bo'lsa ham birinchi kirish vaqti va joyi yoziladi
+    const blank = !isNew && typeof snap.get('firstSeen') !== 'number';
+    // `seen` — odam shu joydan kamida bir marta kirgan (bot, Mini App, sayt); `source` — birinchi kirgan joyi
+    const data: Record<string, unknown> = { id: u.id, name, username: u.username || null, lastSeen: Date.now(), lastSource: source, seen: { [source]: true } };
     if (uid && /^[a-z0-9-]{8,64}$/i.test(uid)) data.uid = uid;
     if (isNew) Object.assign(data, { firstSeen: Date.now(), firstDay: day(), source, events: 0 });
+    else if (blank) Object.assign(data, { firstSeen: Date.now(), firstDay: day(), source });
     tx.set(ref, data, { merge: true });
     tx.set(d.doc(`daily/${day()}`), { date: day(), events: { [isNew ? 'signup' : 'login']: FieldValue.increment(1) } }, { merge: true });
     return { isNew };
@@ -127,26 +131,52 @@ export async function incrementWindow(key: string, windowSec: number): Promise<n
 export interface Stats {
   enabled: boolean;
   totalUsers: number;
-  days: { date: string; newUsers: number; activeUsers: number; voiceSec: number; events: Record<string, number> }[];
+  /** `liveVoice` — message_voice hodisasining «jonli suhbat boshlandi» belgisi bilan kelgan qismi (bu savol emas) */
+  days: { date: string; newUsers: number; activeUsers: number; voiceSec: number; events: Record<string, number>; liveVoice?: number }[];
   tools: Record<string, number>;
   registered: number;
   accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number; wantsPro: boolean; plan: string | null }[];
 }
 
-export async function readStats(lastDays = 14): Promise<Stats> {
+/** O'tgan kunlar o'zgarmaydi: ularning hujjati va faollar soni shu server xotirasida saqlanadi, bazadan qayta o'qilmaydi */
+const pastDays = new Map<string, { day: Stats['days'][number]; tools: Record<string, number> }>();
+
+/**
+ * Statistika. Bepul rejada baza kuniga 50 ming o'qish beradi, shuning uchun o'qishlar tejaladi:
+ * o'tgan kunlar xotiradan olinadi, hisoblar ro'yxati esa cheklangan (`accounts: 0` — umuman o'qilmaydi, bot uchun).
+ */
+export async function readStats(lastDays = 14, opts: { accounts?: number } = {}): Promise<Stats> {
   const d = await getDb();
   if (!d) return { enabled: false, totalUsers: 0, days: [], tools: {}, registered: 0, accounts: [] };
+  const limit = opts.accounts ?? 50;
+  const today = day();
   const dates = Array.from({ length: lastDays }, (_, i) => day(Date.now() - i * 86_400_000));
-  const [total, ...docs] = await Promise.all([d.collection('users').count().get(), ...dates.map((dt) => d.doc(`daily/${dt}`).get())]);
-  const actives = await Promise.all(dates.map((dt) => d.collection(`daily/${dt}/active`).count().get()));
-  const tools: Record<string, number> = {};
-  const days = docs.map((snap, i) => {
-    const data = (snap.data() || {}) as { newUsers?: number; voiceSec?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
-    for (const [k, v] of Object.entries(data.details?.tool_open || {})) tools[k] = (tools[k] || 0) + v;
-    return { date: dates[i], newUsers: data.newUsers || 0, activeUsers: actives[i].data().count, voiceSec: Math.max(0, data.voiceSec || 0), events: data.events || {} };
+  const fresh = dates.filter((dt) => dt === today || !pastDays.has(dt));
+  const [total, registered, accSnap, docs, actives] = await Promise.all([
+    d.collection('users').count().get(),
+    d.collection('accounts').count().get(),
+    limit > 0 ? d.collection('accounts').orderBy('firstSeen', 'desc').limit(limit).get() : null,
+    Promise.all(fresh.map((dt) => d.doc(`daily/${dt}`).get())),
+    Promise.all(fresh.map((dt) => d.collection(`daily/${dt}/active`).count().get())),
+  ]);
+  const loaded = new Map<string, { day: Stats['days'][number]; tools: Record<string, number> }>();
+  fresh.forEach((dt, i) => {
+    const data = (docs[i].data() || {}) as { newUsers?: number; voiceSec?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
+    const entry = {
+      day: { date: dt, newUsers: data.newUsers || 0, activeUsers: actives[i].data().count, voiceSec: Math.max(0, data.voiceSec || 0), events: data.events || {}, liveVoice: data.details?.message_voice?.live || 0 },
+      tools: { ...(data.details?.tool_open || {}) },
+    };
+    loaded.set(dt, entry);
+    if (dt !== today) pastDays.set(dt, entry);
   });
-  const [registered, accSnap] = await Promise.all([d.collection('accounts').count().get(), d.collection('accounts').orderBy('firstSeen', 'desc').limit(200).get()]);
-  const accounts = accSnap.docs.map((a) => {
+  if (pastDays.size > 60) for (const k of [...pastDays.keys()].slice(0, pastDays.size - 60)) pastDays.delete(k);
+  const tools: Record<string, number> = {};
+  const days = dates.map((dt) => {
+    const entry = loaded.get(dt) ?? pastDays.get(dt)!;
+    for (const [k, v] of Object.entries(entry.tools)) tools[k] = (tools[k] || 0) + v;
+    return entry.day;
+  });
+  const accounts = (accSnap?.docs ?? []).map((a) => {
     const x = a.data();
     return { id: x.id as number, name: (x.name as string) || '', username: (x.username as string) || null, source: (x.source as string) || '', firstSeen: (x.firstSeen as number) || 0, lastSeen: (x.lastSeen as number) || 0, events: (x.events as number) || 0, wantsPro: !!x.wantsPro, plan: (x.plan as string) || null };
   });

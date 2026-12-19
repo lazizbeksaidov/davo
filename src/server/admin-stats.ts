@@ -8,7 +8,7 @@ import { getDb, readStats, toshkentDay, type Stats } from './store.js';
 export interface Counts {
   /** Foydalanuvchi bergan savollar: saytda va botda, yozma va ovozli */
   questions: number;
-  /** Ochilgan kalkulyator va arizalar */
+  /** Ochilgan vositalar: kalkulyator, ariza, hujjat tahlili oynasi, qo'llanma (botdagi hisob-kitoblar kirmaydi) */
   tools: number;
   /** Yuklab olingan, chop etilgan yoki Telegram'ga yuborilgan hujjatlar */
   documents: number;
@@ -26,6 +26,7 @@ export interface AdminReport {
     telegram: number;
     today: number;
     yesterday: number;
+    /** Shu joydan kamida bir marta kirgan hisoblar: bot, Mini App, sayt. Bir odam bir nechtasida sanalishi mumkin */
     bot: number;
     miniapp: number;
     site: number;
@@ -35,7 +36,17 @@ export interface AdminReport {
     activeToday: number;
   };
   activity: { today: Counts; yesterday: Counts; days14: Counts };
-  money: { subscribers: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
+  money: {
+    /** Kamida bir marta to'lagan foydalanuvchilar */
+    payers: number;
+    /** PRO hozir faol hisoblar: to'laganlar va advokatlarga berilgan bepul oy */
+    proActive: number;
+    pending: number;
+    paid14d: number;
+    revenue14d: number;
+    /** Tasdiqlangan to'lovlar soni (hamma vaqt uchun) */
+    paidTotal: number;
+  };
   lawyers: { approved: number; pending: number; requests: number };
   referrals: number;
   topTools: { id: string; title: string; n: number }[];
@@ -48,6 +59,7 @@ export interface Tally {
   bot: number;
   miniapp: number;
   site: number;
+  payers: number;
   paidTotal: number;
   lawApproved: number;
   lawPending: number;
@@ -62,10 +74,13 @@ export const dayStart = (day: string) => Date.parse(`${day}T00:00:00+05:00`);
 type Day = Stats['days'][number];
 const ev = (d: Day | undefined, k: string) => d?.events?.[k] || 0;
 
+/** Bir kundagi savollar: ilova va botdagi matnli hamda ovozli savollar. Jonli suhbatni boshlash savol emas — u alohida qatorda */
+export const questionsOf = (d: Day | undefined) => ev(d, 'message_text') + Math.max(0, ev(d, 'message_voice') - (d?.liveVoice || 0)) + ev(d, 'bot_text') + ev(d, 'bot_voice');
+
 export function countsOf(days: (Day | undefined)[]): Counts {
   const sum = (f: (d: Day | undefined) => number) => days.reduce((a, d) => a + f(d), 0);
   return {
-    questions: sum((d) => ev(d, 'message_text') + ev(d, 'message_voice') + ev(d, 'bot_text') + ev(d, 'bot_voice')),
+    questions: sum(questionsOf),
     tools: sum((d) => ev(d, 'tool_open')),
     documents: sum((d) => ev(d, 'doc_download') + ev(d, 'doc_print') + ev(d, 'doc_telegram')),
     analyses: sum((d) => ev(d, 'analyze')),
@@ -74,8 +89,9 @@ export function countsOf(days: (Day | undefined)[]): Counts {
   };
 }
 
-const TOOL_TITLES: Record<string, string> = { analysis: 'Hujjat tahlili' };
-const toolTitle = (id: string) => (Object.hasOwn(CALCULATORS, id) ? CALCULATORS[id].title : Object.hasOwn(DOCUMENTS, id) ? DOCUMENTS[id].title : Object.hasOwn(TOOL_TITLES, id) ? TOOL_TITLES[id] : id);
+const TOOL_TITLES: Record<string, string> = { analysis: 'Hujjat tahlili', guide: "Qo'llanma" };
+/** Vosita nomi; ro'yxatda yo'q identifikator (masalan, advokat yo'nalishi) vosita emas — reytingga kirmaydi */
+const toolTitle = (id: string): string | undefined => (Object.hasOwn(CALCULATORS, id) ? CALCULATORS[id].title : Object.hasOwn(DOCUMENTS, id) ? DOCUMENTS[id].title : Object.hasOwn(TOOL_TITLES, id) ? TOOL_TITLES[id] : undefined);
 
 /** Sof yig'uvchi: bazadan o'qilgan qismlardan hisobot tuzadi (sinovda bazasiz tekshiriladi) */
 export function buildReport(stats: Stats, billing: BillingSummary, t: Tally, now = Date.now()): AdminReport {
@@ -94,17 +110,20 @@ export function buildReport(stats: Stats, billing: BillingSummary, t: Tally, now
       activeToday: today?.activeUsers || 0,
     },
     activity: { today: countsOf([today]), yesterday: countsOf([yesterday]), days14: countsOf(stats.days) },
-    money: { subscribers: billing.subscribers, pending: billing.pending, paid14d: billing.paid14d, revenue14d: billing.revenue14d, paidTotal: t.paidTotal },
+    money: { payers: t.payers, proActive: billing.subscribers, pending: billing.pending, paid14d: billing.paid14d, revenue14d: billing.revenue14d, paidTotal: t.paidTotal },
     lawyers: { approved: t.lawApproved, pending: t.lawPending, requests: t.lawRequests },
     referrals: t.referrals,
     topTools: Object.entries(stats.tools)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
-      .map(([id, n]) => ({ id, title: toolTitle(id), n })),
+      .flatMap(([id, n]) => {
+        const title = toolTitle(id);
+        return title ? [{ id, title, n }] : [];
+      })
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 6),
   };
 }
 
-const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, paidTotal: 0, lawApproved: 0, lawPending: 0, lawRequests: 0, referrals: 0 };
+const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, payers: 0, paidTotal: 0, lawApproved: 0, lawPending: 0, lawRequests: 0, referrals: 0 };
 
 async function tally(now: number): Promise<Tally> {
   const d = await getDb();
@@ -113,24 +132,31 @@ async function tally(now: number): Promise<Tally> {
   const acc = d.collection('accounts');
   const law = d.collection('lawyers');
   const n = async (q: { count(): { get(): Promise<{ data(): { count: number } }> } }) => (await q.count().get()).data().count;
-  const [accToday, accSinceYesterday, bot, miniapp, site, paidTotal, lawApproved, lawPending, lawRequests, referrals] = await Promise.all([
+  const { Filter } = await import('firebase-admin/firestore');
+  // Shu joydan kirganlar: birinchi kirishi shu yerda bo'lganlar yoki keyin shu yerdan ham kirganlar (`seen` yangi maydon, eski hisoblarda yo'q)
+  const used = (s: string) => n(acc.where(Filter.or(Filter.where('source', '==', s), Filter.where(`seen.${s}`, '==', true)))).catch(() => n(acc.where('source', '==', s)));
+  const [accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, referrals] = await Promise.all([
     n(acc.where('firstSeen', '>=', today)),
     n(acc.where('firstSeen', '>=', today - DAY_MS)),
-    n(acc.where('source', '==', 'bot')),
-    n(acc.where('source', '==', 'miniapp')),
-    n(acc.where('source', '==', 'widget')),
+    used('bot'),
+    used('miniapp'),
+    used('widget'),
+    n(acc.where('paidTotal', '>', 0)),
     n(d.collection('payments').where('status', '==', 'approved')),
     n(law.where('status', '==', 'approved')),
     n(law.where('status', '==', 'pending')),
     n(d.collection('lawyerRequests')),
     n(d.collection('referrals')),
   ]);
-  return { accToday, accSinceYesterday, bot, miniapp, site, paidTotal, lawApproved, lawPending, lawRequests, referrals };
+  return { accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, referrals };
 }
 
-/** Hisobot. `pre` berilsa, statistika va to'lovlar qayta o'qilmaydi (/api/stats ularni o'zi ham qaytaradi). */
+/**
+ * Hisobot. `pre` berilsa, statistika va to'lovlar qayta o'qilmaydi (/api/stats ularni o'zi ham qaytaradi).
+ * Bot uchun hisoblar ro'yxati o'qilmaydi: unga faqat sonlar kerak.
+ */
 export async function adminReport(pre?: { stats: Stats; billing: BillingSummary }, now = Date.now()): Promise<AdminReport> {
-  const [stats, billing, t] = await Promise.all([pre?.stats ?? readStats(14), pre?.billing ?? billingSummary(), tally(now)]);
+  const [stats, billing, t] = await Promise.all([pre?.stats ?? readStats(14, { accounts: 0 }), pre?.billing ?? billingSummary(), tally(now)]);
   return buildReport(stats, billing, t, now);
 }
 
@@ -152,20 +178,21 @@ export function statsText(r: AdminReport): string {
     '',
     `👥 <b>Foydalanuvchilar</b>`,
     `Telegram orqali kirganlar: <b>${num(r.users.telegram)}</b> (bugun +${num(r.users.today)}, kecha +${num(r.users.yesterday)})`,
-    `bot ${num(r.users.bot)} · Mini App ${num(r.users.miniapp)} · sayt ${num(r.users.site)}`,
+    `Kirgan joyi: bot ${num(r.users.bot)} · Mini App ${num(r.users.miniapp)} · sayt ${num(r.users.site)}`,
     `Saytni ochgan brauzerlar: <b>${num(r.users.browsers)}</b> (bugun +${num(r.users.browsersToday)}, bugun faol ${num(r.users.activeToday)})`,
     '',
     `💬 <b>Faollik</b> — bugun · kecha · 14 kun`,
     row('Savollar', 'questions'),
-    row('Hisob-kitob va arizalar', 'tools'),
-    row('Hujjatlar', 'documents'),
+    row('Ochilgan vositalar (ilovada)', 'tools'),
+    row('Hujjatlar (yuklab olingan, yuborilgan)', 'documents'),
     row('Hujjat tahlili', 'analyses'),
     row('Jonli suhbat', 'live', ' marta'),
     row('Jonli suhbat vaqti', 'voiceMin', ' daqiqa'),
     '',
     `💳 <b>To'lovlar</b>`,
-    `Faol obunachilar: <b>${num(r.money.subscribers)}</b>`,
+    `To'lagan foydalanuvchilar: <b>${num(r.money.payers)}</b>`,
     `Tasdiqlangan to'lovlar: <b>${num(r.money.paidTotal)}</b> ta (14 kunda ${num(r.money.paid14d)} ta, ${formatSum(r.money.revenue14d)})`,
+    `PRO faol: <b>${num(r.money.proActive)}</b> (advokatlarga berilgan bepul oy bilan)`,
     `Kutayotgan cheklar: <b>${num(r.money.pending)}</b>`,
     '',
     `⚖️ <b>Advokatlar</b>`,

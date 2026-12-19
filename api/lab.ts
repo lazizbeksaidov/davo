@@ -31,7 +31,8 @@ export async function POST(req: Request) {
     const situation = body && typeof body.situation === 'string' ? body.situation.trim() : '';
     if (situation.length < 40) return json({ error: 'short' }, 400);
     const r = await draftClaim(situation);
-    recordEvent('error' in r ? 'analyze_fail' : 'analyze', { detail: 'draft' }).catch(() => {});
+    // Admin vositalari alohida sanaladi: foydalanuvchilarning «Hujjat tahlili» soniga qo'shilmaydi
+    recordEvent('lab', { detail: 'error' in r ? 'draft_fail' : 'draft' }).catch(() => {});
     return 'error' in r ? json(r, r.error === 'not_claim' ? 422 : 502) : json(r);
   }
   if (tool === 'steno') {
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     if (bytes.length < 2000) return json({ error: 'short' }, 400);
     if (!(await withinBudget('stt'))) return tooMany();
     const r = await transcribeAudio(bytes, mime, lang);
-    recordEvent(r ? 'analyze' : 'analyze_fail', { detail: 'steno' }).catch(() => {});
+    recordEvent('lab', { detail: r ? 'steno' : 'steno_fail' }).catch(() => {});
     return r ? json(r) : json({ error: 'failed' }, 502);
   }
   return json({ error: 'tool' }, 400);
