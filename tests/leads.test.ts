@@ -314,7 +314,8 @@ describe('qabul qilish (takeLead) va kabinet', () => {
 
 describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
   const ADMIN = 900;
-  const CABINET = 'https://example.test/?v=test&open=cabinet';
+  // Kabinet tugmasi ilovaning o'z yo'lini ochadi (bosh sahifa — brauzer uchun tanishtiruv sahifasi)
+  const CABINET = 'https://example.test/app?v=test&open=cabinet';
   const secrets = ['Nodira', 'Karimova', 'nodira_k', '5001'];
   const setup = async (extra: Record<string, unknown> = {}) => {
     await addLawyers(lawyer(1), lawyer(2), lawyer(3), lawyer(4, { area: 'oila' }));

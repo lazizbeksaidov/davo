@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { makeSession, verifyInitData, verifySession, verifyWidget, webhookSecret } from '../src/server/telegram';
+import { pageMode } from '../src/landing/mode';
+import { MINI_APP_URL, makeSession, verifyInitData, verifySession, verifyWidget, webhookSecret } from '../src/server/telegram';
 
 const TOKEN = '123456:TEST-token-for-unit-tests-only-000000';
 const NOW = 1_800_000_000_000;
@@ -45,4 +46,13 @@ describe('Sessiya', () => {
   it('30 kundan keyin eskiradi', () => expect(verifySession(s, NOW + 31 * 86_400_000, TOKEN)).toBeNull());
   it("noto'g'ri format rad etiladi", () => expect(verifySession('abc', NOW, TOKEN)).toBeNull());
   it('webhook siri token bilan bir xil emas', () => expect(webhookSecret(TOKEN)).not.toContain('TEST'));
+});
+
+describe('Mini App manzili', () => {
+  it("botdagi tugmalar ilovaning o'z yo'lini ochadi: bosh sahifa brauzer uchun tanishtiruv sahifasi", () => {
+    const url = new URL(MINI_APP_URL);
+    expect(url.pathname).toBe('/app');
+    // Telegram belgilari topilmay qolsa ham (biror Telegram ilovasida) reklama sahifasi emas, ilova ochiladi
+    expect(pageMode({ pathname: url.pathname, search: url.search, hash: '', hasProxy: false, hasNotify: false, inFrame: false })).toBe('app');
+  });
 });

@@ -22,7 +22,8 @@ const call = async (method, body) => {
 
 await call('setWebhook', { url: `${WEBHOOK_BASE}/api/telegram`, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: process.argv.includes('--drop') });
 // Menyu tugmasi manziliga ?v= qo'shiladi: Telegram eski sahifani keshdan ko'rsatmasin. Katta dizayn o'zgarishidan keyin skriptni qayta ishga tushiring.
-await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Davo', web_app: { url: `${APP_URL}/?v=${Date.now().toString(36)}` } } });
+// Manzil — /app: bosh sahifa (/) brauzer uchun tanishtiruv sahifasi, menyu esa doim ilovani ochishi kerak
+await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Davo', web_app: { url: `${APP_URL}/app?v=${Date.now().toString(36)}` } } });
 await call('setMyCommands', { commands: [{ command: 'start', description: 'Davoni ochish' }, { command: 'til', description: 'Til · Язык · Language' }, { command: 'obuna', description: 'Obuna va to\'lov' }, { command: 'hisob', description: 'Hisobim' }, { command: 'yangi', description: 'Yangi suhbat' }, { command: 'taklif', description: "Do'stlarni taklif qilish — 50% chegirma" }, { command: 'advokat', description: "Advokatlar ro'yxatiga qo'shilish" }, { command: 'kabinet', description: 'Advokat kabineti' }, { command: 'murojaat', description: 'Adminga yozish: /murojaat matn' }] });
 await call('setMyDescription', { description: "Huquqiy muammoingizni o'zbekcha ayting — Davo hisoblaydi, ariza yozadi va kerakli davlat xizmatiga yo'naltiradi.\n\nBu ma'lumot uchun, yuridik maslahat emas." });
 await call('setMyShortDescription', { short_description: "Huquqiy muammoingizni yozing yoki ovozli xabar yuboring — hisoblayman, ariza tayyorlayman." });

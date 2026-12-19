@@ -16,7 +16,7 @@ export const LEAD_CB = {
 export const LEAD_CB_RE = /^ld:(t|m):([a-z0-9]{10})$/;
 
 /** Mini App'dagi advokat kabineti: «Kabinet» tugmasi ilovani shu bo'limda ochadi */
-export const CABINET_URL = `${APP_URL}/?v=${BUILD_TAG}&open=cabinet`;
+export const CABINET_URL = `${APP_URL}/app?v=${BUILD_TAG}&open=cabinet`;
 
 interface Texts {
   // advokatga: yangi so'rov

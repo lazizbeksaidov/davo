@@ -8,7 +8,9 @@ export const APP_URL = process.env.APP_URL || 'https://davoai.uz';
 // Telegram Mini App'ni qattiq keshlaydi: har deployda manzilga yangi ?v= qo'shiladi, shunda eski ko'rinish qolib ketmaydi.
 const buildId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_URL || 'dev';
 export const BUILD_TAG = [...buildId].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-export const MINI_APP_URL = `${APP_URL}/?v=${BUILD_TAG}`;
+// Bosh manzil (/) brauzerda tanishtiruv sahifasini ochadi. Telegram ichida ham ilova ochiladi (src/landing/mode.ts Telegram belgilarini
+// taniydi), lekin botdagi tugmalar ilovaning o'z yo'liga olib boradi: belgi biror Telegram ilovasida topilmay qolsa ham reklama chiqmaydi.
+export const MINI_APP_URL = `${APP_URL}/app?v=${BUILD_TAG}`;
 
 const MAX_AUTH_AGE_SEC = 86_400;
 // Mini App har ochilishda yangi initData beradi, qaytgan odamning 30 kunlik sessiyasi esa saqlangan: eski (ko'chirib olingan)
