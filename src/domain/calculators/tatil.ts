@@ -2,7 +2,10 @@
 // Qoidalar lex.uz'dagi amaldagi Mehnat kodeksi (2025-yil 14-fevraldagi o'zgarishlar bilan) va VM 758-son qaroriga
 // solishtirilgan; har bir qoida yonida moddasi yozilgan. Hisob faqat shu yerda — AI raqam o'ylab topmaydi.
 import { SRC, som } from '../legal.js';
-import { missingOf, num, type CalcResult, type Calculator, type CalcValues } from './types.js';
+import { missingOf, num, parseDay, type CalcResult, type Calculator, type CalcValues } from './types.js';
+
+// Sana o'qish barcha kalkulyatorlar uchun bitta joyda (types.ts): YYYY-MM-DD ham, KK.OO.YYYY ham
+export { parseDay };
 
 export const AVG_WORK_DAYS = 25.3; // MK 257: ish kunlarining o'rtacha oylik soni
 export const MIN_LEAVE = 21; // MK 217: eng kam yillik ta'til, kalendar kun
@@ -16,14 +19,6 @@ const HOLIDAYS = new Set(['01-01', '03-08', '03-21', '05-09', '09-01', '10-01', 
 
 // ---------- sana yordamchilari (UTC: soat mintaqasi kunni surib yubormasin) ----------
 
-export function parseDay(v: unknown): number | undefined {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? '').trim());
-  if (!m) return undefined;
-  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3]);
-  const d = new Date(ms);
-  // Mavjud bo'lmagan sana (30-fevral) rad etiladi
-  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? ms : undefined;
-}
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const showDay = (ms: number) => iso(ms).split('-').reverse().join('.');
 const isHoliday = (ms: number) => HOLIDAYS.has(iso(ms).slice(5));

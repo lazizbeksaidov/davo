@@ -1,7 +1,7 @@
 // Barcha kalkulyatorlar: hisob faqat KOD bilan, AI faqat qiymatlarni to'ldiradi.
 import { BHM, CBU_RATE, MHTEKM, SRC, som } from '../legal.js';
 import { tatilPuli } from './tatil.js';
-import { missingOf, num, type Calculator, type CalcValues } from './types.js';
+import { missingOf, num, parseDay, type Calculator, type CalcValues } from './types.js';
 
 export { tatilPuli };
 
@@ -116,8 +116,8 @@ export const davlatBoji: Calculator = {
 };
 
 const DAY = 86_400_000;
-const daysBetween = (a: string, b: string) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / DAY));
-const today = () => new Date().toISOString().slice(0, 10);
+/** Bugungi kunning boshi (UTC yarim tun, ms) — parseDay qaytaradigan qiymat bilan bir xil o'lchovda */
+const today = () => Math.floor(Date.now() / DAY) * DAY;
 
 export const qarzFoiz: Calculator = {
   id: 'qarz_foiz',
@@ -134,8 +134,12 @@ export const qarzFoiz: Calculator = {
     const missing = missingOf(this.fields, v);
     if (missing.length) return { missing };
     const debt = num(v.debt)!;
-    const to = (v.to as string) || today();
-    const days = daysBetween(String(v.from), to);
+    // Kunlar faqat tekshirilgan sanalardan sanaladi. O'qib bo'lmagan sana — yetishmayotgan maydon: qayta so'raladi, taxminiy summa chiqmaydi
+    const from = parseDay(v.from);
+    const to = v.to === undefined || v.to === '' ? today() : parseDay(v.to);
+    if (from === undefined) return { missing: ['from'] };
+    if (to === undefined) return { missing: ['to'] };
+    const days = Math.max(0, Math.round((to - from) / DAY));
     const rate = (num(v.rate) ?? CBU_RATE * 100) / 100;
     const interest = (debt * rate * days) / 360;
     return {
