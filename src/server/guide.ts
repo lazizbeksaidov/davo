@@ -3,6 +3,7 @@
 import { parseGuide, type Guide, type GuideSource } from '../domain/guide.js';
 import type { Lang } from '../domain/lang.js';
 import { linkActs } from '../domain/legal-acts.js';
+import { reportFailure } from './provider-health.js';
 
 const LANG_NAME: Record<Lang, string> = { uz: "o'zbek tilida (lotin alifbosi)", ru: 'на русском языке', en: 'in English' };
 
@@ -75,7 +76,11 @@ async function attempt(model: string, key: string, question: string, lang: Lang,
       generationConfig: { temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
     }),
   });
-  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 160);
+    await reportFailure('gemini', res.status, body); // balans yoki chegara sabab bo'lsa egasi darhol bilsin
+    throw new Error(`${res.status} ${body}`);
+  }
   const c = (await res.json()).candidates?.[0];
   const text = ((c?.content?.parts || []) as { text?: string }[]).map((p) => p.text || '').join('');
   const guide = parseGuide(text);

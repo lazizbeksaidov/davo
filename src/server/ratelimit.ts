@@ -84,7 +84,9 @@ export async function allow(req: Request, limits: Limit[], now = Date.now()): Pr
  * Kunlik umumiy chegara (barcha foydalanuvchilar jami): brauzer ID'sini almashtirib ham, ko'p IP'dan ham
  * to'lovli xizmatlar balansini bir kunda tugatib bo'lmaydi. Hisob Firestore'da; baza ishlamasa ruxsat beriladi.
  */
-export const DAILY_BUDGET = { agent: 6000, guide: 800, tts: 2500, stt: 2500, analyze: 600 } as const;
+// Sonlar 300 faol foydalanuvchili kunga yetadi; eng og'ir holatda ham Gemini sarfi kuniga taxminan 30–40 $ dan oshmaydi
+// (javob ≈ 0,004 $, qo'llanma ≈ 0,04 $, hujjat tahlili ≈ 0,02 $; jonli suhbat alohida: voice-quota.ts).
+export const DAILY_BUDGET = { agent: 3000, guide: 400, tts: 600, stt: 1500, analyze: 300 } as const;
 export async function withinBudget(name: keyof typeof DAILY_BUDGET, now = Date.now()): Promise<boolean> {
   const day = new Date(now + 5 * 3600_000).toISOString().slice(0, 10);
   const n = await incrementWindow(`budget:${name}:${day}`, 86_400).catch(() => null);

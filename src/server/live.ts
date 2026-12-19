@@ -4,6 +4,7 @@
 import { TOOL_SPECS } from '../agent/tools.js';
 import { SPEECH, type Lang } from '../domain/lang.js';
 import { systemPrompt, upperTypes } from './llm.js';
+import { reportFailure } from './provider-health.js';
 
 export const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live';
 const VOICE = process.env.GEMINI_LIVE_VOICE || 'Sulafat';
@@ -48,6 +49,7 @@ export async function createLiveToken(seconds: number, lang: Lang = 'uz'): Promi
     bidiGenerateContentSetup: buildLiveSetup(today, lang),
   });
   let lastErr = 'unknown';
+  let lastStatus = 0;
   for (const timeout of [5000, 8000]) {
     try {
       const res = await fetch(TOKEN_URL, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY || '', 'Content-Type': 'application/json' }, body });
@@ -57,12 +59,15 @@ export async function createLiveToken(seconds: number, lang: Lang = 'uz'): Promi
         lastErr = 'no token name';
       } else {
         lastErr = `${res.status} ${(await res.text()).slice(0, 160)}`;
+        lastStatus = res.status;
         if (res.status < 500 && res.status !== 429) break;
       }
     } catch (e) {
       lastErr = String(e).slice(0, 100);
     }
   }
+  // Balans, chegara yoki kalit sabab bo'lsa egasi darhol bilsin
+  await reportFailure('gemini', lastStatus, lastErr);
   throw new Error(`live token: ${lastErr}`);
 }
 

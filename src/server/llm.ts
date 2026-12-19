@@ -1,6 +1,7 @@
 // LLM provayderlari (Gemini, OpenAI) bitta interfeys bilan + vosita chaqirish sikli.
 import { executeTool, TOOL_SPECS, type Action } from '../agent/tools.js';
 import type { Lang } from '../domain/lang.js';
+import { reportFailure } from './provider-health.js';
 
 /** Hozir ochiq vosita: qaytarib o'qish va takrorlanmaslik uchun */
 export interface OpenCtx {
@@ -80,19 +81,25 @@ async function geminiLoop(history: ChatTurn[], context: string, open: OpenCtx | 
   const call = async (): Promise<LlmStep & { raw: unknown }> => {
     let res: Response | undefined;
     let lastErr = '';
+    let lastStatus = 0;
     for (const model of models) {
       if (Date.now() - t0 > 40_000) break; // jami vaqt 60 soniyalik funksiya chegarasidan oshmasin
       try {
         res = await request(model);
         if (res.ok) break;
         lastErr = `gemini ${model} ${res.status} ${(await res.text()).slice(0, 150)}`;
+        lastStatus = res.status;
         if (res.status === 400 || res.status === 401 || res.status === 403) break;
       } catch (e) {
         lastErr = `gemini ${model} ${String(e).slice(0, 100)}`;
       }
       res = undefined;
     }
-    if (!res?.ok) throw new Error(lastErr);
+    if (!res?.ok) {
+      // Hamma model rad etdi: balans, chegara yoki kalit sabab bo'lsa egasi darhol bilsin (javobning o'zi zaxira yo'lga o'tadi)
+      await reportFailure('gemini', lastStatus, lastErr);
+      throw new Error(lastErr);
+    }
     const j = await res.json();
     const content = j.candidates?.[0]?.content ?? { role: 'model', parts: [] };
     const parts = (content.parts || []) as { text?: string; functionCall?: { name: string; args: Record<string, unknown> } }[];

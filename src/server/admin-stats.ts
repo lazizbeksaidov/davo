@@ -47,6 +47,11 @@ export interface AdminReport {
     /** Tasdiqlangan to'lovlar soni (hamma vaqt uchun) */
     paidTotal: number;
   };
+  /**
+   * Bugungi to'lovli chaqiruvlar va Gemini sarfining taxmini (aniq son faqat aistudio.google.com/spend da, bir necha soat kechikib chiqadi).
+   * answers — sayt va botdagi javoblar; voice — ovoz chiqarish; heard — nutqni tanish; liveMin — jonli suhbat daqiqalari.
+   */
+  paid: { answers: number; guides: number; analyses: number; voice: number; heard: number; liveMin: number; geminiUsd: number };
   /** requests — fuqarolardan kelgan advokat so'rovlari; taken — ulardan advokat qabul qilganlari */
   lawyers: { approved: number; pending: number; requests: number; taken: number };
   referrals: number;
@@ -68,6 +73,8 @@ export interface Tally {
   /** Yangi tartibdagi so'rovlar (`leads` to'plami) va ulardan qabul qilinganlari */
   leads: number;
   leadsTaken: number;
+  /** Bugungi umumiy hisoblagichlar (ratelimit.ts dagi kunlik chegaralar shu sonlarga qo'yilgan) */
+  budget: { agent: number; guide: number; tts: number; stt: number; analyze: number };
   referrals: number;
 }
 
@@ -92,6 +99,9 @@ export function countsOf(days: (Day | undefined)[]): Counts {
     voiceMin: Math.round(sum((d) => d?.voiceSec || 0) / 60),
   };
 }
+
+/** Bitta chaqiruvning taxminiy narxi (AQSh dollari): 19.12.2026 dagi sarf va narxlar bo'yicha chamalangan, hisob-faktura emas */
+export const UNIT_USD = { liveMin: 0.1, answer: 0.004, guide: 0.04, analysis: 0.02 } as const;
 
 const TOOL_TITLES: Record<string, string> = { analysis: 'Hujjat tahlili', guide: "Qo'llanma" };
 /** Vosita nomi; ro'yxatda yo'q identifikator (masalan, advokat yo'nalishi) vosita emas — reytingga kirmaydi */
@@ -118,6 +128,7 @@ export function buildReport(stats: Stats, billing: BillingSummary, t: Tally, now
     // Eski tartibda har fuqaroga bitta yozuv turardi, yangisida har so'rovga bitta: kattasi olinadi, hech biri yo'qolmaydi
     lawyers: { approved: t.lawApproved, pending: t.lawPending, requests: Math.max(t.lawRequests, t.leads), taken: t.leadsTaken },
     referrals: t.referrals,
+    paid: paidOf(today, t.budget),
     topTools: Object.entries(stats.tools)
       .flatMap(([id, n]) => {
         const title = toolTitle(id);
@@ -128,7 +139,15 @@ export function buildReport(stats: Stats, billing: BillingSummary, t: Tally, now
   };
 }
 
-const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, payers: 0, paidTotal: 0, lawApproved: 0, lawPending: 0, lawRequests: 0, leads: 0, leadsTaken: 0, referrals: 0 };
+function paidOf(today: Day | undefined, b: Tally['budget']): AdminReport['paid'] {
+  // Botdagi javoblar umumiy hisoblagichga kirmaydi (ular /api/agent orqali o'tmaydi) — hodisalardan qo'shiladi
+  const answers = b.agent + ev(today, 'bot_text') + ev(today, 'bot_voice');
+  const liveMin = Math.round((today?.voiceSec || 0) / 6) / 10;
+  const usd = liveMin * UNIT_USD.liveMin + answers * UNIT_USD.answer + b.guide * UNIT_USD.guide + b.analyze * UNIT_USD.analysis;
+  return { answers, guides: b.guide, analyses: b.analyze, voice: b.tts, heard: b.stt, liveMin, geminiUsd: Math.round(usd * 10) / 10 };
+}
+
+const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, payers: 0, paidTotal: 0, lawApproved: 0, lawPending: 0, lawRequests: 0, leads: 0, leadsTaken: 0, referrals: 0, budget: { agent: 0, guide: 0, tts: 0, stt: 0, analyze: 0 } };
 
 async function tally(now: number): Promise<Tally> {
   const d = await getDb();
@@ -155,7 +174,10 @@ async function tally(now: number): Promise<Tally> {
     n(d.collection('leads').where('status', '==', 'taken')),
     n(d.collection('referrals')),
   ]);
-  return { accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, leads, leadsTaken, referrals };
+  const day = toshkentDay(now);
+  const spent = async (name: keyof Tally['budget']) => ((await d.doc(`ratelimit/budget:${name}:${day}`).get()).get('n') as number | undefined) || 0;
+  const [agent, guide, tts, stt, analyze] = await Promise.all([spent('agent'), spent('guide'), spent('tts'), spent('stt'), spent('analyze')]);
+  return { accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, leads, leadsTaken, referrals, budget: { agent, guide, tts, stt, analyze } };
 }
 
 /**
@@ -195,6 +217,10 @@ export function statsText(r: AdminReport): string {
     row('Hujjat tahlili', 'analyses'),
     row('Jonli suhbat', 'live', ' marta'),
     row('Jonli suhbat vaqti', 'voiceMin', ' daqiqa'),
+    '',
+    `💸 <b>Bugungi to'lovli chaqiruvlar</b>`,
+    `Javob ${num(r.paid.answers)} · qo'llanma ${num(r.paid.guides)} · hujjat tahlili ${num(r.paid.analyses)} · ovoz ${num(r.paid.voice)} · nutqni tanish ${num(r.paid.heard)} · jonli suhbat ${String(r.paid.liveMin).replace('.', ',')} daq`,
+    `Gemini sarfi taxminan <b>${String(r.paid.geminiUsd).replace('.', ',')} $</b> (aniq son: aistudio.google.com/spend)`,
     '',
     `💳 <b>To'lovlar</b>`,
     `To'lagan foydalanuvchilar: <b>${num(r.money.payers)}</b>`,

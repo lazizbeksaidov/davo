@@ -20,6 +20,7 @@ export interface AdminText {
   activity: { title: string; today: string; yesterday: string; days14: string; questions: string; tools: string; documents: string; analyses: string; live: string; voiceMin: string };
   tools: { title: string; empty: string };
   lawyers: { title: string; approved: string; pending: string; requests: string; taken: string };
+  paid: { title: string; gemini: string; answers: string; live: string; guides: string; analyses: string; voice: string };
   money: { title: string; payers: string; proActive: string; pending: string; revenue: string; referrals: string };
   users: { title: string; name: string; telegram: string; source: string; first: string; last: string; actions: string; none: string; bot: string; site: string; wantsPro: string };
   payments: { title: string; id: string; who: string; amount: string; status: string; time: string; none: string; approved: string; rejected: string; pending: string };
@@ -49,6 +50,7 @@ export const ADMIN_TEXT: Record<Lang, AdminText> = {
     activity: { title: 'Faollik', today: 'Bugun', yesterday: 'Kecha', days14: '14 kun', questions: 'Savollar', tools: 'Ochilgan vositalar (ilovada)', documents: "Hujjatlar (yuklab olingan, chop etilgan, Telegram'ga yuborilgan)", analyses: 'Hujjat tahlili', live: 'Jonli suhbatlar', voiceMin: 'Jonli suhbat, daqiqa' },
     tools: { title: "Eng ko'p ochilgan vositalar", empty: "Hali ma'lumot yo'q" },
     lawyers: { title: 'Advokatlar', approved: "Ro'yxatda", pending: 'Arizasi kutmoqda', requests: "Fuqarolardan so'rov", taken: 'Advokat qabul qilgan' },
+    paid: { title: "Bugungi to'lovli chaqiruvlar (taxmin)", gemini: 'Gemini sarfi', answers: 'Javoblar (sayt va bot)', live: 'Jonli suhbat, daqiqa', guides: "Qo'llanmalar", analyses: 'Hujjat tahlili', voice: 'Ovoz chiqarish · nutqni tanish' },
     money: { title: "Obuna va to'lovlar", payers: "To'lagan foydalanuvchilar", proActive: "PRO faol (advokatlarga sovg'a oy bilan)", pending: 'Kutayotgan cheklar', revenue: 'Tushum, 14 kun', referrals: 'Taklif orqali kelganlar' },
     users: { title: "Ro'yxatdan o'tganlar", name: 'Ism', telegram: 'Telegram', source: 'Birinchi kirgan joyi', first: "Ro'yxatdan o'tgan", last: 'Oxirgi faollik', actions: 'Harakatlar', none: "Hali hech kim ro'yxatdan o'tmagan.", bot: 'Bot', site: 'Sayt', wantsPro: "obuna so'radi" },
     payments: { title: "To'lovlar", id: 'Chek №', who: 'Kim', amount: 'Summa', status: 'Holat', time: 'Vaqt', none: "Hali to'lov yo'q. Cheklar Telegram botda tasdiqlanadi.", approved: 'Tasdiqlangan', rejected: 'Rad etilgan', pending: 'Kutmoqda' },
@@ -92,6 +94,7 @@ export const ADMIN_TEXT: Record<Lang, AdminText> = {
     activity: { title: 'Активность', today: 'Сегодня', yesterday: 'Вчера', days14: '14 дней', questions: 'Вопросы', tools: 'Открытые инструменты (в приложении)', documents: 'Документы (скачано, распечатано, отправлено в Telegram)', analyses: 'Анализ документов', live: 'Живые разговоры', voiceMin: 'Живой разговор, мин.' },
     tools: { title: 'Самые используемые инструменты', empty: 'Пока нет данных' },
     lawyers: { title: 'Адвокаты', approved: 'В каталоге', pending: 'Заявки на проверке', requests: 'Запросы от граждан', taken: 'Приняты адвокатом' },
+    paid: { title: 'Платные вызовы за сегодня (оценка)', gemini: 'Расход Gemini', answers: 'Ответы (сайт и бот)', live: 'Живой разговор, мин.', guides: 'Инструкции', analyses: 'Анализ документов', voice: 'Озвучка · распознавание' },
     money: { title: 'Подписка и оплаты', payers: 'Платящие пользователи', proActive: 'PRO активен (с подарочным месяцем адвокатам)', pending: 'Чеки на проверке', revenue: 'Выручка за 14 дней', referrals: 'Пришли по приглашению' },
     users: { title: 'Зарегистрированные', name: 'Имя', telegram: 'Telegram', source: 'Первый вход', first: 'Регистрация', last: 'Последняя активность', actions: 'Действия', none: 'Пока никто не зарегистрировался.', bot: 'Бот', site: 'Сайт', wantsPro: 'просил подписку' },
     payments: { title: 'Оплаты', id: 'Чек №', who: 'Кто', amount: 'Сумма', status: 'Статус', time: 'Время', none: 'Оплат пока нет. Чеки подтверждаются в Telegram-боте.', approved: 'Подтверждена', rejected: 'Отклонена', pending: 'Ожидает' },
@@ -135,6 +138,7 @@ export const ADMIN_TEXT: Record<Lang, AdminText> = {
     activity: { title: 'Activity', today: 'Today', yesterday: 'Yesterday', days14: '14 days', questions: 'Questions', tools: 'Tools opened (in the app)', documents: 'Documents (downloaded, printed, sent to Telegram)', analyses: 'Document checks', live: 'Live voice sessions', voiceMin: 'Live voice, minutes' },
     tools: { title: 'Most used tools', empty: 'No data yet' },
     lawyers: { title: 'Advocates', approved: 'Listed', pending: 'Applications pending', requests: 'Requests from citizens', taken: 'Accepted by an advocate' },
+    paid: { title: 'Paid calls today (estimate)', gemini: 'Gemini spend', answers: 'Answers (site and bot)', live: 'Live voice, minutes', guides: 'Guides', analyses: 'Document checks', voice: 'Speech out · speech in' },
     money: { title: 'Subscription and payments', payers: 'Paying users', proActive: 'PRO active (incl. advocates’ gift month)', pending: 'Receipts pending', revenue: 'Revenue, 14 days', referrals: 'Joined by invitation' },
     users: { title: 'Registered users', name: 'Name', telegram: 'Telegram', source: 'First sign-in', first: 'Registered', last: 'Last active', actions: 'Actions', none: 'Nobody has registered yet.', bot: 'Bot', site: 'Site', wantsPro: 'asked for a plan' },
     payments: { title: 'Payments', id: 'Receipt no.', who: 'Who', amount: 'Amount', status: 'Status', time: 'Time', none: 'No payments yet. Receipts are approved in the Telegram bot.', approved: 'Confirmed', rejected: 'Rejected', pending: 'Pending' },

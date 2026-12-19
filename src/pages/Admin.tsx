@@ -26,6 +26,7 @@ interface Report {
   activity: { today: Counts; yesterday: Counts; days14: Counts };
   money: { payers: number; proActive: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
   lawyers: { approved: number; pending: number; requests: number; taken: number };
+  paid?: { answers: number; guides: number; analyses: number; voice: number; heard: number; liveMin: number; geminiUsd: number };
   referrals: number;
   topTools: { id: string; title: string; n: number }[];
 }
@@ -327,6 +328,20 @@ export default function Admin() {
               ]}
             />
           </div>
+
+          {r.paid && (
+            <Facts
+              title={T.paid.title}
+              rows={[
+                [T.paid.gemini, `≈ ${r.paid.geminiUsd.toLocaleString(lang === 'en' ? 'en-US' : 'ru-RU')} $`],
+                [T.paid.answers, fmt(r.paid.answers)],
+                [T.paid.live, `${r.paid.liveMin.toLocaleString(lang === 'en' ? 'en-US' : 'ru-RU')}`],
+                [T.paid.guides, fmt(r.paid.guides)],
+                [T.paid.analyses, fmt(r.paid.analyses)],
+                [T.paid.voice, `${fmt(r.paid.voice)} · ${fmt(r.paid.heard)}`],
+              ]}
+            />
+          )}
 
           <UsersTable rows={stats?.accounts ?? []} total={stats?.registered ?? 0} text={T.users} present={present} when={when} fmt={fmt} />
           <PaymentsTable rows={stats?.billing?.recent ?? []} text={T.payments} present={present} when={when} fmt={fmt} />

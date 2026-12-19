@@ -2,6 +2,7 @@
 import type { DocBody } from '../domain/documents.js';
 import type { Lang } from '../domain/lang.js';
 import { maskPII } from './pii.js';
+import { reportFailure } from './provider-health.js';
 
 const MODELS = () => (process.env.GEMINI_LAB_MODEL || 'gemini-3.5-flash,gemini-flash-latest').split(',').map((m) => m.trim());
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\*\*/g, '').trim().slice(0, max) : '');
@@ -26,7 +27,9 @@ async function gemini(system: string, parts: unknown[], budgetMs = BUDGET_MS): P
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } } }),
       });
       if (!res.ok) {
-        console.error('lab', model, res.status, (await res.text()).slice(0, 160));
+        const body = (await res.text()).slice(0, 160);
+        console.error('lab', model, res.status, body);
+        await reportFailure('gemini', res.status, body);
         continue;
       }
       const c = (await res.json()).candidates?.[0];

@@ -334,7 +334,7 @@ describe('admin: hisobot sonlari', () => {
     ],
   };
   const billing = { pending: 1, subscribers: 3, revenue14d: 58_000, paid14d: 2, registered: 12, recent: [] };
-  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawPending: 1, lawRequests: 5, leads: 8, leadsTaken: 2, referrals: 6 };
+  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawPending: 1, lawRequests: 5, leads: 8, leadsTaken: 2, referrals: 6, budget: { agent: 55, guide: 16, tts: 11, stt: 3, analyze: 25 } };
 
   it('kun Toshkent vaqti bilan boshlanadi', () => expect(S.dayStart('2026-12-19')).toBe(Date.UTC(2026, 11, 18, 19)));
 
@@ -346,6 +346,8 @@ describe('admin: hisobot sonlari', () => {
     expect(r.activity.days14).toMatchObject({ questions: 13, tools: 17, documents: 4 });
     expect(r.money).toEqual({ payers: 1, proActive: 3, pending: 1, paid14d: 2, revenue14d: 58_000, paidTotal: 2 });
     expect(r.lawyers).toEqual({ approved: 3, pending: 1, requests: 8, taken: 2 }); // so'rovlar: eski va yangi hisobning kattasi
+    // Bugungi to'lovli chaqiruvlar: botdagi javob ham qo'shiladi (55 + 1); 446 soniya = 7,4 daqiqa jonli suhbat
+    expect(r.paid).toEqual({ answers: 56, guides: 16, analyses: 25, voice: 11, heard: 3, liveMin: 7.4, geminiUsd: 2.1 });
   });
 
   it("eng ko'p ochilgan vositalar: nomi bor vositalargina, ko'pidan kamiga", () => {
@@ -378,6 +380,8 @@ describe('admin: hisobot sonlari', () => {
     expect(text).toContain('PRO faol: <b>3</b>');
     expect(text).toContain("Ro'yxatda: <b>3</b> · arizasi kutmoqda: <b>1</b>");
     expect(text).toContain("Fuqarolardan advokat so'rovi: <b>8</b> · advokat qabul qilgan: <b>2</b>");
+    expect(text).toContain("Javob 56 · qo'llanma 16 · hujjat tahlili 25 · ovoz 11 · nutqni tanish 3 · jonli suhbat 7,4 daq");
+    expect(text).toContain('Gemini sarfi taxminan <b>2,1 $</b>');
     expect(text).toContain("Qo'llanma — 9");
     expect(text).not.toContain('g‘alati');
     expect(text.length).toBeLessThan(4000); // Telegram xabari chegarasi

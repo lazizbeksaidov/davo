@@ -2,6 +2,7 @@
 import { parseAnalysis, type Analysis } from '../domain/analysis.js';
 import type { Lang } from '../domain/lang.js';
 import { maskPII } from './pii.js';
+import { reportFailure } from './provider-health.js';
 
 export const ANALYZE_MAX_BYTES = 4 * 1024 * 1024;
 const LANG_NAME: Record<Lang, string> = { uz: "o'zbek tilida (lotin alifbosi)", ru: 'на русском языке', en: 'in English' };
@@ -56,7 +57,9 @@ export async function analyzeDocument(input: AnalyzeInput, lang: Lang): Promise<
         }),
       });
       if (!res.ok) {
-        console.error('analyze', model, res.status, (await res.text()).slice(0, 160));
+        const body = (await res.text()).slice(0, 160);
+        console.error('analyze', model, res.status, body);
+        await reportFailure('gemini', res.status, body);
         continue;
       }
       const c = (await res.json()).candidates?.[0];
