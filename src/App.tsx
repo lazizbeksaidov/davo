@@ -34,7 +34,8 @@ function Logo({ compact }: { compact?: boolean }) {
 
 export default function App() {
   const { state, dispatch, send, toggleVoice, stopVoice } = useAgent();
-  const [tab, setTab] = useState<Tab>('home');
+  // Botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi: advokat to'g'ridan-to'g'ri o'z bo'limiga tushadi
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('open') === 'cabinet' ? 'lawyers' : 'home'));
   const [typing, setTyping] = useState(false); // bosh sahifada "Savolni yozish" bosilgach maydon ochiladi
   const [draft, setDraft] = useState('');
   const session = state.messages.length > 0 || !!state.workspace;
@@ -42,6 +43,7 @@ export default function App() {
   const voiceActive = state.status !== 'idle' || !!state.live;
   const showHome = tab === 'home' || voiceActive;
   const account = useAccount();
+  const showClock = !!account?.pro;
   const theme = useTheme();
   const lang = useLang();
   const T = UI[lang];
@@ -213,8 +215,9 @@ export default function App() {
 
           <div aria-live="polite" className="mt-1 min-h-[4rem]">
             <p className="text-2xl font-bold tracking-tight">{state.status === 'idle' ? T.tap : statusLabel(state.status)}</p>
-            <p className={`mt-1 text-base ${state.live && state.live.left <= 20 ? 'font-bold text-coral' : 'text-muted'}`}>
-              {state.live ? `${clock(state.live.left)} ${T.left} · ${statusHint(state.status, true)}` : state.status === 'idle' ? T.free : statusHint(state.status)}
+            {/* Qolgan vaqt faqat obunachiga ko'rinadi (u o'z daqiqalarini boshqaradi); bepul suhbatda sanoq yo'q — tugagach taklif chiqadi */}
+            <p className={`mt-1 text-base ${showClock && state.live && state.live.left <= 20 ? 'font-bold text-coral' : 'text-muted'}`}>
+              {state.live ? `${showClock ? `${clock(state.live.left)} ${T.left} · ` : ''}${statusHint(state.status, true)}` : state.status === 'idle' ? T.free : statusHint(state.status)}
             </p>
           </div>
           {state.error && <p className="mb-3 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
@@ -282,7 +285,7 @@ export default function App() {
       {!session && !voiceActive && <BottomNav active={tab} onSelect={selectTab} />}
 
       {/* Suhbat ochilgach mikrofon va yozish maydoni pastda turadi */}
-      {session && <Dock status={state.status} live={state.live?.left} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
+      {session && <Dock status={state.status} live={state.live?.left} showClock={showClock} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
 
       {intro && (
         <Onboarding

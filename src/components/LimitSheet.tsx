@@ -34,12 +34,12 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
 
             {tier === 'guest' && (
               <>
-                <p className="text-lg text-ink/80">{t("Telegram orqali kirsangiz, yana 5 daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.")}</p>
+                <p className="text-lg text-ink/80">{t("Telegram orqali kirsangiz, yana 2 daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.")}</p>
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
-                    requestLogin(t('Kiring — yana 5 daqiqa jonli suhbat bepul.'));
+                    requestLogin(t('Kiring — yana 2 daqiqa jonli suhbat bepul.'));
                   }}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white"
                 >

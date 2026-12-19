@@ -11,17 +11,17 @@ type Texts = { label: Record<VoiceStatus, string>; hint: Record<VoiceStatus, str
 const TEXTS: Record<Lang, Texts> = {
   uz: {
     label: { idle: 'Bosing va gapiring', connecting: 'Ulanyapman…', listening: 'Tinglayapman…', transcribing: 'Tushunyapman…', thinking: "O'ylayapman…", speaking: 'Gapiryapman' },
-    hint: { idle: 'Jonli suhbat: 3 daqiqa bepul.', connecting: 'Bir soniya…', listening: "Gapirib bo'lgach jim turing — o'zi to'xtaydi.", transcribing: 'Bir soniya…', thinking: 'Kerakli vositani ochyapman.', speaking: "To'xtatish uchun sferani bosing." },
+    hint: { idle: "Jonli suhbat: bepul sinab ko'ring.", connecting: 'Bir soniya…', listening: "Gapirib bo'lgach jim turing — o'zi to'xtaydi.", transcribing: 'Bir soniya…', thinking: 'Kerakli vositani ochyapman.', speaking: "To'xtatish uchun sferani bosing." },
     live: { listening: 'Bemalol gapiring. Tugatish uchun sferani bosing.', thinking: 'Kerakli vositani ochyapman.', speaking: "Gapimni bo'lsangiz ham bo'ladi." },
   },
   ru: {
     label: { idle: 'Нажмите и говорите', connecting: 'Подключаюсь…', listening: 'Слушаю…', transcribing: 'Распознаю…', thinking: 'Думаю…', speaking: 'Говорю' },
-    hint: { idle: 'Живой разговор: 3 минуты бесплатно.', connecting: 'Секунду…', listening: 'Договорите и помолчите — запись остановится сама.', transcribing: 'Секунду…', thinking: 'Открываю нужный инструмент.', speaking: 'Чтобы остановить, нажмите на сферу.' },
+    hint: { idle: 'Живой разговор: попробуйте бесплатно.', connecting: 'Секунду…', listening: 'Договорите и помолчите — запись остановится сама.', transcribing: 'Секунду…', thinking: 'Открываю нужный инструмент.', speaking: 'Чтобы остановить, нажмите на сферу.' },
     live: { listening: 'Говорите свободно. Чтобы закончить, нажмите на сферу.', thinking: 'Открываю нужный инструмент.', speaking: 'Можно перебивать.' },
   },
   en: {
     label: { idle: 'Tap and speak', connecting: 'Connecting…', listening: 'Listening…', transcribing: 'Transcribing…', thinking: 'Thinking…', speaking: 'Speaking' },
-    hint: { idle: 'Live voice: 3 minutes free.', connecting: 'One second…', listening: 'Finish and stay quiet — it stops by itself.', transcribing: 'One second…', thinking: 'Opening the right tool.', speaking: 'Tap the orb to stop.' },
+    hint: { idle: 'Live voice: try it free.', connecting: 'One second…', listening: 'Finish and stay quiet — it stops by itself.', transcribing: 'One second…', thinking: 'Opening the right tool.', speaking: 'Tap the orb to stop.' },
     live: { listening: 'Speak freely. Tap the orb to finish.', thinking: 'Opening the right tool.', speaking: 'You can interrupt me.' },
   },
 };

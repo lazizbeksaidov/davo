@@ -4,7 +4,7 @@ import { SendHorizonal, X } from 'lucide-react';
 import { LiquidOrb, clock, statusLabel } from './LiquidOrb';
 import type { VoiceStatus } from '../store';
 
-export function Dock({ status, live, reply, onReplyTap, onMic, onSend }: { status: VoiceStatus; live?: number; reply?: string; onReplyTap?(): void; onMic(): void; onSend(t: string): void }) {
+export function Dock({ status, live, showClock, reply, onReplyTap, onMic, onSend }: { status: VoiceStatus; live?: number; /** Qolgan vaqtni ko'rsatish: faqat obunachiga */ showClock?: boolean; reply?: string; onReplyTap?(): void; onMic(): void; onSend(t: string): void }) {
   const [text, setText] = useState('');
   const [hidden, setHidden] = useState<string>(); // yopilgan javob matni (yangi javob kelsa yana ko'rinadi)
   const submit = () => {
@@ -27,7 +27,7 @@ export function Dock({ status, live, reply, onReplyTap, onMic, onSend }: { statu
       )}
       <div className="glass glass-blur mx-auto flex max-w-4xl items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2">
         <LiquidOrb status={status} live={live !== undefined} onClick={onMic} size="sm" />
-        {live !== undefined && (
+        {showClock && live !== undefined && (
           <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-bold tabular-nums ${live <= 20 ? 'bg-coral/15 text-coral' : 'bg-mint text-ink'}`} aria-label="Jonli suhbatda qolgan vaqt">
             {clock(live)}
           </span>

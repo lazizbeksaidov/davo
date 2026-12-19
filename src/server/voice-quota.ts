@@ -1,5 +1,6 @@
 // Jonli ovozli suhbat vaqti hisobi (soniyalarda).
-// Mehmon: 3 daqiqa. Telegram orqali kirgan: yana 5 daqiqa. Obunachi (plan: 'pro'): to'langan 30 kunlik davrga 15 daqiqa.
+// Mehmon: 2 daqiqa. Telegram orqali kirgan: yana 2 daqiqa. Obunachi (plan: 'pro'): to'langan 30 kunlik davrga 15 daqiqa.
+// Bepul vaqt ekranda sanab ko'rsatilmaydi (tugagach obuna taklifi chiqadi); aniq sonlar tarif va shartlarda yozilgan.
 // Vaqt token berilganda band qilinadi, suhbat tugaganda ishlatilmagan qismi qaytariladi.
 // Token berilgach uni bekor qilib bo'lmaydi, shuning uchun kunlik boshlash soni ham cheklangan (startsPerDay).
 import { randomUUID } from 'node:crypto';
@@ -7,8 +8,8 @@ import { adminIds } from './billing.js';
 import { getDb, toshkentDay } from './store.js';
 
 export const QUOTA = {
-  guestSec: 180,
-  userSec: 300,
+  guestSec: 120,
+  userSec: 120,
   proPeriodSec: 900, // obuna davri (30 kun) uchun jami: 15 daqiqa (matnlarda ham shu son yozilgan)
   adminDaySec: 3600, // admin: kuniga (sinov va namoyish uchun)
   sessionMaxSec: 480, // bitta suhbat uzunligi (keyin qaytadan boshlash mumkin)
