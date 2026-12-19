@@ -1488,8 +1488,8 @@
   "Approved lawyers"
  ],
  "Tasdiqlangan advokatlar ro'yxati «Advokat» bo'limida. Mosini topmasangiz, botda so'rov qoldiring — xulosani advokatga yuborishingiz mumkin.": [
-  "Список проверенных адвокатов находится в разделе «Адвокат». Если не найдете подходящего, оставьте запрос в боте — вы сможете отправить заключение адвокату.",
-  "The list of verified lawyers is in the \"Lawyer\" section. If you can't find a suitable one, leave a request in the bot — you can send the conclusion to a lawyer."
+  "Каталог адвокатов находится в разделе «Адвокат». Если не найдете подходящего, оставьте запрос в боте — вы сможете отправить заключение адвокату.",
+  "The list of lawyers is in the \"Lawyer\" section. If you can't find a suitable one, leave a request in the bot — you can send the conclusion to a lawyer."
  ],
  "Tayyor. Ekranga qarang.": [
   "Готово. Посмотрите на экран.",
@@ -1782,5 +1782,17 @@
  "Telegram botni ochish": [
   "Открыть бота в Telegram",
   "Open the Telegram bot"
+ ],
+ "Ro'yxatdagi advokatlar": [
+  "Адвокаты в каталоге",
+  "Listed lawyers"
+ ],
+ "Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.": [
+  "По этому направлению в каталоге пока нет адвокатов. Оставьте запрос — когда появится подходящий адвокат, сообщим в боте.",
+  "There are no lawyers listed in this area yet. Leave a request — we will tell you in the bot when a suitable lawyer appears."
+ ],
+ "Advokatlar ro'yxatiga qo'shilgan advokatga # oylik Davo PRO bepul beriladi. Ro'yxatga advokat o'zi qo'shiladi: Davo uning advokatlik guvohnomasini tekshirmaydi — kelishishdan oldin guvohnomani o'zingiz so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.": [
+  "Адвокату, добавленному в каталог, бесплатно даётся Davo PRO на # мес. Адвокат добавляется в каталог сам: Davo не проверяет его адвокатское удостоверение — попросите показать его до договорённости. Адвокаты из каталога независимы: Davo не отвечает за их услуги и не даёт гарантий от их имени.",
+  "A lawyer who joins the list gets Davo PRO free for # month. Lawyers add themselves to the list: Davo does not check their licence — ask to see it before you agree on anything. The lawyers in the list are independent: Davo is not responsible for their services and gives no guarantee on their behalf."
  ]
 }

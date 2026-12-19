@@ -44,7 +44,7 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Bepul: aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari, yozma savollar, qo'llanmalar, 2 daqiqa jonli ovozli suhbat (Telegram orqali kirgach yana 2 daqiqa), hujjat tahlilining qisqa ko'rinishi. Botda kuniga 5 ta yozma va 3 ta ovozli savol.",
       "Davo PRO: 30 kun uchun 29 000 so'm. 15 daqiqa jonli ovozli suhbat, hujjat tahlilining to'liq ko'rinishi, ta'til kalkulyatori, botda kengaytirilgan kunlik limitlar. Davodan oldin foydalanmagan 3 ta do'stingiz taklif havolangiz orqali botni ishga tushirsa, bir marta 50% chegirma beriladi.",
-      "Advokatlar ro'yxatiga qo'shilgan va tasdiqlangan advokatga 1 oylik Davo PRO bepul beriladi. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.",
+      "Advokatlar ro'yxatiga qo'shilgan advokatga 1 oylik Davo PRO bepul beriladi. Ro'yxatga advokat o'zi qo'shiladi: Davo uning advokatlik guvohnomasini tekshirmaydi — kelishishdan oldin guvohnomani o'zingiz so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.",
       "To'lov Telegram botda ko'rsatilgan kartaga o'tkaziladi, chek botga yuboriladi. Obuna chek tekshirilgandan keyin yoqiladi.",
       "Obuna o'zi uzaymaydi va kartangizdan avtomatik pul yechilmaydi.",
       "To'lovni qaytarish bo'yicha botga /murojaat buyrug'i bilan yozing: har bir murojaat alohida ko'rib chiqiladi.",

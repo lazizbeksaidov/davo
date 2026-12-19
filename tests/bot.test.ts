@@ -778,7 +778,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(notYours.text).toContain('sizga yuborilmagan');
     expect(notYours.keyboard).toBeUndefined();
     const notLawyer = await tap('not_lawyer');
-    expect(notLawyer.text).toContain('tasdiqlangan');
+    expect(notLawyer.text).toContain("ro'yxatdagi advokat");
     expect(notLawyer.keyboard).toBeUndefined();
     // Javob tugmani bosgan odam tilida
     expect((await tap('taken', await ru(lawyer))).text).toBe('Этот запрос уже принял другой адвокат.');
@@ -860,7 +860,7 @@ describe("advokat so'rovi va kabinet", () => {
     const [first, second] = offers.map((o) => o.body.chat_id as number);
     const fourth = team.find((x) => !offers.some((o) => o.body.chat_id === x))!;
     expect(await tapAs(`ld:t:${id}`, fourth)).toBe("Bu so'rov sizga yuborilmagan.");
-    expect(await tapAs(`ld:t:${id}`, 777)).toContain('tasdiqlangan'); // advokat emas
+    expect(await tapAs(`ld:t:${id}`, 777)).toContain("ro'yxatdagi advokat"); // advokat emas
     expect(sent.some(knowsClient)).toBe(false);
 
     sent.length = 0;

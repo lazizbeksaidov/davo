@@ -1,7 +1,7 @@
 // "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Telegramda yozadi.
 // Tasdiqlangan advokat shu sahifada kabinetini ko'radi: botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BadgeCheck, BriefcaseBusiness, Hourglass, MapPin, Scale, Send, UserPlus, UsersRound } from 'lucide-react';
+import { BriefcaseBusiness, Hourglass, MapPin, Scale, Send, UserPlus, UsersRound } from 'lucide-react';
 import { BOT_USERNAME, refreshAccount, requestLogin, useAccount } from '../account';
 import { api } from '../analytics';
 import { Cabinet, CabinetSkeleton } from '../components/cabinet/Cabinet';
@@ -99,8 +99,8 @@ export function Lawyers() {
 
           <NeedForm filter={area} open={formOpen} onOpen={setFormOpen} />
 
-          <h2 className="mt-1 px-1 text-sm font-semibold tracking-wider text-muted uppercase">{t('Tasdiqlangan advokatlar')}</h2>
-          <div role="group" aria-label={t('Tasdiqlangan advokatlar')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          <h2 className="mt-1 px-1 text-sm font-semibold tracking-wider text-muted uppercase">{t("Ro'yxatdagi advokatlar")}</h2>
+          <div role="group" aria-label={t("Ro'yxatdagi advokatlar")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
             <button type="button" aria-pressed={!area} onClick={() => setArea(undefined)} className={chip(!area)}>
               {t('Hammasi')}
             </button>
@@ -124,7 +124,8 @@ export function Lawyers() {
                   <span className="tint-badge grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold">{l.name.slice(0, 1).toUpperCase()}</span>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 leading-tight font-bold">
-                      <span className="line-clamp-2 break-words">{l.name}</span> <BadgeCheck className="size-4 shrink-0 text-leaf" aria-label={t('Tasdiqlangan')} />
+                      {/* «Tasdiqlangan» belgisi yo'q: ro'yxatga advokat o'zi qo'shiladi, Davo guvohnomani tekshirmaydi */}
+                      <span className="line-clamp-2 break-words">{l.name}</span>
                     </p>
                     <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">{LAW_AREAS[l.area]?.[lang] ?? l.area}</p>
                     <p className="flex items-center gap-1 text-[0.85rem] text-muted">
@@ -143,7 +144,7 @@ export function Lawyers() {
                 <Scale className="size-8" aria-hidden />
               </span>
               <p className="text-xl font-bold">{t("Ro'yxat to'ldirilmoqda")}</p>
-              <p className="max-w-xs leading-snug text-muted">{t("Bu yo'nalishda hozircha tasdiqlangan advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.")}</p>
+              <p className="max-w-xs leading-snug text-muted">{t("Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.")}</p>
               {!formOpen && (
                 // Forma shu yo'nalish bilan ochiladi va ko'rinadigan joyga suriladi
                 <button type="button" onClick={() => setFormOpen(true)} className="glass mt-2 inline-flex min-h-11 items-center gap-2 rounded-full px-5 leading-tight font-bold">

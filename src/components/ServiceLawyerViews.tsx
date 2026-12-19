@@ -73,7 +73,7 @@ export function LawyerView({ ws }: { ws: Workspace }) {
       </div>
       {matched.length > 0 ? (
         <div className="grid gap-2.5">
-          <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{want ? t('Shu yo‘nalishdagi advokatlar') : t('Tasdiqlangan advokatlar')}</p>
+          <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{want ? t('Shu yo‘nalishdagi advokatlar') : t("Ro'yxatdagi advokatlar")}</p>
           {matched.map((l) => (
             <a key={l.username} href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" onClick={() => track('lawyer_request', ws.id)} className="card flex items-center gap-3 p-3.5">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-mint font-bold text-leaf">{l.name.slice(0, 1).toUpperCase()}</span>
