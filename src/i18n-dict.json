@@ -1774,5 +1774,13 @@
  "Zakalatni (garov pulini) qaytarish to'g'risida talabnoma": [
   "Требование о возврате задатка",
   "Demand for return of deposit"
+ ],
+ "Saytda Telegram orqali kirish hozircha yoqilmagan. Botni oching: u yerda Davo to'liq ishlaydi va hisobingiz o'zi ochiladi.": [
+  "Вход через Telegram на сайте пока не включён. Откройте бота: там Davo работает полностью, а аккаунт создаётся сам.",
+  "Telegram sign-in is not enabled on the site yet. Open the bot: Davo works in full there and your account is created automatically."
+ ],
+ "Telegram botni ochish": [
+  "Открыть бота в Telegram",
+  "Open the Telegram bot"
  ]
 }
