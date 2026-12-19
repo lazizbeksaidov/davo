@@ -59,10 +59,9 @@ function leadsDb() {
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 19, 6);
 const doc = (path: string) => h.db.docs.get(path);
-const lawyer = (tgId: number, extra: Partial<LawyerDoc> = {}): LawyerDoc => ({ tgId, name: `Advokat ${tgId}`, username: `adv_${tgId}`, area: 'mehnat', region: 'Toshkent shahri', status: 'approved', createdAt: 1, ...extra });
-const addLawyers = async (...list: LawyerDoc[]) => {
-  for (const l of list) await h.db.doc(`lawyers/${l.tgId}`).set(l);
-};
+const nameOf = (tgId: number) => `Advokat ${String(tgId).replace(/\d/g, (d) => 'JABCDEFGHI'[Number(d)])}`; // raqamsiz: «Advokat 1» ro'yxatda yashirin (showable)
+const lawyer = (tgId: number, extra: Partial<LawyerDoc> = {}): LawyerDoc => ({ tgId, name: nameOf(tgId), username: `adv_${tgId}`, area: 'mehnat', region: 'Toshkent shahri', status: 'approved', createdAt: 1, ...extra });
+const addLawyers = async (...list: LawyerDoc[]) => void (await Promise.all(list.map((l) => h.db.doc(`lawyers/${l.tgId}`).set(l))));
 const ids = (list: { tgId: number }[]) => list.map((l) => l.tgId);
 const ask = (extra: Record<string, unknown> = {}) => ({ tgId: 5001, name: 'Nodira Karimova', username: 'nodira_k' as string | null, lang: 'uz' as const, area: 'mehnat', text: 'Ikki oydan beri oylik berishmayapti', ...extra });
 const leadCount = () => [...h.db.docs.keys()].filter((p: string) => p.startsWith('leads/')).length;
@@ -288,7 +287,7 @@ describe('qabul qilish (takeLead) va kabinet', () => {
     await h.db.doc('lawyers/2').set({ leadsSent: 4 }, { merge: true });
 
     const cab = (await L.cabinetOf(1))!;
-    expect(cab.profile).toEqual({ name: 'Advokat 1', username: 'adv_1', area: 'mehnat', region: 'Toshkent shahri' });
+    expect(cab.profile).toEqual({ name: 'Advokat A', username: 'adv_1', area: 'mehnat', region: 'Toshkent shahri', verified: false, hidden: false, review: false });
     expect(cab.stats).toEqual({ received: 3, taken: 1, open: 1 });
     expect(cab.leads.map((l) => [l.id, l.state])).toEqual([[c.id, 'new'], [b.id, 'taken'], [a.id, 'mine']]);
     expect(cab.leads[2]).toEqual({ id: a.id, area: 'mehnat', region: null, text: a.text, createdAt: T0, state: 'mine', takenAt: T0 + 2 * HOUR, client: { name: 'Nodira Karimova', username: 'nodira_k', tgId: 5001 } });
@@ -346,7 +345,7 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
 
     const [admin] = to(ADMIN);
     expect(to(ADMIN)).toHaveLength(1);
-    for (const s of ['tg://user?id=5001', 'Nodira Karimova', '@nodira_k', `№${r.lead.id}`, 'Advokat 1 (@adv_1)', '3 ta advokatga yuborildi, 3 tasiga yetib bordi']) expect(admin.text).toContain(s);
+    for (const s of ['tg://user?id=5001', 'Nodira Karimova', '@nodira_k', `№${r.lead.id}`, 'Advokat A (@adv_1)', '3 ta advokatga yuborildi, 3 tasiga yetib bordi']) expect(admin.text).toContain(s);
     expect(admin.reply_markup.inline_keyboard).toEqual([[{ text: '➡️ Yana 3 tasiga yuborish', callback_data: `ld:m:${r.lead.id}` }]]);
   });
 
@@ -391,14 +390,14 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     expect(h.sent).toHaveLength(3);
 
     const [client] = to(5001);
-    expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat 1<\/b> \(@adv_1\) has accepted your request\.\nLabour · Toshkent shahri/);
+    expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat A<\/b> \(@adv_1\) has accepted your request\.\nLabour · Toshkent shahri/);
     expect(client.text.endsWith("\n\n⚠️ Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.")).toBe(true); // uz va ru — keyingi ikki sinovda
     expect(client.reply_markup.inline_keyboard).toEqual([[{ text: '✍️ Message the lawyer', url: 'https://t.me/adv_1' }]]);
     const [mine] = to(1);
     expect(mine.text).toMatch(/Запрос ваш[\s\S]*Клиент: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a> \(@nodira_k\)[\s\S]*«Oylik &amp; ta'til puli berilmadi»[\s\S]*Клиент получил ваше имя/);
     expect(mine.reply_markup.inline_keyboard).toEqual([[{ text: '✍️ Написать клиенту', url: 'https://t.me/nodira_k' }]]);
     const [note] = to(ADMIN);
-    expect(note.text).toBe(`✅ So'rov №${lead.id}: <a href="tg://user?id=1">Advokat 1</a> (@adv_1) qabul qildi. Mijoz: <a href="tg://user?id=5001">Nodira Karimova</a> (@nodira_k).`);
+    expect(note.text).toBe(`✅ So'rov №${lead.id}: <a href="tg://user?id=1">Advokat A</a> (@adv_1) qabul qildi. Mijoz: <a href="tg://user?id=5001">Nodira Karimova</a> (@nodira_k).`);
 
     h.sent.length = 0;
     expect(await F.acceptLead(lead.id, 1)).toMatchObject({ result: 'ok', repeat: true, lead: { takenBy: 1 } }); // qayta bosildi

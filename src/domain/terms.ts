@@ -44,7 +44,10 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Bepul: aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari, yozma savollar, qo'llanmalar, 2 daqiqa jonli ovozli suhbat (Telegram orqali kirgach yana 2 daqiqa), hujjat tahlilining qisqa ko'rinishi. Botda kuniga 5 ta yozma va 3 ta ovozli savol.",
       "Davo PRO: 30 kun uchun 29 000 so'm. 15 daqiqa jonli ovozli suhbat, hujjat tahlilining to'liq ko'rinishi, ta'til kalkulyatori, botda kengaytirilgan kunlik limitlar. Davodan oldin foydalanmagan 3 ta do'stingiz taklif havolangiz orqali botni ishga tushirsa, bir marta 50% chegirma beriladi.",
-      "Advokatlar ro'yxatiga qo'shilgan advokatga 1 oylik Davo PRO bepul beriladi. Ro'yxatga advokat o'zi qo'shiladi: Davo uning advokatlik guvohnomasini tekshirmaydi — kelishishdan oldin guvohnomani o'zingiz so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.",
+      "Advokatlar ro'yxatiga qo'shilgan advokatga 1 oylik Davo PRO bepul beriladi.",
+      // Tekshiruv tartibi: src/server/registry.ts va src/server/lawyers.ts (verifyByPhone, verifyByName)
+      "Ro'yxatga qo'shilayotgan advokat Adliya vazirligining ochiq reyestri (e-advokat.uz) bo'yicha tekshiriladi: Telegram'dagi telefon raqami reyestrdagi raqam bilan solishtiriladi, ism va litsenziya holati reyestrdan olinadi. «Reyestr bo'yicha tasdiqlangan» belgisi advokat shu tekshiruvdan o'tganini bildiradi va tekshiruv paytidagi holatni ko'rsatadi.",
+      "Belgisi yo'q advokatlar ro'yxatga tekshiruv joriy etilishidan oldin qo'shilgan va hali tekshirilmagan: kelishishdan oldin ulardan advokatlik guvohnomasini so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.",
       "To'lov Telegram botda ko'rsatilgan kartaga o'tkaziladi, chek botga yuboriladi. Obuna chek tekshirilgandan keyin yoqiladi.",
       "Obuna o'zi uzaymaydi va kartangizdan avtomatik pul yechilmaydi.",
       "To'lovni qaytarish bo'yicha botga /murojaat buyrug'i bilan yozing: har bir murojaat alohida ko'rib chiqiladi.",
@@ -56,7 +59,9 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Telegram orqali kirsangiz: Telegram ID, ism va username, tanlagan toifangiz (fuqaro, advokat, tadbirkor), obuna holati, interfeys tili.",
       "To'lovlaringiz tarixi (summa, sana, chek), taklif havolangiz orqali kimlar qo'shilgani, advokat so'rovlaringiz va foydalanish hisoblagichlari (masalan, jonli suhbat daqiqalari).",
-      "Advokatlar ro'yxatiga qo'shilsangiz: ismingiz, username'ingiz, yo'nalishingiz va hududingiz ilovada hammaga ko'rinadi.",
+      "Advokatlar ro'yxatiga qo'shilsangiz: ismingiz, username'ingiz, yo'nalishingiz va hududingiz ilovada hammaga ko'rinadi. Reyestr bo'yicha tasdiqlangan advokatda ism reyestrdagidek ko'rsatiladi, advokatlik tuzilmasi ham ko'rinadi.",
+      // Muddatlar src/server/lawyer-verify.ts da: F.I.Sh. kutish — NAME_WAIT_MS (15 daqiqa), yuborilmagan ariza — DRAFT_PHONE_MS (7 kun), tozalash — sweepStalePhones
+      "Advokat yuborgan telefon raqami faqat reyestrdagi raqam bilan solishtirish uchun ishlatiladi va tekshiruv tugamaguncha saqlanadi: natija chiqqach o'chiriladi, chala qolgan tekshiruvniki — kutish muddati (15 daqiqa) tugagach, navbatdagi tozalashda. Raqam bilan tasdiqlab bo'lmasa, u admin arizani ko'rib chiqquncha saqlanadi; ariza yuborilmay qolsa — 7 kundan keyin o'chiriladi. Profilda ko'rsatiladigan reyestr ma'lumotlari (F.I.Sh., litsenziya turi va sanasi, advokatlik tuzilmasi) reyestrning hammaga ochiq ma'lumotidir.",
       "Anonim statistika: tashriflar va qaysi vosita ochilgani. Bunda savol matni yozilmaydi.",
       "Saytdagi savollaringiz matni saqlanmaydi. Telegram botdagi suhbat javob berish uchun vaqtincha saqlanadi va bir sutkadan keyin o'chiriladi.",
       "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.",
@@ -72,7 +77,9 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       // 3 — src/server/leads.ts dagi LEAD_BATCH: so'rov bir martada shuncha advokatga boradi (tests/cabinet.test.ts solishtiradi)
       "Advokatga so'rovingiz matni ismingizsiz ro'yxatdagi 3 tagacha advokatga yuboriladi; hech kim javob bermasa, boshqa advokatlarga ham yuborilishi mumkin.",
       "Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.",
-      "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.",
+      // registry.ts reyestrning ochiq qidiruviga raqamni (topilmasa — yozilgan ismni) so'rov sifatida yuboradi
+      "Ro'yxatga qo'shilayotgan advokatning telefon raqami (reyestrda topilmasa — u yozgan ism) tekshirish uchun Adliya vazirligi reyestrining ochiq qidiruviga yuboriladi.",
+      "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari, advokatga so'rov va advokatni reyestrda tekshirish) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.",
     ],
   },
   {

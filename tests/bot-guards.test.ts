@@ -68,6 +68,9 @@ vi.mock('../src/server/bot-lawyers.js', () => ({
   askLawyerArea: vi.fn(async () => {}),
   beginLawyer: vi.fn(async () => {}),
   onLawyerCallback: vi.fn(async () => false),
+  // Reyestr tekshiruvi: bu sinovlarda hech kim advokat oqimida emas — kontakt ham, ism ham kutilmaydi
+  onLawyerContact: vi.fn(async () => false),
+  onLawyerText: vi.fn(async () => false),
   showCabinet: vi.fn(async () => {}),
   showLawyerCard: vi.fn(async () => {}),
   showLawyers: vi.fn(async () => {}),

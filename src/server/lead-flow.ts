@@ -4,7 +4,7 @@
 import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS } from '../domain/lawyers.js';
 import { adminIds, getAccount } from './billing.js';
-import type { LawyerDoc } from './lawyers.js';
+import { publicName, type LawyerDoc } from './lawyers.js';
 import { LEAD_BATCH, claimWaiting, createLead, dispatchLead, draftLead, takeLead, type Lead, type NewLead, type TakeResult } from './leads.js';
 import { APP_URL, BUILD_TAG, tg } from './telegram.js';
 
@@ -40,7 +40,10 @@ interface Texts {
   accepted: (lawyer: string) => string;
   next: string;
   terms: string;
+  /** Tekshirilmagan (eski tartibda qo'shilgan) advokat: Davo guvohnomani ko'rmagan */
   check: string;
+  /** Reyestr bo'yicha tasdiqlangan advokat: faqat tekshirilgan narsa aytiladi — reyestrdagi ism va tekshiruv paytida faol litsenziya */
+  checked: (fullName: string, firm: string | null) => string;
   writeLawyer: string;
 }
 
@@ -65,6 +68,8 @@ const T: Record<Lang, Texts> = {
     next: "Advokat sizga Telegram orqali yozadi — o'zingiz ham yozishingiz mumkin.",
     terms: "Xizmat shartlari va haqini advokat bilan o'zingiz kelishasiz.",
     check: "Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.",
+    checked: (name, firm) =>
+      `Reyestr bo'yicha tasdiqlangan: advokat Adliya vazirligi reyestrida ${name}${firm ? ` (${firm})` : ''} nomi bilan qayd etilgan, tekshiruv paytida litsenziyasi amalda edi. Advokat xizmati uchun Davo kafolat bermaydi — oldindan pul o'tkazmang.`,
     writeLawyer: '✍️ Advokatga yozish',
   },
   ru: {
@@ -87,6 +92,8 @@ const T: Record<Lang, Texts> = {
     next: 'Адвокат напишет вам в Telegram — вы тоже можете написать первым.',
     terms: 'Условия и стоимость услуг вы согласуете с адвокатом сами.',
     check: 'Davo не проверяет адвокатское удостоверение: попросите показать его до того, как договоритесь, и не переводите деньги заранее.',
+    checked: (name, firm) =>
+      `Проверен по реестру Минюста: в реестре значится как ${name}${firm ? ` (${firm})` : ''}, на момент проверки лицензия действовала. За услуги адвоката Davo не ручается — не переводите деньги заранее.`,
     writeLawyer: '✍️ Написать адвокату',
   },
   en: {
@@ -109,6 +116,8 @@ const T: Record<Lang, Texts> = {
     next: 'The lawyer will write to you on Telegram — you can also write first.',
     terms: 'You agree on the terms and the fee with the lawyer directly.',
     check: "Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.",
+    checked: (name, firm) =>
+      `Verified in the Ministry of Justice registry: listed as ${name}${firm ? ` (${firm})` : ''}, with a licence that was active at the time of the check. Davo gives no guarantee for the lawyer's services — do not pay in advance.`,
     writeLawyer: '✍️ Message the lawyer',
   },
 };
@@ -180,13 +189,24 @@ function adminText(lead: Lead, lawyers: LawyerDoc[], delivered: boolean[]): stri
 }
 
 /**
- * Mijozga: so'rovini kim qabul qilgani — mijozning o'z tilida. Oxirida ogohlantirish: ro'yxatga advokat o'zi qo'shiladi,
- * guvohnomasini Davo ko'rmagan — mijoz kelishishdan oldin buni bilishi kerak.
+ * Oxirgi qator. Reyestr bo'yicha tasdiqlangan advokat — reyestrdagi to'liq ismi va (bo'lsa) tuzilmasi bilan; qolganlari — ogohlantirish:
+ * eski tartibda o'zi qo'shilgan, guvohnomasini Davo ko'rmagan — mijoz kelishishdan oldin buni bilishi kerak.
+ */
+function checkLine(lawyer: LawyerDoc, lang: Lang): string {
+  const reg = lawyer.verified === true ? lawyer.reg : undefined;
+  if (!reg) return `⚠️ ${T[lang].check}`;
+  return `✅ ${T[lang].checked(esc(reg.fullName || reg.name || lawyer.name), reg.firm ? esc(reg.firm) : null)}`;
+}
+
+/**
+ * Mijozga: so'rovini kim qabul qilgani — mijozning o'z tilida. Tekshirilmagan advokatning eski ismi (emoji, «ADVOKAT.» kabi bezak)
+ * ochiq ro'yxatdagidek tozalanadi; tasdiqlanganniki reyestrdan olingan, o'zgarmaydi.
  */
 function foundText(lead: Lead, lawyer: LawyerDoc): string {
   const t = T[lead.lang];
   const about = [areaName(lawyer.area, lead.lang), esc(lawyer.region || '')].filter(Boolean).join(' · ');
-  return `${t.found}\n${t.accepted(`<b>${esc(lawyer.name)}</b> (@${esc(lawyer.username)})`)}\n${about}\n\n${t.next}\n<i>${t.terms}</i>\n\n⚠️ ${t.check}`;
+  const name = lawyer.verified === true ? lawyer.name : publicName(lawyer.name);
+  return `${t.found}\n${t.accepted(`<b>${esc(name)}</b> (@${esc(lawyer.username)})`)}\n${about}\n\n${t.next}\n<i>${t.terms}</i>\n\n${checkLine(lawyer, lead.lang)}`;
 }
 
 /** Qabul qilgan advokatga: mijoz kimligi va savoli. `told` — mijozga xabar yetib bordimi */

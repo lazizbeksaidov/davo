@@ -5,6 +5,8 @@ import type { Lang } from '../../domain/lang';
 export interface CabinetText {
   tabs: { label: string; cabinet: string; directory: string };
   login: string;
+  /** Reyestr belgisi: ro'yxatdagi kartochkada ham, kabinetda ham bir xil yozuv */
+  mark: string;
   need: {
     heroTitle: string;
     heroSub: (n: number) => string;
@@ -65,6 +67,8 @@ export interface CabinetText {
     lostRace: string;
     gone: string;
     notYours: string;
+    /** Yashirin profil so'rovni qabul qila olmaydi: avval reyestr bo'yicha tasdiqlash kerak */
+    takeHidden: string;
     takeLimit: (n: number) => string;
     takeBusy: string;
     takeFailed: string;
@@ -81,6 +85,9 @@ export interface CabinetText {
     auth: string;
     loginReason: string;
     onlyListed: string;
+    hiddenPill: string;
+    reg: { title: string; fullName: string; firm: string; licType: string; since: string; source: string };
+    verify: { reviewTitle: string; review: string; hiddenTitle: string; hidden: string; offerTitle: string; offer: string; button: string };
   };
   list: { failedTitle: string; failed: string; retry: string };
   pending: { title: string; text: string };
@@ -94,6 +101,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
   uz: {
     tabs: { label: "Bo'lim", cabinet: 'Kabinet', directory: 'Advokatlar' },
     login: 'Telegram orqali kirish',
+    mark: "Reyestr bo'yicha tasdiqlangan",
     need: {
       heroTitle: 'Advokat kerakmi?',
       heroSub: (n) => `Muammoingizni yozing — so'rovingiz ${n} tagacha mos advokatga boradi. Birinchi qabul qilgani sizga Telegramda yozadi.`,
@@ -124,7 +132,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       again: "Bugun yuborgan so'rovingiz hali ochiq — yangisi yuborilmadi. Advokat qabul qilsa, bot sizga xabar beradi.",
       backToText: 'Matnga qaytish',
       where: (bot) => `Xabar Telegramda @${bot} botidan keladi.`,
-      verify: "Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.",
+      verify: "Ro'yxatdagi belgili advokatlar Adliya vazirligi reyestri bo'yicha tekshirilgan. Belgisi yo'q advokatdan kelishishdan oldin guvohnomasini so'rang. Hech kimga oldindan pul o'tkazmang.",
       done: 'Yaxshi',
       viaBot: "Yoki so'rovni Telegram botda qoldiring",
     },
@@ -154,6 +162,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: "Boshqa advokat qabul qilib bo'ldi",
       gone: "Bu so'rov endi mavjud emas.",
       notYours: "Bu so'rov sizga yuborilmagan.",
+      takeHidden: "Profilingiz ro'yxatda ko'rinmayapti, shuning uchun so'rovni qabul qilib bo'lmaydi. Avval botda reyestr orqali tasdiqlang.",
       takeLimit: (n) => `Bugun ${n} ta so'rov qabul qildingiz — bu kunlik chegara. Qolganini ertaga qabul qilasiz.`,
       takeBusy: "Juda tez-tez bosildi. Birozdan keyin urinib ko'ring.",
       takeFailed: "Qabul qilib bo'lmadi. Qayta urinib ko'ring.",
@@ -174,14 +183,33 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       auth: 'Kabinetni ochish uchun Telegram orqali qaytadan kiring.',
       loginReason: 'Advokat kabinetini ochish uchun Telegram orqali kiring.',
       onlyListed: "Kabinet ro'yxatdagi advokatlar uchun ochiladi.",
+      hiddenPill: "Ro'yxatda ko'rinmaydi",
+      reg: {
+        title: "Reyestrdagi ma'lumot",
+        fullName: 'F.I.Sh.',
+        firm: 'Advokatlik tuzilmasi',
+        licType: 'Litsenziya turi',
+        since: 'Litsenziya berilgan',
+        source: "Adliya vazirligining ochiq reyestridan olingan (e-advokat.uz). Tekshiruv paytidagi holat.",
+      },
+      verify: {
+        reviewTitle: "Arizangiz qo'lda ko'rib chiqilmoqda",
+        review: "Reyestrda shu ism-familiyali advokat topildi, lekin Telegram raqamingiz bo'yicha sizni avtomatik tasdiqlab bo'lmadi. Admin arizani qo'lda ko'rib chiqadi, natijani bot xabar qiladi.",
+        hiddenTitle: "Profilingiz ro'yxatda ko'rinmayapti",
+        hidden: "Ismingiz to'liq yozilmagan, shuning uchun profilingiz ochiq ro'yxatda ko'rinmaydi va unga so'rov kelmaydi. Botda reyestr orqali tasdiqlang — ismingiz reyestrdagidek ko'rsatiladi.",
+        offerTitle: 'Profilingizni reyestr orqali tasdiqlang',
+        offer: "Tasdiqlangan advokatlar ro'yxatda birinchi turadi va so'rovlarni ham birinchi oladi. Botda telefon raqamingizni yuborasiz — tekshiruv odatda bir daqiqadan kam vaqt oladi.",
+        button: 'Botda tasdiqlash',
+      },
     },
     list: { failedTitle: "Ro'yxatni yuklab bo'lmadi", failed: "Aloqa yo'q yoki server javob bermadi. Birozdan keyin qayta urinib ko'ring.", retry: 'Qayta urinish' },
-    pending: { title: "Arizangiz ko'rib chiqilmoqda", text: "Admin tasdiqlagach, ro'yxatga chiqasiz va so'rovlar kabinetingizga kela boshlaydi. Natijani bot xabar qiladi." },
+    pending: { title: "Arizangiz ko'rib chiqilmoqda", text: "Tasdiqlangach, ro'yxatga chiqasiz va so'rovlar kabinetingizga kela boshlaydi. Natijani bot xabar qiladi. Botda reyestr tekshiruvidan hali o'tmagan bo'lsangiz, /advokat ni yuboring — usiz ariza tasdiqlanmaydi." },
     ago: { now: 'hozirgina', min: (n) => `${n} daqiqa oldin`, hour: (n) => `${n} soat oldin`, day: (n) => `${n} kun oldin` },
   },
   ru: {
     tabs: { label: 'Раздел', cabinet: 'Кабинет', directory: 'Адвокаты' },
     login: 'Войти через Telegram',
+    mark: 'Проверен по реестру Минюста',
     need: {
       heroTitle: 'Нужен адвокат?',
       heroSub: (n) => `Опишите проблему — запрос получат до ${n} подходящих адвокатов. Первый, кто его примет, напишет вам в Telegram.`,
@@ -212,7 +240,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       again: 'Запрос, который вы отправили сегодня, ещё открыт — новый не отправлен. Если адвокат его примет, бот вам сообщит.',
       backToText: 'Вернуться к тексту',
       where: (bot) => `Сообщение придёт в Telegram от бота @${bot}.`,
-      verify: 'Davo не проверяет адвокатские удостоверения: до договорённости попросите показать удостоверение и не переводите деньги заранее.',
+      verify: 'Адвокаты с отметкой в каталоге проверены по реестру Минюста. Адвоката без отметки до договорённости попросите показать удостоверение. Никому не переводите деньги заранее.',
       done: 'Хорошо',
       viaBot: 'Или оставьте запрос в Telegram-боте',
     },
@@ -242,6 +270,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: 'Другой адвокат уже принял этот запрос',
       gone: 'Этого запроса больше нет.',
       notYours: 'Этот запрос вам не отправляли.',
+      takeHidden: 'Ваш профиль не виден в каталоге, поэтому принять запрос нельзя. Сначала подтвердите профиль по реестру в боте.',
       takeLimit: (n) => `Сегодня вы приняли ${n} ${ruRequests(n)} — это дневной лимит. Остальные сможете принять завтра.`,
       takeBusy: 'Слишком часто. Попробуйте чуть позже.',
       takeFailed: 'Не удалось принять. Попробуйте ещё раз.',
@@ -262,15 +291,34 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       auth: 'Чтобы открыть кабинет, войдите через Telegram ещё раз.',
       loginReason: 'Войдите через Telegram, чтобы открыть кабинет адвоката.',
       onlyListed: 'Кабинет открывается для адвокатов из каталога.',
+      hiddenPill: 'Не виден в каталоге',
+      reg: {
+        title: 'Данные реестра',
+        fullName: 'Ф.И.О.',
+        firm: 'Адвокатское формирование',
+        licType: 'Вид лицензии',
+        since: 'Лицензия выдана',
+        source: 'Из открытого реестра Министерства юстиции (e-advokat.uz). Данные на момент проверки.',
+      },
+      verify: {
+        reviewTitle: 'Заявка проверяется вручную',
+        review: 'В реестре найден адвокат с такими фамилией и именем, но автоматически подтвердить вас по номеру Telegram не удалось. Администратор проверит заявку вручную, о решении сообщит бот.',
+        hiddenTitle: 'Ваш профиль не виден в каталоге',
+        hidden: 'Имя в профиле указано не полностью, поэтому профиль не показывается в каталоге и запросы на него не приходят. Подтвердите профиль по реестру в боте — имя будет показано как в реестре.',
+        offerTitle: 'Подтвердите профиль по реестру',
+        offer: 'Проверенные адвокаты стоят в каталоге первыми и первыми получают запросы. В боте нужно отправить свой номер телефона — проверка обычно занимает меньше минуты.',
+        button: 'Подтвердить в боте',
+      },
     },
     list: { failedTitle: 'Не удалось загрузить список', failed: 'Нет связи или сервер не ответил. Попробуйте ещё раз чуть позже.', retry: 'Повторить' },
-    pending: { title: 'Ваша заявка на рассмотрении', text: 'После подтверждения администратором вы появитесь в каталоге, а запросы начнут приходить в ваш кабинет. О решении сообщит бот.' },
+    pending: { title: 'Ваша заявка на рассмотрении', text: 'После подтверждения вы появитесь в каталоге, а запросы начнут приходить в ваш кабинет. О решении сообщит бот. Если вы ещё не прошли проверку по реестру в боте, отправьте /advokat — без неё заявка не подтверждается.' },
     ago: { now: 'только что', min: (n) => `${n} мин назад`, hour: (n) => `${n} ч назад`, day: (n) => `${n} дн. назад` },
   },
   en: {
     // Inglizcha nomi botdagi tugma va /cabinet buyrug'i bilan bir xil: «Cabinet»
     tabs: { label: 'Section', cabinet: 'Cabinet', directory: 'Lawyers' },
     login: 'Sign in with Telegram',
+    mark: 'Verified in the Ministry of Justice registry',
     need: {
       heroTitle: 'Need a lawyer?',
       heroSub: (n) => `Describe your problem — up to ${n} matching lawyers get the request. The first one to accept writes to you on Telegram.`,
@@ -301,7 +349,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       again: 'The request you sent today is still open — the new one was not sent. If a lawyer accepts it, the bot will tell you.',
       backToText: 'Back to my text',
       where: (bot) => `The message arrives on Telegram from the @${bot} bot.`,
-      verify: "Davo does not check lawyers' licences: ask to see the licence before you agree on anything, and do not send money in advance.",
+      verify: 'Lawyers with the mark in the list were checked in the Ministry of Justice registry. Ask a lawyer without the mark to show their licence before you agree on anything. Do not send money in advance to anyone.',
       done: 'OK',
       viaBot: 'Or leave the request in the Telegram bot',
     },
@@ -331,6 +379,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: 'Another lawyer has already accepted it',
       gone: 'This request no longer exists.',
       notYours: 'This request was not sent to you.',
+      takeHidden: 'Your profile is not shown in the list, so the request cannot be accepted. Confirm it through the registry in the bot first.',
       takeLimit: (n) => `You have accepted ${n} ${n === 1 ? 'request' : 'requests'} today — that is the daily limit. You can accept the rest tomorrow.`,
       takeBusy: 'Too many attempts. Try again a little later.',
       takeFailed: 'Could not accept. Try again.',
@@ -351,9 +400,27 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       auth: 'Sign in with Telegram again to open the cabinet.',
       loginReason: 'Sign in with Telegram to open the lawyer cabinet.',
       onlyListed: 'The cabinet opens for listed lawyers.',
+      hiddenPill: 'Not shown in the list',
+      reg: {
+        title: 'Registry details',
+        fullName: 'Full name',
+        firm: 'Law office',
+        licType: 'Licence type',
+        since: 'Licence issued',
+        source: 'From the open registry of the Ministry of Justice (e-advokat.uz), as at the time of the check.',
+      },
+      verify: {
+        reviewTitle: 'Your application is being reviewed by hand',
+        review: 'An advocate with this name was found in the registry, but we could not confirm you automatically by your Telegram number. An admin will review the application by hand; the bot will tell you the result.',
+        hiddenTitle: 'Your profile is not shown in the list',
+        hidden: 'Your name is not written in full, so your profile is not shown in the public list and receives no requests. Confirm it through the registry in the bot — your name will then be shown as in the registry.',
+        offerTitle: 'Confirm your profile through the registry',
+        offer: 'Verified lawyers appear first in the list and receive requests first. In the bot you send your phone number — the check usually takes less than a minute.',
+        button: 'Confirm in the bot',
+      },
     },
     list: { failedTitle: 'Could not load the list', failed: 'No connection, or the server did not respond. Try again in a moment.', retry: 'Try again' },
-    pending: { title: 'Your application is under review', text: 'Once an admin approves it, you appear in the list and requests start arriving in your cabinet. The bot will tell you the result.' },
+    pending: { title: 'Your application is under review', text: 'Once it is approved, you appear in the list and requests start arriving in your cabinet. The bot will tell you the result. If you have not yet passed the registry check in the bot, send /advokat — the application cannot be approved without it.' },
     ago: { now: 'just now', min: (n) => `${n} min ago`, hour: (n) => `${n} h ago`, day: (n) => `${n} ${n === 1 ? 'day' : 'days'} ago` },
   },
 };

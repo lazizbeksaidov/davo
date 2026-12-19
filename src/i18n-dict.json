@@ -163,9 +163,9 @@
   "Адвокату, добавленному в список и подтверждённому, бесплатно даётся Davo PRO на # мес. Адвокаты из списка независимы: Davo не отвечает за их услуги и не даёт гарантий от их имени.",
   "A lawyer who joins the list and is approved gets Davo PRO free for # month. The lawyers in the list are independent: Davo is not responsible for their services and gives no guarantee on their behalf."
  ],
- "Advokatlar ro'yxatiga qo'shilsangiz: ismingiz, username'ingiz, yo'nalishingiz va hududingiz ilovada hammaga ko'rinadi.": [
-  "Если вы добавляетесь в список адвокатов: ваше имя, username, направление и регион видны всем в приложении.",
-  "If you join the lawyers list: your name, username, practice area and region are visible to everyone in the app."
+ "Advokatlar ro'yxatiga qo'shilsangiz: ismingiz, username'ingiz, yo'nalishingiz va hududingiz ilovada hammaga ko'rinadi. Reyestr bo'yicha tasdiqlangan advokatda ism reyestrdagidek ko'rsatiladi, advokatlik tuzilmasi ham ko'rinadi.": [
+  "Если вы добавляетесь в список адвокатов: ваше имя, username, направление и регион видны всем в приложении. У адвоката, проверенного по реестру, имя показывается как в реестре, видно и адвокатское формирование.",
+  "If you join the lawyers list: your name, username, practice area and region are visible to everyone in the app. For a lawyer verified in the registry, the name is shown as in the registry, and the law office is shown too."
  ],
  "Advokatmisiz?": [
   "Вы адвокат?",
@@ -419,10 +419,6 @@
   "В этом направлении пока нет проверенных адвокатов. Оставьте запрос — мы уведомим вас в боте, когда найдется подходящий адвокат.",
   "There are no verified lawyers in this category yet. Leave a request — we will notify you in the bot when a suitable lawyer is found."
  ],
- "Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring.": [
-  "Сегодня запущено слишком много живых диалогов. Попробуйте чуть позже или напишите вопрос.",
-  "Too many live sessions started today. Try again shortly or type your question."
- ],
  "Bugungi umumiy jonli suhbat vaqti tugadi. Savolingizni yozib yuboring.": [
   "Общее время голосового чата на сегодня закончилось. Отправьте ваш вопрос текстом.",
   "Today's total live chat time has ended. Send your question in writing."
@@ -491,9 +487,9 @@
   "Davo — юридический помощник на основе искусственного интеллекта. Он понимает ваш вопрос, делает расчёты, готовит черновик заявления, анализирует документ и объясняет шаг за шагом, что делать.",
   "Davo is a legal assistant built on artificial intelligence. It understands your question, does the calculations, prepares a draft application, analyses a document and guides you step by step."
  ],
- "Davo advokatlar uchun kafolat bermaydi. Kelishishdan oldin advokatlik guvohnomasini so'rang.": [
-  "Davo не ручается за адвокатов. Прежде чем договариваться, попросите показать удостоверение адвоката.",
-  "Davo does not vouch for the lawyers. Ask to see the lawyer's licence before you agree on anything."
+ "Belgili advokatlar Adliya vazirligining ochiq reyestri bo'yicha tekshirilgan: ismi va litsenziyasi faolligi. Davo advokatlar xizmati uchun kafolat bermaydi. Belgisi yo'q advokatdan kelishishdan oldin advokatlik guvohnomasini so'rang.": [
+  "Адвокаты с отметкой проверены по открытому реестру Министерства юстиции: имя и действующая лицензия. Davo не даёт гарантий за услуги адвокатов. Адвоката без отметки до договорённости попросите показать адвокатское удостоверение.",
+  "Lawyers with the mark were checked in the open registry of the Ministry of Justice: name and active licence. Davo gives no guarantee for lawyers' services. Ask a lawyer without the mark to show their advocate's certificate before you agree on anything."
  ],
  "Davo bergan javoblar ma'lumot uchun. Bu yuridik maslahat emas va advokat yordamining o'rnini bosmaydi.": [
   "Ответы Davo носят справочный характер. Это не юридическая консультация, и они не заменяют помощь адвоката.",
@@ -895,9 +891,9 @@
   "Данные заполнены",
   "Data filled in"
  ],
- "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.": [
-  "Ваши данные не продаются для рекламы. Третьим лицам они передаются только в случаях, названных в этом разделе (сервисы искусственного интеллекта и запрос адвокату), и в случаях, предусмотренных законом.",
-  "Your data is not sold for advertising. It is given to third parties only in the cases named in this section (AI services and a request for a lawyer) and where the law requires it."
+ "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari, advokatga so'rov va advokatni reyestrda tekshirish) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.": [
+  "Ваши данные не продаются для рекламы. Третьим лицам они передаются только в случаях, названных в этом разделе (сервисы искусственного интеллекта, запрос адвокату и проверка адвоката по реестру), и в случаях, предусмотренных законом.",
+  "Your data is not sold for advertising. It is given to third parties only in the cases named in this section (AI services, a request for a lawyer and checking a lawyer in the registry) and where the law requires it."
  ],
  "Ma'lumotlarni to'ldiring": [
   "Заполните данные",
@@ -1275,9 +1271,9 @@
   "Список пополняется",
   "The list is being updated"
  ],
- "Ro'yxatga bepul qo'shiling: mijozlar sizga Telegram orqali yozadi.": [
-  "Присоединяйтесь к списку бесплатно: клиенты будут писать вам в Telegram.",
-  "Join the list for free: clients will write to you via Telegram."
+ "Ro'yxatga qo'shilish bepul. Botda telefon raqamingiz Adliya vazirligi reyestridagi raqam bilan solishtiriladi.": [
+  "Добавиться в каталог бесплатно. В боте ваш номер телефона сверяется с номером в реестре Министерства юстиции.",
+  "Joining the list is free. In the bot, your phone number is compared with the number in the Ministry of Justice registry."
  ],
  "Ro'za va Qurbon hayitining birinchi kuni ham bayram, lekin sanasi har yili alohida e'lon qilinadi. Ta'tilga to'g'ri kelsa, ta'til yana bir kunga uzayadi.": [
   "Первый день праздников Руза хаит и Курбан хаит также является праздничным днем, но его дата объявляется отдельно каждый год. Если он совпадает с отпуском, отпуск продлевается еще на один день.",
@@ -1791,9 +1787,9 @@
   "По этому направлению в каталоге пока нет адвокатов. Оставьте запрос — если адвокат его примет, бот вам сообщит.",
   "There are no lawyers listed in this area yet. Leave a request — if a lawyer accepts it, the bot will tell you."
  ],
- "Advokatlar ro'yxatiga qo'shilgan advokatga # oylik Davo PRO bepul beriladi. Ro'yxatga advokat o'zi qo'shiladi: Davo uning advokatlik guvohnomasini tekshirmaydi — kelishishdan oldin guvohnomani o'zingiz so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.": [
-  "Адвокату, добавленному в каталог, бесплатно даётся Davo PRO на # мес. Адвокат добавляется в каталог сам: Davo не проверяет его адвокатское удостоверение — попросите показать его до договорённости. Адвокаты из каталога независимы: Davo не отвечает за их услуги и не даёт гарантий от их имени.",
-  "A lawyer who joins the list gets Davo PRO free for # month. Lawyers add themselves to the list: Davo does not check their licence — ask to see it before you agree on anything. The lawyers in the list are independent: Davo is not responsible for their services and gives no guarantee on their behalf."
+ "Advokatlar ro'yxatiga qo'shilgan advokatga # oylik Davo PRO bepul beriladi.": [
+  "Адвокату, добавленному в каталог, бесплатно даётся Davo PRO на # мес.",
+  "A lawyer who joins the list gets Davo PRO free for # month."
  ],
  "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.": [
   "Если вы оставляете запрос адвокату, текст запроса сохраняется; номера документов, номера телефонов и username в нём скрываются перед сохранением.",
@@ -1810,5 +1806,29 @@
  "Tekshirilmoqda…": [
   "Проверяем…",
   "Checking…"
+ ],
+ "Ro'yxatga qo'shilayotgan advokat Adliya vazirligining ochiq reyestri (e-advokat.uz) bo'yicha tekshiriladi: Telegram'dagi telefon raqami reyestrdagi raqam bilan solishtiriladi, ism va litsenziya holati reyestrdan olinadi. «Reyestr bo'yicha tasdiqlangan» belgisi advokat shu tekshiruvdan o'tganini bildiradi va tekshiruv paytidagi holatni ko'rsatadi.": [
+  "Адвокат, который добавляется в каталог, проверяется по открытому реестру Министерства юстиции (e-advokat.uz): номер телефона в Telegram сверяется с номером в реестре, имя и статус лицензии берутся из реестра. Отметка «Проверен по реестру Минюста» означает, что адвокат прошёл эту проверку, и отражает данные на момент проверки.",
+  "A lawyer joining the list is checked in the open registry of the Ministry of Justice (e-advokat.uz): the Telegram phone number is compared with the number in the registry, and the name and licence status are taken from the registry. The mark “Verified in the Ministry of Justice registry” means the lawyer passed this check and reflects the data at the time of the check."
+ ],
+ "Belgisi yo'q advokatlar ro'yxatga tekshiruv joriy etilishidan oldin qo'shilgan va hali tekshirilmagan: kelishishdan oldin ulardan advokatlik guvohnomasini so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.": [
+  "Адвокаты без отметки добавились в каталог до введения проверки и ещё не проверены: до договорённости попросите их показать адвокатское удостоверение. Адвокаты из каталога независимы: Davo не отвечает за их услуги и не даёт гарантий от их имени.",
+  "Lawyers without the mark joined the list before the check was introduced and have not been checked yet: ask them to show their advocate's certificate before you agree on anything. The lawyers in the list are independent: Davo is not responsible for their services and gives no guarantee on their behalf."
+ ],
+ "Advokat yuborgan telefon raqami faqat reyestrdagi raqam bilan solishtirish uchun ishlatiladi va tekshiruv tugamaguncha saqlanadi: natija chiqqach o'chiriladi, chala qolgan tekshiruvniki — kutish muddati (# daqiqa) tugagach, navbatdagi tozalashda. Raqam bilan tasdiqlab bo'lmasa, u admin arizani ko'rib chiqquncha saqlanadi; ariza yuborilmay qolsa — # kundan keyin o'chiriladi. Profilda ko'rsatiladigan reyestr ma'lumotlari (F.I.Sh., litsenziya turi va sanasi, advokatlik tuzilmasi) reyestrning hammaga ochiq ma'lumotidir.": [
+  "Номер телефона, который отправляет адвокат, используется только для сверки с номером в реестре и хранится, пока проверка не завершена: после результата он удаляется, а номер незавершённой проверки — при ближайшей очистке после того, как истечёт время ожидания (# минут). Если подтвердить адвоката по номеру не удалось, номер хранится, пока администратор не рассмотрит заявку; если заявка так и не отправлена, он удаляется через # дней. Данные реестра в профиле (Ф.И.О., вид и дата лицензии, адвокатское формирование) — открытые данные реестра.",
+  "The phone number a lawyer sends is used only to compare it with the number in the registry and is kept only until the check is finished: it is deleted once there is a result, and for an unfinished check at the next clean-up after the waiting time (# minutes) is over. If the lawyer cannot be confirmed by the number, it is kept until an administrator reviews the application; if the application is never submitted, it is deleted after # days. The registry details shown in the profile (full name, licence type and date, law office) are public registry data."
+ ],
+ "Ro'yxatga qo'shilayotgan advokatning telefon raqami (reyestrda topilmasa — u yozgan ism) tekshirish uchun Adliya vazirligi reyestrining ochiq qidiruviga yuboriladi.": [
+  "Номер телефона адвоката, который добавляется в каталог (если его нет в реестре — написанное им имя), отправляется для проверки в открытый поиск реестра Министерства юстиции.",
+  "The phone number of a lawyer joining the list (if it is not in the registry, the name they typed) is sent to the open search of the Ministry of Justice registry for the check."
+ ],
+ "Bugungi jonli suhbatlar tugadi — ertaga yana ochiladi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.": [
+  "Живые диалоги на сегодня закончились — завтра откроются снова. Нажмите на сферу ещё раз — она сработает в обычном голосовом режиме.",
+  "Live conversations are used up for today and reopen tomorrow. Tap the sphere again to use standard voice mode."
+ ],
+ "Jonli suhbat juda tez-tez boshlandi. Sferani yana bosing — hozircha oddiy ovozli rejimda ishlaydi.": [
+  "Живой диалог запускали слишком часто. Нажмите на сферу ещё раз — пока она сработает в обычном голосовом режиме.",
+  "Live conversations were started too often. Tap the sphere again — for now it works in standard voice mode."
  ]
 }

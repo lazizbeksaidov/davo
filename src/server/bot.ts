@@ -8,7 +8,7 @@ import { chatText, chatVoice, resetChat, type Run } from './bot-chat.js';
 import { chatDocument } from './bot-docs.js';
 import { accountText, mainKeyboard, onDecision, onReceipt, parseDecision, showQueue, showSubscription } from './bot-pay.js';
 import { askLead, dropLeadDraft, onLeadCallback, onLeadText, onLeadVoice, reaskLead, type LeadFrom } from './bot-leads.js';
-import { askLawyerArea, beginLawyer, onLawyerCallback, showCabinet, showLawyerCard, showLawyers } from './bot-lawyers.js';
+import { askLawyerArea, beginLawyer, onLawyerCallback, onLawyerContact, onLawyerText, showCabinet, showLawyerCard, showLawyers } from './bot-lawyers.js';
 import { REF_NEEDED, REF_PRICE, addReferral, hasDiscount, markStarted, parseRef, refLink } from './referral.js';
 import { countAccounts, dbHealthy, getDb, incrementWindow, recordEvent, setAccountRole, toshkentDay, upsertAccount } from './store.js';
 import { APP_URL, BUILD_TAG, MINI_APP_URL, tg } from './telegram.js';
@@ -37,6 +37,9 @@ interface TgMessage {
   document?: { file_id: string; file_unique_id: string; mime_type?: string; file_size?: number };
   voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
   audio?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
+  contact?: { phone_number?: string; user_id?: number; first_name?: string }; // advokatning «raqamni yuborish» tugmasi (reyestr tekshiruvi)
+  forward_origin?: unknown; // boshqa chatdan uzatilgan xabar belgilari: uzatilgan kontakt hozirgi raqamni isbotlamaydi
+  forward_date?: number;
 }
 export interface Update {
   update_id?: number;
@@ -401,9 +404,15 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
   const text = (msg.text || '').trim();
   const langCommand = /^\/(til|lang|language|yazyk)(@\w+)?$/i.test(text);
 
+  // Kontaktda matn yo'q: advokat o'z raqamini yuborgan bo'lsa, reyestr tekshiruvi shu yerda. Advokat boshqa ishga o'tdi: ochiq qolgan
+  // so'rov oynasi yopiladi — aks holda keyin yozgan F.I.Sh.i advokatlarga «mijoz so'rovi» bo'lib ketardi
+  const contact = msg.contact && { ...msg.contact, forwarded: msg.forward_origin !== undefined || msg.forward_date !== undefined };
+  if (contact && (await onLawyerContact(msg.chat.id, who, lang, contact, user.id, run))) return void (await dropLeadDraft(user.id));
   // Advokat so'rovining tavsifi kutilayotgan bo'lsa, shu matn — tavsif. Buyruq kutishni bekor qiladi; til buyrug'i bundan mustasno:
   // til tanlangach so'rov oynasi yangi tilda qayta yuboriladi
   if (text && !langCommand && (await onLeadText(msg.chat.id, who, lang, text))) return;
+  // Advokat reyestrdagi to'liq ismini kutilayotgan bo'lsa, matn yordamchiga emas, tekshiruvga ketadi
+  if (text && !text.startsWith('/') && (await onLawyerText(msg.chat.id, who, lang, text, run))) return;
   if (text.startsWith('/start')) {
     // Baza javob bermasa ham salomlashuv yuboriladi: hisobni yozish cheklangan vaqt kutiladi. Yozilmagan bo'lsa taklif hisoblanmaydi
     // va «boshlagan» belgisi qo'yilmaydi — odam /start ni qayta bosganda hammasi qaytadan urinib ko'riladi

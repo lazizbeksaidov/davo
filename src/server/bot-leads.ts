@@ -11,7 +11,7 @@ import { LEAD_CB_RE, acceptLead, resendLead, submitLead } from './lead-flow.js';
 import { LEAD_BATCH, LEAD_TAKE_DAILY, openLeadOf, type NewLead, type TakeResult } from './leads.js';
 import { maskPII } from './pii.js';
 import { transcribe } from './speech.js';
-import { getDb, incrementWindow, recordEvent, toshkentDay } from './store.js';
+import { dbHealthy, getDb, incrementWindow, recordEvent, toshkentDay } from './store.js';
 import { MINI_APP_URL, tg, tgDownload } from './telegram.js';
 
 /** So'rov egasi. Ismi va kontakti advokatga faqat u so'rovni qabul qilgach ko'rsatiladi (lead-flow shunday yuboradi). */
@@ -19,6 +19,15 @@ export type LeadFrom = Pick<NewLead, 'tgId' | 'name' | 'username'>;
 
 /** Tavsif shuncha vaqt kutiladi; undan keyin yozilgan matn oddiy savol bo'lib Davoga boradi. Qisqa: odam so'rovni unutib, keyingi savolini advokatlarga yuborib qo'ymasin */
 const DRAFT_TTL_MS = 10 * 60_000;
+/** Kutilayotgan tavsifni o'qish va o'chirish shuncha kutiladi (bot.ts dagi takror tekshiruvi bilan bir xil muddat) */
+const READ_MS = 1_500;
+/** `p` ni ko'pi bilan READ_MS kutadi; ulgurmasa yoki xato bersa — null (kechikkan xato «ushlanmagan» bo'lib chiqmaydi) */
+function soon<R>(p: Promise<R>): Promise<R | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), READ_MS);
+    p.then(resolve, (e) => (console.error('lead draft', String(e).slice(0, 160)), resolve(null))).finally(() => clearTimeout(timer));
+  });
+}
 /** Ovozli tavsif shundan uzun bo'lsa matnga aylantirilmaydi (tavsif — 1–3 gap); botdagi ovozli savol chegarasi bilan bir xil */
 const VOICE_MAX_SEC = 90;
 /** Bir odamdan kuniga shuncha ovozli tavsif matnga aylantiriladi: tanish xizmati pullik — shovqin yuborib uni cheksiz ishlatib bo'lmasin */
@@ -79,6 +88,7 @@ const T: Record<Lang, Texts> = {
       taken: "Bu so'rovni boshqa advokat qabul qilib bo'ldi.",
       not_yours: "Bu so'rov sizga yuborilmagan.",
       not_lawyer: "So'rovni faqat ro'yxatdagi advokat qabul qila oladi.",
+      hidden: "Profilingiz hozir ro'yxatda ko'rinmaydi, shuning uchun so'rovni qabul qilib bo'lmaydi. Avval reyestr bo'yicha tasdiqlang: /advokat",
       gone: "So'rov topilmadi: u eskirgan yoki o'chirilgan.",
       limit: `Bugungi chegaraga yetdingiz: kuniga ${LEAD_TAKE_DAILY} ta so'rov qabul qilish mumkin. Ochiq qolganlarini ertaga qabul qilishingiz mumkin.`,
     },
@@ -109,6 +119,7 @@ const T: Record<Lang, Texts> = {
       taken: 'Этот запрос уже принял другой адвокат.',
       not_yours: 'Этот запрос вам не отправлялся.',
       not_lawyer: 'Принимать запросы может только адвокат из каталога.',
+      hidden: 'Ваш профиль сейчас не виден в каталоге, поэтому принять запрос нельзя. Сначала подтвердите профиль по реестру: /advokat',
       gone: 'Запрос не найден: он устарел или удалён.',
       limit: `Дневной лимит исчерпан: в день можно принять не больше ${LEAD_TAKE_DAILY} запросов. Те, что останутся открытыми, можно принять завтра.`,
     },
@@ -139,6 +150,7 @@ const T: Record<Lang, Texts> = {
       taken: 'Another lawyer has already accepted this request.',
       not_yours: 'This request was not sent to you.',
       not_lawyer: 'Only a listed lawyer can accept requests.',
+      hidden: 'Your profile is not shown in the list right now, so the request cannot be accepted. Confirm it in the registry first: /advokat',
       gone: 'The request was not found: it is outdated or was removed.',
       limit: `You have reached today's limit of ${LEAD_TAKE_DAILY} accepted requests. Tomorrow you can accept the ones that are still open.`,
     },
@@ -193,13 +205,17 @@ async function peekDraft(tgId: number): Promise<LeadDraft | null> {
 
 /** Kutilayotgan tavsifni o'qiydi va o'chiradi (bir marta ishlatiladi). Yo'q yoki muddati (10 daqiqa) o'tgan bo'lsa — null. */
 async function takeDraft(tgId: number, ttl = DRAFT_TTL_MS): Promise<LeadDraft | null> {
+  // Bu o'qish har bir matnli xabar oldida turadi: baza hozirgina javob bermagan bo'lsa o'qilmaydi, osilib qolsa — READ_MS dan ortiq
+  // kutilmaydi (xabar oddiy savol bo'lib Davoga o'tadi, kutilayotgan tavsif esa keyingi xabarga qoladi)
+  if (!dbHealthy()) return null;
   const raw = await attempt('draft read', async () => {
     const d = await getDb();
     if (!d) return null;
     const ref = d.doc(`accounts/${tgId}`);
-    const cur = (await ref.get()).get('leadDraft') as StoredDraft;
-    // O'chirish xato bersa ham o'qilgan holat ishlatiladi: fuqaro yozgan tavsif yo'qolmasin
-    if (cur) await attempt('draft clear', () => ref.set({ leadDraft: null }, { merge: true }));
+    const snap = await soon(ref.get());
+    const cur = snap?.get('leadDraft') as StoredDraft;
+    // O'chirish xato bersa yoki kechiksa ham o'qilgan holat ishlatiladi: fuqaro yozgan tavsif yo'qolmasin
+    if (cur) await soon(ref.set({ leadDraft: null }, { merge: true }));
     return cur;
   });
   return live(asDraft(raw), ttl);

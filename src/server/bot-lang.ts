@@ -3,7 +3,10 @@
 // hisobga olinmaydi: O'zbekistonda ko'pchilikning Telegrami inglizcha yoki ruscha turadi, lekin ular bot bilan o'zbekcha gaplashadi.
 // Savolga javob tili bunga bog'liq emas: Davo odam qaysi tilda yozsa, o'sha tilda javob beradi (./bot-chat.ts).
 import { asLang, type Lang } from '../domain/lang.js';
-import { getDb } from './store.js';
+import { dbHealthy, getDb } from './store.js';
+
+/** Til o'qilishi shuncha kutiladi: bu o'qish har bir yangilanish oldida turadi — baza osilib qolsa ham javob ushlanib qolmasin */
+const READ_MS = 1_500;
 
 /** Shu yangilanishdagi foydalanuvchi tili. Har yangilanish boshida bazadan qayta o'qiladi: boshqa serverda tanlangan til ham darhol ko'rinadi. */
 const current = new Map<number, Lang>();
@@ -16,12 +19,22 @@ export const botLang = (id: number | undefined): Lang => (id === undefined ? und
  * `lang` maydoniga qaralmaydi: unda Telegram ilovasi tilidan olingan eski qiymat qolgan bo'lishi mumkin — u tanlov emas.
  */
 async function storedPick(id: number): Promise<Lang | undefined> {
+  // Baza hozirgina javob bermagan (store.ts uzgichi): o'qilmaydi — oxirgi ma'lum til ishlatiladi
+  if (!dbHealthy()) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const d = await getDb();
-    return d ? (asLang((await d.doc(`accounts/${id}`).get()).data()?.langPick) ?? 'uz') : undefined;
+    if (!d) return undefined;
+    const read = d.doc(`accounts/${id}`).get();
+    // Kechikkan o'qish xatosi javobdan keyin «ushlanmagan xato» bo'lib chiqmasin
+    read.catch(() => {});
+    const snap = await Promise.race([read, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), READ_MS)))]);
+    return snap ? (asLang(snap.data()?.langPick) ?? 'uz') : undefined;
   } catch (e) {
     console.error('bot lang', String(e).slice(0, 120));
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

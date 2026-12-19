@@ -8,6 +8,7 @@ import { Cabinet, CabinetSkeleton } from '../components/cabinet/Cabinet';
 import { inTelegram, opensCabinet, tintOf, viewOf, type LawyersView } from '../components/cabinet/logic';
 import { NeedForm } from '../components/cabinet/NeedForm';
 import { CABINET_TEXT, type CabinetText } from '../components/cabinet/text';
+import { RegistryMark } from '../components/cabinet/Verification';
 import { LAW_AREAS, type LawyerCard } from '../domain/lawyers';
 import { t } from '../i18n';
 import { useLang } from '../lang';
@@ -137,23 +138,33 @@ export function Lawyers() {
               ))}
             </div>
           ) : shown.length ? (
+            // Tartib serverdan keladi (avval reyestr bo'yicha tasdiqlanganlar): bu yerda qayta saralanmaydi
             <ul className="grid grid-cols-1 gap-2.5">
               {shown.map((l) => (
-                <li key={l.username} className={`${tintOf(l.area)} card flex items-center gap-3 p-3.5`}>
-                  <span className="tint-badge grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold">{l.name.slice(0, 1).toUpperCase()}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 leading-tight font-bold">
-                      {/* «Tasdiqlangan» belgisi yo'q: ro'yxatga advokat o'zi qo'shiladi, Davo guvohnomani tekshirmaydi */}
-                      <span className="line-clamp-2 break-words">{l.name}</span>
-                    </p>
-                    <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">{LAW_AREAS[l.area]?.[lang] ?? l.area}</p>
-                    <p className="flex items-center gap-1 text-[0.85rem] text-muted">
-                      <MapPin className="size-3.5 shrink-0" aria-hidden /> {t(l.region)}
-                    </p>
+                <li key={l.username} className={`${tintOf(l.area)} card p-3.5`}>
+                  <div className="flex items-center gap-3">
+                    <span className="tint-badge grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold">{l.name.slice(0, 1).toUpperCase()}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="leading-tight font-bold">
+                        <span className="line-clamp-2 break-words">{l.name}</span>
+                      </p>
+                      <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">{LAW_AREAS[l.area]?.[lang] ?? l.area}</p>
+                      <p className="flex items-center gap-1 text-[0.85rem] text-muted">
+                        <MapPin className="size-3.5 shrink-0" aria-hidden /> {t(l.region)}
+                      </p>
+                    </div>
+                    <a href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" aria-label={`${t('Telegramda yozish')}: ${l.name}`} className="on-deep grid size-12 shrink-0 place-items-center rounded-full bg-deep">
+                      <Send className="size-5" aria-hidden />
+                    </a>
                   </div>
-                  <a href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" aria-label={`${t('Telegramda yozish')}: ${l.name}`} className="on-deep grid size-12 shrink-0 place-items-center rounded-full bg-deep">
-                    <Send className="size-5" aria-hidden />
-                  </a>
+                  {/* Reyestr belgisi va tuzilma kartochkaning to'liq enida: ism yonidagi tor ustunda belgi uch qatorga bo'linib, kartochka cho'zilib ketardi.
+                      Belgisiz advokat — eski tartibda qo'shilgan, hali tekshirilmagan */}
+                  {l.verified && (
+                    <div className="mt-2.5 border-t border-sand/70 pt-2.5">
+                      <RegistryMark label={T.mark} />
+                      {l.firm && <p className="mt-1 truncate text-[0.8rem] tracking-wide text-muted">{l.firm}</p>}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -191,7 +202,7 @@ export function Lawyers() {
                 </span>
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="leading-tight font-bold">{t('Advokatmisiz?')}</p>
-                  <p className="text-[0.9rem] leading-snug text-muted">{t("Ro'yxatga bepul qo'shiling: mijozlar sizga Telegram orqali yozadi.")}</p>
+                  <p className="text-[0.92rem] leading-snug text-muted">{t("Ro'yxatga qo'shilish bepul. Botda telefon raqamingiz Adliya vazirligi reyestridagi raqam bilan solishtiriladi.")}</p>
                 </div>
                 <a href={`https://t.me/${BOT_USERNAME}?start=lawyer`} target="_blank" rel="noreferrer" className="glass inline-flex min-h-11 shrink-0 items-center rounded-full px-4 font-bold">
                   {t("Qo'shilish")}
@@ -200,7 +211,9 @@ export function Lawyers() {
             )
           )}
 
-          <p className="text-center text-sm leading-snug text-balance text-muted">{t("Davo advokatlar uchun kafolat bermaydi. Kelishishdan oldin advokatlik guvohnomasini so'rang.")}</p>
+          <p className="text-center text-[0.92rem] leading-snug text-balance text-muted">
+            {t("Belgili advokatlar Adliya vazirligining ochiq reyestri bo'yicha tekshirilgan: ismi va litsenziyasi faolligi. Davo advokatlar xizmati uchun kafolat bermaydi. Belgisi yo'q advokatdan kelishishdan oldin advokatlik guvohnomasini so'rang.")}
+          </p>
         </div>
       )}
     </div>

@@ -247,6 +247,10 @@ describe('/api/stats: kirish', () => {
   });
 
   it("ko'p urinishdan keyin to'g'ri parol ham vaqtincha qabul qilinmaydi", async () => {
+    // Urinishlar 10 daqiqalik oynalarda sanaladi: soat oyna o'rtasiga mahkamlanadi — sinov oyna chegarasiga to'g'ri kelib (masalan,
+    // 17:20:00 dan o'tib), hisob yangidan boshlanib qolmaydi
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 19, 6, 5));
     setPassword();
     for (let i = 0; i < A.LOGIN_LIMIT.perIp10m; i++) expect((await api.POST(req({}, { login: 'laziz', password: 'xato-parol-' + i }))).status).toBe(401);
     expect((await api.POST(req({}, { login: 'laziz', password: PASSWORD }))).status).toBe(429);
@@ -335,7 +339,7 @@ describe('admin: hisobot sonlari', () => {
     ],
   };
   const billing = { pending: 1, subscribers: 3, revenue14d: 58_000, paid14d: 2, registered: 12, recent: [] };
-  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawPending: 1, lawRequests: 5, leads: 8, leadsTaken: 2, referrals: 6, budget: { agent: 55, guide: 16, tts: 11, stt: 3, analyze: 25 } };
+  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawVerified: 2, lawPending: 1, lawRequests: 5, leads: 8, leadsTaken: 2, referrals: 6, budget: { agent: 55, guide: 16, tts: 11, stt: 3, analyze: 25 } };
 
   it('kun Toshkent vaqti bilan boshlanadi', () => expect(S.dayStart('2026-12-19')).toBe(Date.UTC(2026, 11, 18, 19)));
 
@@ -346,9 +350,14 @@ describe('admin: hisobot sonlari', () => {
     expect(r.activity.yesterday).toEqual({ questions: 3, tools: 3, documents: 3, analyses: 0, live: 0, voiceMin: 0 });
     expect(r.activity.days14).toMatchObject({ questions: 13, tools: 17, documents: 4 });
     expect(r.money).toEqual({ payers: 1, proActive: 3, pending: 1, paid14d: 2, revenue14d: 58_000, paidTotal: 2 });
-    expect(r.lawyers).toEqual({ approved: 3, pending: 1, requests: 8, taken: 2 }); // so'rovlar: eski va yangi hisobning kattasi
+    expect(r.lawyers).toEqual({ approved: 3, verified: 2, pending: 1, requests: 8, taken: 2 }); // so'rovlar: eski va yangi hisobning kattasi
     // Bugungi to'lovli chaqiruvlar: botdagi javob ham qo'shiladi (55 + 1); 446 soniya = 7,4 daqiqa jonli suhbat
     expect(r.paid).toEqual({ answers: 56, guides: 16, analyses: 25, voice: 11, heard: 3, liveMin: 7.4, geminiUsd: 2.1 });
+  });
+
+  it("reyestr bo'yicha tasdiqlanganlar ro'yxatdagilardan ko'p ko'rsatilmaydi (zaxira sanoq chiqarilganlarni ham olishi mumkin)", () => {
+    expect(S.buildReport(stats, billing, { ...tally, lawApproved: 4, lawVerified: 0 }).lawyers.verified).toBe(0);
+    expect(S.buildReport(stats, billing, { ...tally, lawApproved: 4, lawVerified: 6 }).lawyers.verified).toBe(4);
   });
 
   it("eng ko'p ochilgan vositalar: nomi bor vositalargina, ko'pidan kamiga", () => {
@@ -379,7 +388,7 @@ describe('admin: hisobot sonlari', () => {
     expect(text).toContain("To'lagan foydalanuvchilar: <b>1</b>");
     expect(text).toContain("Tasdiqlangan to'lovlar: <b>2</b> ta (14 kunda 2 ta, 58 000 so'm)");
     expect(text).toContain('PRO faol: <b>3</b>');
-    expect(text).toContain("Ro'yxatda: <b>3</b> · arizasi kutmoqda: <b>1</b>");
+    expect(text).toContain("Ro'yxatda: <b>3</b> · arizasi kutmoqda: <b>1</b> · reyestr bo'yicha tasdiqlangan: <b>2</b>");
     expect(text).toContain("Fuqarolardan advokat so'rovi: <b>8</b> · advokat qabul qilgan: <b>2</b>");
     expect(text).toContain("Javob 56 · qo'llanma 16 · hujjat tahlili 25 · ovoz 11 · nutqni tanish 3 · jonli suhbat 7,4 daq");
     expect(text).toContain('Gemini sarfi taxminan <b>2,1 $</b>');

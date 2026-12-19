@@ -3,7 +3,7 @@
 // har yangilanish bazadan o'nlab hujjat o'qiydi, bepul rejadagi kunlik o'qishlar tugasa esa bot ham to'xtaydi.
 // Yangi so'rovni bot baribir o'zi yuboradi, shuning uchun tez-tez yangilash shart emas.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BadgeCheck, BellRing, CheckCheck, ChevronDown, Clock, Inbox, Lock, RefreshCw, Send, WifiOff, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BellRing, CheckCheck, ChevronDown, Clock, EyeOff, Inbox, Lock, RefreshCw, Send, WifiOff, type LucideIcon } from 'lucide-react';
 import { requestLogin } from '../../account';
 import { LAW_AREAS } from '../../domain/lawyers';
 import { t } from '../../i18n';
@@ -13,6 +13,7 @@ import { loadCabinet, takeLead } from './api';
 import { LeadCard } from './LeadCard';
 import { ago, applyTake, IDLE_MS, initialOf, LEAD_BATCH, noteText, refreshDue, reloadsAfterTake, type LeadNote } from './logic';
 import { CABINET_TEXT, type CabinetText } from './text';
+import { ProfileStatus, RegistryMark } from './Verification';
 
 /** Yangilash vaqti kelgan-kelmagani shuncha vaqtda bir tekshiriladi (faqat ikki vaqtni solishtirish — tarmoq so'rovi emas) */
 const CHECK_MS = 15_000;
@@ -199,17 +200,30 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
           </button>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-mint px-2.5 text-xs leading-none font-bold text-ink">
-            <BadgeCheck className="size-3.5 text-leaf" aria-hidden /> {T.cab.listed}
-          </span>
+          {/* Yashirin profil «Ro'yxatda» deb ko'rsatilmaydi: fuqarolar uni ko'rmaydi va so'rov kelmaydi */}
+          {p.hidden && !p.verified ? (
+            <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-gold-soft px-2.5 text-[0.85rem] leading-none font-bold text-ink">
+              <EyeOff className="size-3.5" aria-hidden /> {T.cab.hiddenPill}
+            </span>
+          ) : (
+            <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-mint px-2.5 text-xs leading-none font-bold text-ink">
+              <BadgeCheck className="size-3.5 text-leaf" aria-hidden /> {T.cab.listed}
+            </span>
+          )}
+          {p.verified && <RegistryMark label={T.mark} className="bg-mint text-ink [&>svg]:text-leaf" />}
           {p.username && <span className="min-w-0 text-[0.85rem] opacity-85 wrap-anywhere">@{p.username}</span>}
           {loadedAt > 0 && <span className="ml-auto text-[0.85rem] opacity-85 tabular-nums">{T.cab.updated(new Date(loadedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))}</span>}
         </div>
-        {/* Ro'yxat kamdan-kam yangilanadi: advokat yangi so'rovni o'tkazib yubormasligini bilsin */}
-        <p className="mt-2 flex items-start gap-1.5 text-[0.85rem] leading-snug opacity-85">
-          <BellRing className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {T.cab.pushNote}
-        </p>
+        {/* Ro'yxat kamdan-kam yangilanadi: advokat yangi so'rovni o'tkazib yubormasligini bilsin.
+            Yashirin profilga so'rov kelmaydi — unga bu va'da berilmaydi (pastdagi blok nima qilishni aytadi) */}
+        {!p.hidden && (
+          <p className="mt-2 flex items-start gap-1.5 text-[0.85rem] leading-snug opacity-85">
+            <BellRing className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {T.cab.pushNote}
+          </p>
+        )}
       </section>
+
+      <ProfileStatus profile={p} T={T.cab} lang={lang} />
 
       <ul aria-label={T.cab.statsLabel} className="grid grid-cols-3 gap-2.5">
         {tiles.map(({ key, icon: Icon, tint, value, label }) => (
@@ -231,7 +245,7 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
         <>
           <ul className="grid grid-cols-1 gap-2.5">
             {cab.leads.map((lead) => (
-              <LeadCard key={lead.id} lead={lead} T={T.cab} lang={lang} when={when} exact={exact} busy={taking === lead.id} locked={taking !== null} hint={lead.id === firstNew} note={note?.id === lead.id ? note.kind : undefined} onTake={() => void take(lead.id)} />
+              <LeadCard key={lead.id} lead={lead} T={T.cab} lang={lang} when={when} exact={exact} busy={taking === lead.id} locked={taking !== null} blocked={p.hidden && !p.verified} hint={lead.id === firstNew} note={note?.id === lead.id ? note.kind : undefined} onTake={() => void take(lead.id)} />
             ))}
           </ul>
           <details className="group card px-4">

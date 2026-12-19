@@ -10,7 +10,7 @@ import type { CabinetText } from './text';
 
 const pill = 'inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs leading-none font-bold';
 
-export function LeadCard({ lead, T, lang, when, exact, busy, locked, hint, note, onTake }: {
+export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hint, note, onTake }: {
   lead: CabinetLead;
   T: CabinetText['cab'];
   lang: Lang;
@@ -22,6 +22,8 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, hint, note,
   busy: boolean;
   /** Boshqa so'rov qabul qilinmoqda: tugmalar vaqtincha bosilmaydi */
   locked: boolean;
+  /** Profil ro'yxatda yashirin: server so'rovni baribir bermaydi — tugma o'rnida sababi yoziladi */
+  blocked?: boolean;
   /** Tugma ostidagi izoh: ro'yxatda bir marta (birinchi yangi so'rovda) ko'rsatiladi, har kartada takrorlanmaydi */
   hint: boolean;
   note?: LeadNote;
@@ -71,8 +73,10 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, hint, note,
           <CalendarClock className="mt-0.5 size-[1.1rem] shrink-0" aria-hidden /> {noteText(note, T)}
         </p>
       )}
+      {/* Yashirin profil: server so'rovni bermaydi — tugma o'rnida (yoki eski sahifada bosilgandan keyin) sababi turadi, kabinet yopilmaydi */}
+      {lead.state === 'new' && (blocked || note === 'hidden') && <p className="mt-3 rounded-2xl bg-gold-soft px-3.5 py-2.5 leading-snug">{T.takeHidden}</p>}
 
-      {lead.state === 'new' && (
+      {lead.state === 'new' && !blocked && (
         <>
           <button
             type="button"

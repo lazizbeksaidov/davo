@@ -2,14 +2,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const docs = new Map<string, Record<string, unknown>>();
-const state = { down: false, off: false };
+const state = { down: false, off: false, healthy: true, hang: false };
 vi.mock('../src/server/store.js', () => ({
+  // Baza holati (store.ts uzgichi): ishlamayotgan bazadan til o'qilmaydi
+  dbHealthy: () => state.healthy,
   getDb: async () =>
     state.off
       ? null
       : {
           doc: (path: string) => ({
             get: async () => {
+              if (state.hang) return new Promise<never>(() => {}); // baza osilib qoldi: javob ham, xato ham yo'q
               if (state.down) throw new Error('unavailable');
               return { data: () => docs.get(path) };
             },
@@ -27,6 +30,8 @@ beforeEach(() => {
   docs.clear();
   state.down = false;
   state.off = false;
+  state.healthy = true;
+  state.hang = false;
   L.resetBotLang();
 });
 
@@ -68,6 +73,29 @@ describe('bot tili', () => {
     state.off = true;
     expect(await L.primeLang(7)).toBe('en');
     expect(await L.primeLang(99)).toBe('uz');
+  });
+
+  it("til o'qilishi yangilanishni ushlab qolmaydi: baza osilib qolsa 1,5 soniyadan ortiq kutilmaydi, uzgich ochiq bo'lsa umuman o'qilmaydi", async () => {
+    await L.pickLang(7, 'ru');
+    state.hang = true;
+    vi.useFakeTimers();
+    try {
+      let got: string | undefined;
+      void L.primeLang(7).then((v) => (got = v));
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(got).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(got).toBe('ru'); // oxirgi ma'lum til
+      let other: string | undefined;
+      void L.langFor(8).then((v) => (other = v));
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(other).toBe('uz');
+    } finally {
+      vi.useRealTimers();
+    }
+    // Baza hozirgina javob bermagan: so'rov yuborilmaydi — javob darhol
+    state.healthy = false;
+    expect(await L.primeLang(7)).toBe('ru');
   });
 
   it('tugmalar: uch til, boshqa qiymat qabul qilinmaydi', () => {

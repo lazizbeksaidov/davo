@@ -33,19 +33,24 @@ afterEach(() => {
 });
 
 describe("advokatlar ro'yxati", () => {
+  /** Reyestr bo'yicha tasdiqlangan qoralama (tekshiruvning o'zi — tests/lawyers-verify.test.ts): ism reyestrdan */
+  const verify = (id: number, name = 'Aziz Karimov') =>
+    h.db.doc(`lawyers/${id}`).set({ tgId: id, name, status: 'draft', createdAt: T0, verified: true, verifiedAt: T0, reg: { id: 9000 + id, name, fullName: name, licNumber: '', since: null, licType: null, firm: null, region: null, district: null, phoneMatch: true, at: T0 } });
   const apply = async (id = 7) => {
+    await verify(id);
     expect(await L.startLawyer(id, 'Aziz <b>Karimov</b>', 'aziz_adv', 'mehnat')).toBe('ok');
     return (await L.submitLawyer(id, 0))!;
   };
 
-  it("ariza: noto'g'ri ma'lumot rad etiladi, teglar tozalanadi, adminga bir marta xabar", async () => {
+  it("ariza: noto'g'ri ma'lumot rad etiladi, tekshiruvsiz ariza yo'q, ism reyestrdan, adminga bir marta xabar", async () => {
     expect(await L.startLawyer(7, 'A', 'aziz_adv', 'kosmos')).toBe('bad');
     expect(await L.startLawyer(7, 'A', 'a b', 'mehnat')).toBe('bad');
+    expect(await L.startLawyer(7, 'Aziz Karimov', 'aziz_adv', 'mehnat')).toBe('verify'); // reyestr tekshiruvisiz — yo'q
     const first = await apply();
-    expect(first).toMatchObject({ notify: true, doc: { status: 'pending', name: 'Aziz b Karimov b', region: 'Toshkent shahri' } });
+    expect(first).toMatchObject({ notify: true, doc: { status: 'pending', name: 'Aziz Karimov', region: 'Toshkent shahri' } });
     expect(await L.submitLawyer(7, 3)).toMatchObject({ notify: false, doc: { status: 'pending', region: 'Toshkent shahri' } }); // qayta bosish — yangi xabar yo'q, ariza o'zgarmaydi
     expect(await L.startLawyer(7, 'Boshqa Ism', 'aziz_adv', 'oila')).toBe('pending');
-    expect(doc('lawyers/7')).toMatchObject({ name: 'Aziz b Karimov b', area: 'mehnat' }); // admin ko'rgan ma'lumot o'zgarmaydi
+    expect(doc('lawyers/7')).toMatchObject({ name: 'Aziz Karimov', area: 'mehnat' }); // admin ko'rgan ma'lumot o'zgarmaydi
     expect(await L.listLawyers()).toEqual([]);
   });
 
@@ -56,7 +61,7 @@ describe("advokatlar ro'yxati", () => {
     expect(await L.decideLawyer(7, 'ok', l.submittedAt)).toMatchObject({ changed: false, gifted: false }); // ikkinchi bosish
     expect(await L.startLawyer(7, 'Aziz', 'aziz_adv', 'oila')).toBe('approved');
     expect(await L.submitLawyer(7, 5)).toMatchObject({ notify: false, doc: { status: 'approved' } });
-    expect(await L.listLawyers()).toEqual([{ name: 'Aziz b Karimov b', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri' }]);
+    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri', verified: true }]);
     expect(await L.lawyerStatus(7)).toBe('approved');
   });
 
@@ -69,7 +74,7 @@ describe("advokatlar ro'yxati", () => {
     vi.setSystemTime(T0 + 25 * HOUR);
     expect(await L.startLawyer(7, 'Yangi Ism', 'aziz_adv', 'oila')).toBe('ok');
     const second = (await L.submitLawyer(7, 1))!;
-    expect(second).toMatchObject({ notify: true, doc: { status: 'pending', area: 'oila', name: 'Yangi Ism' } });
+    expect(second).toMatchObject({ notify: true, doc: { status: 'pending', area: 'oila', name: 'Aziz Karimov' } }); // reyestr ismi o'zgarmaydi
     expect(await L.decideLawyer(7, 'ok', first.submittedAt)).toMatchObject({ stale: true, changed: false }); // eski xabardagi tugma
     expect(doc('lawyers/7').status).toBe('pending');
     expect(await L.decideLawyer(7, 'ok', second.doc.submittedAt)).toMatchObject({ changed: true, gifted: true });
@@ -77,11 +82,12 @@ describe("advokatlar ro'yxati", () => {
 
   it("qo'shilish: birinchi marta topshirgan advokat darhol ro'yxatda va PRO oladi; admin chiqargani o'zi qaytib qo'shila olmaydi", async () => {
     expect(await L.joinLawyer(7, 0)).toBeNull(); // yo'nalish tanlanmagan
+    await verify(7);
     expect(await L.startLawyer(7, 'Aziz Karimov', 'aziz_adv', 'mehnat')).toBe('ok');
     const first = (await L.joinLawyer(7, 0))!;
     expect(first).toMatchObject({ notify: true, auto: true, gifted: true, doc: { status: 'approved', region: 'Toshkent shahri' } });
     expect(doc('accounts/7')).toMatchObject({ plan: 'pro', lawyerGift: true, proUntil: T0 + 30 * 24 * HOUR });
-    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri' }]);
+    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri', verified: true }]);
     expect(await L.joinLawyer(7, 3)).toMatchObject({ notify: false, auto: false, gifted: false, doc: { status: 'approved', region: 'Toshkent shahri' } }); // qayta bosish
     // Admin ro'yxatdan chiqardi: sovg'a PRO qaytarib olinadi; sutkadan keyin qayta topshirsa ham o'zi qo'shilmaydi — ariza tekshiruvda qoladi
     expect(await L.decideLawyer(7, 'off', first.doc.submittedAt)).toMatchObject({ changed: true, gifted: false, doc: { status: 'rejected' } });
@@ -97,6 +103,7 @@ describe("advokatlar ro'yxati", () => {
   });
 
   it("qo'shilish: tugma ikki marta bosilsa ham bitta tasdiq, bitta sovg'a va adminlarga bitta xabar", async () => {
+    await verify(7);
     await L.startLawyer(7, 'Aziz Karimov', 'aziz_adv', 'mehnat');
     const both = await Promise.all([L.joinLawyer(7, 0), L.joinLawyer(7, 0)]);
     // Ulgurmagan bosish ham haqiqiy holatni ko'radi (approved), lekin u uchun adminlarga ikkinchi xabar ketmaydi
@@ -104,28 +111,26 @@ describe("advokatlar ro'yxati", () => {
     expect(doc('accounts/7').proUntil).toBe(T0 + 30 * 24 * HOUR);
   });
 
-  it("eski tartibda kutib qolgan ariza: tugma qayta bosilganda yoki advokat qaytib kelganda o'zi qo'shiladi", async () => {
+  it("kutib qolgan ariza: reyestr bo'yicha tasdiqlangan bo'lsa tugma qayta bosilganda yoki advokat qaytib kelganda o'zi qo'shiladi", async () => {
     const old = { name: 'Eski Advokat', username: 'eski_adv', area: 'oila', region: 'Buxoro', status: 'pending', createdAt: T0 - HOUR }; // admin hech qachon qaror chiqarmagan ariza
-    await h.db.doc('lawyers/8').set({ ...old, tgId: 8 }); // eng eski ko'rinish: submittedAt ham yo'q
-    await h.db.doc('lawyers/9').set({ ...old, tgId: 9, submittedAt: T0 - HOUR });
+    const reg = (id: number) => ({ verified: true, reg: { id: 9000 + id, name: 'Eski Advokat', fullName: 'Eski Advokat', licNumber: '', since: null, licType: null, firm: null, region: null, district: null, phoneMatch: true, at: T0 } });
+    await h.db.doc('lawyers/8').set({ ...old, tgId: 8, ...reg(8) }); // submittedAt ham yo'q
+    await h.db.doc('lawyers/9').set({ ...old, tgId: 9, submittedAt: T0 - HOUR, ...reg(9) });
     expect(await L.joinLawyer(8, 3)).toMatchObject({ notify: true, auto: true, gifted: true, doc: { status: 'approved', region: 'Buxoro' } }); // hudud o'zgarmaydi
     expect(await L.finishPendingJoin(9)).toMatchObject({ notify: true, auto: true, gifted: true, doc: { status: 'approved', decidedAt: T0 } });
     expect(doc('accounts/9')).toMatchObject({ plan: 'pro', lawyerGift: true, proUntil: T0 + 30 * 24 * HOUR });
-    // Qolgan hamma holatda — null va hech narsa o'zgarmaydi: ro'yxatda, qoralama, rad etilgan, admin qaror chiqargan, yozuv yo'q
-    const stay = { 10: { status: 'draft' }, 11: { status: 'rejected', decidedAt: T0 }, 12: { decidedAt: T0 - HOUR } };
+    // Qolgan hamma holatda — null va hech narsa o'zgarmaydi: ro'yxatda, qoralama, rad etilgan, admin qaror chiqargan, tekshirilmagan, yozuv yo'q
+    const stay = { 10: { status: 'draft', ...reg(10) }, 11: { status: 'rejected', decidedAt: T0, ...reg(11) }, 12: { decidedAt: T0 - HOUR, ...reg(12) }, 13: {}, 14: { reg: reg(14).reg } };
     for (const [id, extra] of Object.entries(stay)) await h.db.doc(`lawyers/${id}`).set({ ...old, tgId: Number(id), ...extra });
-    for (const id of [9, 10, 11, 12, 404]) expect(await L.finishPendingJoin(id), String(id)).toBeNull();
-    expect([10, 11, 12].map((id) => doc(`lawyers/${id}`).status)).toEqual(['draft', 'rejected', 'pending']);
-    // Ismi oddiy bo'lmagan eski ariza ham kutib qolmaydi: ism tozalanadi va advokat ro'yxatga qo'shiladi
-    await h.db.doc('lawyers/13').set({ ...old, tgId: 13, name: 'Davo rasmiy advokati' });
-    expect(await L.finishPendingJoin(13)).toMatchObject({ auto: true, gifted: true, doc: { status: 'approved', name: 'advokati' } });
-    await h.db.doc('lawyers/14').set({ ...old, tgId: 14 });
+    for (const id of [9, 10, 11, 12, 13, 14, 404]) expect(await L.finishPendingJoin(id), String(id)).toBeNull();
+    expect([10, 11, 12, 13, 14].map((id) => doc(`lawyers/${id}`).status)).toEqual(['draft', 'rejected', 'pending', 'pending', 'pending']);
+    await h.db.doc('lawyers/15').set({ ...old, tgId: 15, ...reg(15) });
     h.db = { ...h.db, runTransaction: async () => Promise.reject(new Error('quota exceeded')) };
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await L.finishPendingJoin(14)).toBeNull(); // baza javob bermadi: xato chiqmaydi, ariza kutishda qoladi
+    expect(await L.finishPendingJoin(15)).toBeNull(); // baza javob bermadi: xato chiqmaydi, ariza kutishda qoladi
   });
 
-  it("ism oddiy bo'lmasa tozalab olinadi; ariza ism sabab kutib qolmaydi", async () => {
+  it("ism oddiy bo'lmasa tozalab olinadi; tasdiqlangan advokat ismi reyestrdan", async () => {
     const plain = ['Aziz Karimov', "Oʻgʻiloy Qo'chqorova", 'G‘ulom O’g’li', 'Каримов А.А.', 'Ёқубов Ғайрат Ҳамидович', 'A.Karimov', 'Sh.Karimov', 'Anna-Maria', 'Dr. Aziz', 'Ali', 'محمد علي', 'Davron Davlatov', 'Əli Məmmədov'];
     for (const name of plain) expect(L.plainName(name), name).toBe(true);
     const odd = ['Al', 'A'.repeat(61), '', 'Aziz 007', '@aziz_adv', 'Aziz_Karimov', 'Aziz ✅', 'Aziz | Advokat', 'Aziz (Toshkent)', '...', 'Aziz\nKarimov', 12345];
@@ -154,14 +159,15 @@ describe("advokatlar ro'yxati", () => {
       expect(L.plainName(L.publicName(raw)), String(raw)).toBe(true);
     }
     for (const name of [...odd, ...links, ...claims, ...tricks]) expect(L.plainName(L.publicName(name)), String(name)).toBe(true);
-    // Qo'shilish avtomatik: bezakli ism bilan kelgan advokat ham darhol ro'yxatda, faqat ismi tozalangan
+    // Tasdiqlangan advokat bezakli Telegram ismi bilan kelsa ham ro'yxatda reyestrdagi ismi
+    await verify(7);
     expect(await L.startLawyer(7, 'Aziz Karimov ✅ Tasdiqlangan', 'aziz_adv', 'mehnat')).toBe('ok');
     const r = (await L.joinLawyer(7, 0))!;
     expect(r).toMatchObject({ notify: true, auto: true, gifted: true, doc: { status: 'approved', name: 'Aziz Karimov' } });
-    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri' }]);
-    // Avvalgi tartibda yozilgan, ismi tozalanmagan ariza ham qaytib kelganda qo'shiladi
+    expect(await L.listLawyers()).toEqual([{ name: 'Aziz Karimov', username: 'aziz_adv', area: 'mehnat', region: 'Toshkent shahri', verified: true }]);
+    // Avvalgi tartibda yozilgan, tekshirilmagan ariza o'zi qo'shilmaydi
     await h.db.doc('lawyers/8').set({ tgId: 8, name: 'Davo admin ✅', username: 'soxta_adv', area: 'oila', region: 'Buxoro', status: 'pending', createdAt: T0 });
-    expect(await L.finishPendingJoin(8)).toMatchObject({ auto: true, doc: { status: 'approved', name: 'Advokat' } });
+    expect(await L.finishPendingJoin(8)).toBeNull();
   });
 
   it("sovg'a PRO: ro'yxatdan chiqarilganda qaytarib olinadi, qayta tasdiqlanganda qaytadi; pulga olingan kunlarga tegilmaydi", async () => {
@@ -201,6 +207,7 @@ describe("advokatlar ro'yxati", () => {
     await L.decideLawyer(11, 'ok', a.doc.submittedAt);
     vi.setSystemTime(T0 + HOUR);
     await h.db.doc('lawyers/12').set({ ...doc('lawyers/11'), tgId: 12, lastLeadAt: T0 + 30 * 60_000 }); // yarim soat oldin so'rov olgan
+    await verify(13, 'Yangi Advokat');
     expect(await L.startLawyer(13, 'Yangi Advokat', 'yangi_adv', 'mehnat')).toBe('ok');
     expect(await L.joinLawyer(13, 0)).toMatchObject({ auto: true, doc: { lastLeadAt: T0 + HOUR } });
     const queue = Q.pickLawyers([13, 12, 11].map((id) => doc(`lawyers/${id}`)), { area: 'mehnat', region: null, exclude: [] }, 3, () => 0.5);
@@ -212,7 +219,7 @@ describe("advokatlar ro'yxati", () => {
   });
 
   it("kunlik chegara: advokat kuniga 5 tadan ko'p so'rov qabul qila olmaydi; kun Toshkent vaqti bilan almashadi", async () => {
-    for (const id of [1, 2]) await h.db.doc(`lawyers/${id}`).set({ tgId: id, name: `Advokat ${id}`, username: `adv_${id}`, area: 'mehnat', region: 'Buxoro', status: 'approved', createdAt: 1 });
+    for (const id of [1, 2]) await h.db.doc(`lawyers/${id}`).set({ tgId: id, name: `Testbek Advokatov${id}`, username: `adv_${id}`, area: 'mehnat', region: 'Buxoro', status: 'approved', createdAt: 1 });
     const made: string[] = [];
     for (let i = 0; i < Q.LEAD_TAKE_DAILY + 2; i++) made.push((await Q.createLead({ tgId: 6001 + i, name: 'Nodira', username: null, lang: 'uz', area: 'mehnat' })).lead.id);
     const [sixth, seventh] = made.slice(Q.LEAD_TAKE_DAILY);
@@ -246,7 +253,9 @@ describe("advokatlar ro'yxati", () => {
   it("eski (belgisiz) tugma: eski arizaga ishlaydi, yangi yuborilgan arizaga — yo'q", async () => {
     // Oldingi versiyada yuborilgan ariza: submittedAt yo'q, tugmasi "law:ok:<id>"
     await h.db.doc('lawyers/8').set({ tgId: 8, name: 'Eski', username: 'eski_adv', area: 'oila', region: 'Buxoro', status: 'pending', createdAt: T0 });
-    expect(await L.decideLawyer(8, 'ok')).toMatchObject({ changed: true, gifted: true, doc: { status: 'approved' } });
+    // Reyestr tekshiruvisiz eski ariza tasdiqlanmaydi (advokat avval botda tekshiruvdan o'tadi), rad etish esa eski tugma bilan ham ishlaydi
+    expect(await L.decideLawyer(8, 'ok')).toMatchObject({ changed: false, gifted: false, doc: { status: 'pending' } });
+    expect(await L.decideLawyer(8, 'no')).toMatchObject({ changed: true, doc: { status: 'rejected' } });
     const { doc: fresh } = await apply(9);
     expect(await L.decideLawyer(9, 'ok')).toMatchObject({ stale: true, changed: false });
     expect(doc('lawyers/9').status).toBe('pending');
@@ -285,7 +294,7 @@ describe("advokatlar ro'yxati", () => {
 });
 
 describe("pickLawyers: so'rov kimlarga boradi", () => {
-  const lawyer = (tgId: number, extra: Partial<LawyerDoc> = {}): LawyerDoc => ({ tgId, name: `Advokat ${tgId}`, username: `adv_${tgId}`, area: 'mehnat', region: 'Toshkent shahri', status: 'approved', createdAt: 1, ...extra });
+  const lawyer = (tgId: number, extra: Partial<LawyerDoc> = {}): LawyerDoc => ({ tgId, name: `Testbek Advokatov${tgId}`, username: `adv_${tgId}`, area: 'mehnat', region: 'Toshkent shahri', status: 'approved', createdAt: 1, ...extra });
   const pick = (list: LawyerDoc[], want: Partial<LeadWant> = {}, n?: number, rnd: () => number = () => 0.5) => Q.pickLawyers(list, { area: null, region: null, exclude: [], ...want }, n, rnd).map((l) => l.tgId);
   /** Oldindan ma'lum "tasodif": har chaqiruvda navbatdagi qiymat */
   const dice = (...values: number[]) => {
@@ -506,6 +515,12 @@ describe("shaxsiy raqamlarni yashirish", async () => {
     expect(maskPII('karta 8600 1234 5678 9012 va 8600123456789012')).toBe('karta [KARTA] va [KARTA]');
     expect(maskPII('pasport AB1234567, JShShIR 12345678901234')).toBe('pasport [PASPORT], JShShIR [JSHSHIR]');
   });
+  it("ikki bosh harfli so'zdan keyingi summa pasport deb yashirilmaydi (pul birligi turibdi); pasport esa har qanday yozuvda yashiriladi", () => {
+    for (const s of ["TV 1200000 so`m turadi", 'TV 1200000 so‘m', "OK 1500000 so'm", 'HAR OY 3500000 SOM OLAMAN', 'UY 2500000 сум', 'IT-4500000 UZS']) expect(maskPII(s), s).toBe(s);
+    expect(maskPII('pasport AA 1234567, AB-7654321 va AC №1112223')).toBe('pasport [PASPORT], [PASPORT] va [PASPORT]');
+    // Pul birligi yozilgan bo'lsa ham: yopishib yozilgan, № li yoki «pasport» so'zidan keyingi raqam — pasport
+    expect(maskPII("AA1234567 so'm, AA №1234567 so'm, pasportim AA 1234567 so'm")).toBe("[PASPORT] so'm, [PASPORT] so'm, pasportim [PASPORT] so'm");
+  });
   it("summa, sana va telefon o'zgarmaydi — yonma-yon kelsa ham", () => {
     for (const s of ['qarz 15 000 000 2026-01-10 da berilgan', 'oylik 12 000 000 15 000 000 oraligida', 'har oy 3500000', "15 000 000 so'm", 'tel 998901234567', '2026-01-10 2026-06-10']) expect(maskPII(s)).toBe(s);
   });
@@ -518,5 +533,21 @@ describe("shaxsiy raqamlarni yashirish", async () => {
     const kept = ["qarz 15 000 000 so'm 2026-01-10 da berilgan", 'oylik 12 000 000 15 000 000 oraligida', 'uy 950000000 ga sotilgan', "qoldiq 905123456 so'm", '150 000 000', '19.12.2026 yil, soat 09 00 - 18 00', '131-modda 2-qism'];
     for (const s of kept) expect(text(s)).toBe(s);
     expect(maskPII('tel +998 90 123 45 67, @nodira_k')).toBe('tel +998 90 123 45 67, @nodira_k'); // bu niqob faqat so'rov matniga: Davo bilan suhbatda telefon o'zgarmaydi
+  });
+});
+
+describe('hujjat sanasi', async () => {
+  const { docDate, renderDocHtml, DOCUMENTS } = await import('../src/domain/documents');
+  it("serverda yig'ilgan faylda ham Toshkent kuni: yarim tundan keyin (UTC bo'yicha hali kecha) kechagi sana chiqmaydi", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.UTC(2026, 11, 19, 20, 30)); // Toshkentda 20.12.2026, 01:30
+      expect(docDate()).toBe('20.12.2026');
+      expect(renderDocHtml(DOCUMENTS.ish_haqi_talab.render({}))).toContain('Sana: 20.12.2026');
+      vi.setSystemTime(Date.UTC(2026, 11, 19, 18, 59)); // 19-dekabr, 23:59
+      expect(docDate()).toBe('19.12.2026');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

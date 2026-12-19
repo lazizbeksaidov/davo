@@ -1,11 +1,14 @@
-// GET  /api/lawyers → { lawyers: [{ name, username, area, region }] } — ro'yxatdagi advokatlar | 503 { error: 'unavailable' } — baza javob bermadi va oldingi ro'yxat yo'q.
+// GET  /api/lawyers → { lawyers: [{ name, username, area, region, verified?: true, firm? }] } — ro'yxatdagi advokatlar, reyestr bo'yicha
+//      tasdiqlanganlari oldin (verified — Adliya vazirligi reyestri bo'yicha tasdiqlangan, ism reyestrdan; firm — reyestrdagi tuzilma, bo'lsa).
+//      Telefon, litsenziya raqami va reyestr yozuvi hech qachon chiqmaydi | 503 { error: 'unavailable' } — baza javob bermadi va oldingi ro'yxat yo'q.
 // GET  /api/lawyers?cabinet=1 → advokat kabineti (X-Davo-Session): 401 { error: 'session' } | 403 { error: 'not_lawyer', status } | 200 Cabinet
+//      (profile: verified, hidden — ochiq ro'yxatda ko'rinmaydi, review — admin qarori kutilyapti; tasdiqlanganda fullName, firm, licType, since)
 // POST /api/lawyers (JSON, X-Davo-Session):
 //   { action: 'need', area?, region?, text?, lang? } → { ok: true, sent, again } — fuqaro so'rovi; again — so'rovi allaqachon bor, yangisi yuborilmadi
-//   { action: 'take', id } → 200 { result: 'ok', lead } | 409 { result: 'taken' } | 403 { result: 'not_yours' | 'not_lawyer' } | 404 { result: 'gone' }
+//   { action: 'take', id } → 200 { result: 'ok', lead } | 409 { result: 'taken' } | 403 { result: 'not_yours' | 'not_lawyer' | 'hidden' } | 404 { result: 'gone' }
 //                            | 429 { result: 'limit' } — advokat bugun kunlik chegaradagi so'rovlarni qabul qilib bo'lgan
 import { asLang } from '../src/domain/lang.js';
-import { LAW_AREAS, lawyerAreaOf } from '../src/domain/lawyers.js';
+import { LAW_AREAS, lawyerAreaOf, type LawyerCard } from '../src/domain/lawyers.js';
 import { getAccount } from '../src/server/billing.js';
 import { acceptLead, submitLead } from '../src/server/lead-flow.js';
 import { LEAD_TEXT_MAX, cabinetOf, toCabinetLead, type TakeResult } from '../src/server/leads.js';
@@ -30,11 +33,24 @@ let cache: { at: number; body: string } | undefined;
 /** Hozir ketayotgan o'qish: bir vaqtda kelgan so'rovlar bazaga alohida-alohida bormaydi, shu bittasidan foydalanadi */
 let reading: Promise<string | null> | undefined;
 
+/**
+ * Ochiq kartochka — faqat ruxsat etilgan maydonlar, bittalab: listLawyers kelajakda ortiqcha maydon (telefon, reg) qaytarsa ham
+ * u hamma ko'radigan va CDN saqlaydigan javobga tushmaydi.
+ */
+const card = (l: LawyerCard): LawyerCard => ({
+  name: l.name,
+  username: l.username,
+  area: l.area,
+  region: l.region,
+  ...(l.verified === true ? { verified: true } : {}),
+  ...(l.verified === true && typeof l.firm === 'string' && l.firm ? { firm: l.firm } : {}),
+});
+
 /** Ro'yxatni bazadan o'qib, xotiraga qo'yadi. Baza javob bermasa — null: bo'sh ro'yxat keshlanmaydi, oldingisi (bo'lsa) joyida qoladi. */
 function readList(): Promise<string | null> {
   return (reading ??= listLawyers()
     .then(
-      (lawyers) => (cache = { at: Date.now(), body: JSON.stringify({ lawyers }) }).body,
+      (lawyers) => (cache = { at: Date.now(), body: JSON.stringify({ lawyers: lawyers.map(card) }) }).body,
       (e) => {
         console.error('lawyers list', String(e).slice(0, 160));
         return null;
@@ -122,7 +138,7 @@ async function need(req: Request, tgId: number, body: Body) {
 }
 
 /** limit — kunlik chegara: 429, lekin tanasida `result` bor — ilova uni «juda tez-tez bosildi» javobidan (unda `error`) ajratadi */
-const TAKE_STATUS: Record<TakeResult, number> = { ok: 200, taken: 409, not_yours: 403, not_lawyer: 403, gone: 404, limit: 429 };
+const TAKE_STATUS: Record<TakeResult, number> = { ok: 200, taken: 409, not_yours: 403, not_lawyer: 403, hidden: 403, gone: 404, limit: 429 };
 
 async function take(req: Request, tgId: number, body: Body) {
   if (await limited(req, tgId, { name: 'lead-take-10m', max: 30, windowSec: 600 })) return tooMany();

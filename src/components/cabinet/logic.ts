@@ -51,7 +51,14 @@ export function asDirectory(status: number, body: unknown): LawyerCard[] | null 
     const username = str(o.username, 40).replace(/^@/, '');
     // Username — «Telegramda yozish» havolasi: ruxsat etilgan belgilardan iborat bo'lmasa kartochka ko'rsatilmaydi
     if (!USERNAME.test(username)) return [];
-    return [{ name: str(o.name, 80) || `@${username}`, username, area: str(o.area, 40), region: str(o.region, 60) }];
+    const card: LawyerCard = { name: str(o.name, 80) || `@${username}`, username, area: str(o.area, 40), region: str(o.region, 60) };
+    // Belgi faqat aniq `true` bo'lsa: server adashsa ham tekshirilmagan advokat «tasdiqlangan» bo'lib ko'rinmaydi
+    if (o.verified === true) {
+      card.verified = true;
+      const firm = str(o.firm, 160);
+      if (firm) card.firm = firm;
+    }
+    return [card];
   });
 }
 
@@ -177,11 +184,59 @@ export function asCabinet(v: unknown): Cabinet | null {
     .sort((a, b) => b.createdAt - a.createdAt);
   const count = (n: unknown, fallback: number) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback);
   const having = (state: CabinetLead['state']) => leads.filter((l) => l.state === state).length;
+  const verified = p.verified === true;
+  const profile: Cabinet['profile'] = {
+    name: str(p.name, 80),
+    username: str(p.username, 40).replace(/^@/, ''),
+    area: str(p.area, 40),
+    region: str(p.region, 60),
+    // Eski server bu maydonlarni yubormaydi: yo'q bo'lsa — false (hech narsa va'da qilinmaydi)
+    verified,
+    hidden: p.hidden === true,
+    review: !verified && p.review === true,
+  };
+  // Reyestr ma'lumoti faqat tasdiqlangan advokatda ko'rsatiladi; bo'sh yoki boshqa turdagi qiymat tashlanadi
+  if (verified) {
+    const fullName = str(p.fullName, 120);
+    const firm = str(p.firm, 160);
+    const licType = str(p.licType, 160);
+    const since = str(p.since, 10);
+    if (fullName) profile.fullName = fullName;
+    if (firm) profile.firm = firm;
+    if (licType) profile.licType = licType;
+    if (ISO_DAY.test(since)) profile.since = since;
+  }
   return {
-    profile: { name: str(p.name, 80), username: str(p.username, 40).replace(/^@/, ''), area: str(p.area, 40), region: str(p.region, 60) },
+    profile,
     stats: { received: count(s.received, leads.length), taken: count(s.taken, having('mine')), open: count(s.open, having('new')) },
     leads,
   };
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Profil ostidagi xabar: verified — reyestr ma'lumoti; review — telefon mos kelmagan, admin kutilyapti;
+ * hidden — ismi yaroqsiz, ro'yxatda ko'rinmaydi va so'rov olmaydi; offer — eski tartibda qo'shilgan, tasdiqlash taklif qilinadi.
+ * Ko'rib chiqilayotgan ariza «yashirin» xabaridan ustun: advokat botda yana nimadir qilishi shart emas.
+ */
+export type ProfileNotice = 'verified' | 'review' | 'hidden' | 'offer';
+
+export function profileNotice(p: Pick<Cabinet['profile'], 'verified' | 'hidden' | 'review'>): ProfileNotice {
+  if (p.verified) return 'verified';
+  if (p.review) return 'review';
+  return p.hidden ? 'hidden' : 'offer';
+}
+
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Reyestr sanasi (YYYY-MM-DD) joriy tilda: o'zbek va rus — 05.03.2015, ingliz — 5 March 2015. Yaroqsiz sana — bo'sh satr */
+export function regDate(iso: string | undefined, lang: Lang): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  const month = m ? Number(m[2]) : 0;
+  const day = m ? Number(m[3]) : 0;
+  if (!m || month < 1 || month > 12 || day < 1 || day > 31) return '';
+  return lang === 'en' ? `${day} ${MONTHS_EN[month - 1]} ${m[1]}` : `${m[3]}.${m[2]}.${m[1]}`;
 }
 
 /** auth — sessiya eskirgan (qayta kirish kerak); denied — tasdiqlangan advokat emas (kabinet yashiriladi) */
@@ -196,9 +251,10 @@ export function cabinetOutcome(status: number, body: unknown): CabinetOutcome {
 
 /**
  * `lead: null` — server qabul qilganini aytdi, lekin so'rovning o'zini qaytarmadi: kontakt keyingi yangilanishda keladi.
- * limit — advokat bugun LEAD_TAKE_DAILY ta so'rov qabul qilib bo'lgan; busy — juda tez-tez bosildi (so'rovlar cheklovi).
+ * limit — advokat bugun LEAD_TAKE_DAILY ta so'rov qabul qilib bo'lgan; busy — juda tez-tez bosildi (so'rovlar cheklovi);
+ * hidden — profil ro'yxatda yashirin (reyestrdan o'tmagan): u advokat, kabinet yopilmaydi — avval tasdiqlashi kerak.
  */
-export type TakeOutcome = { kind: 'ok'; lead: CabinetLead | null } | { kind: 'taken' | 'gone' | 'not_yours' | 'not_lawyer' | 'limit' | 'auth' | 'busy' | 'error' };
+export type TakeOutcome = { kind: 'ok'; lead: CabinetLead | null } | { kind: 'taken' | 'gone' | 'not_yours' | 'not_lawyer' | 'hidden' | 'limit' | 'auth' | 'busy' | 'error' };
 
 export function takeOutcome(status: number, body: unknown): TakeOutcome {
   const b = obj(body);
@@ -208,7 +264,7 @@ export function takeOutcome(status: number, body: unknown): TakeOutcome {
   }
   if (status === 409 || b.result === 'taken') return { kind: 'taken' };
   if (status === 404 || b.result === 'gone') return { kind: 'gone' };
-  if (status === 403) return { kind: b.result === 'not_lawyer' ? 'not_lawyer' : 'not_yours' };
+  if (status === 403) return { kind: b.result === 'not_lawyer' ? 'not_lawyer' : b.result === 'hidden' ? 'hidden' : 'not_yours' };
   if (status === 401) return { kind: 'auth' };
   // Kunlik chegara ham 429 bilan keladi, lekin javobida `result: 'limit'` bor: «birozdan keyin urinib ko'ring» bilan adashtirilmaydi
   if (b.result === 'limit') return { kind: 'limit' };
@@ -245,7 +301,7 @@ export const reloadsAfterTake = (kind: TakeOutcome['kind']): boolean => kind !==
 export type LeadNote = Exclude<TakeOutcome['kind'], 'auth' | 'not_lawyer'>;
 
 export const noteText = (kind: LeadNote, T: CabinetText['cab']): string =>
-  ({ ok: T.accepted, taken: T.lostRace, gone: T.gone, not_yours: T.notYours, limit: T.takeLimit(LEAD_TAKE_DAILY), busy: T.takeBusy, error: T.takeFailed })[kind];
+  ({ ok: T.accepted, taken: T.lostRace, gone: T.gone, not_yours: T.notYours, hidden: T.takeHidden, limit: T.takeLimit(LEAD_TAKE_DAILY), busy: T.takeBusy, error: T.takeFailed })[kind];
 
 /**
  * Ochiq kabinet ro'yxatni shuncha vaqtda bir marta o'zi yangilaydi. Har yangilanish bazadan o'nlab hujjat o'qiydi

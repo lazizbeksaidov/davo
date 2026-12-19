@@ -6,7 +6,7 @@ import type { DocumentReference, DocumentSnapshot, Firestore } from 'firebase-ad
 import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS, LAW_REGIONS } from '../domain/lawyers.js';
 import { maskPII } from '../domain/pii.js';
-import type { LawyerDoc } from './lawyers.js';
+import { showable, type LawyerDoc } from './lawyers.js';
 import { getDb, toshkentDay } from './store.js';
 
 /** Bitta so'rov bir martada nechta advokatga yuboriladi */
@@ -64,19 +64,21 @@ export interface LeadWant {
 
 /**
  * Sof funksiya (sinovda bazasiz tekshiriladi): so'rov kimlarga borishini tanlaydi.
- * Faqat tasdiqlangan advokatlar. Yo'nalish ma'lum bo'lsa — shu yo'nalishdagilar; unday advokat umuman bo'lmasa — qolganlar
- * (so'rov egasiz qolmasin). Ular ichida avval shu hududdagilar. Teng bo'lganda navbat: eng uzoq vaqt so'rov olmagan
- * (`lastLeadAt` eng kichik yoki yo'q) oldinda; shunda ham teng bo'lsa — tasodifiy (`rnd`).
+ * Faqat ro'yxatdagi va ochiq ro'yxatda ko'rinadigan advokatlar (`showable`): ismi yaroqsiz, hali reyestrdan o'tmagan advokat
+ * fuqaroga ko'rinmaydi — so'rov ham olmaydi. Yo'nalish ma'lum bo'lsa — shu yo'nalishdagilar; unday advokat umuman bo'lmasa — qolganlar
+ * (so'rov egasiz qolmasin). Tanlangan guruh ichida avval reyestr bo'yicha tasdiqlanganlar (fuqaro tekshirilgan advokatni oladi),
+ * keyin shu hududdagilar. Teng bo'lganda navbat: eng uzoq vaqt so'rov olmagan (`lastLeadAt` eng kichik yoki yo'q) oldinda;
+ * shunda ham teng bo'lsa — tasodifiy (`rnd`).
  */
 export function pickLawyers(lawyers: LawyerDoc[], want: LeadWant, n: number = LEAD_BATCH, rnd: () => number = Math.random): LawyerDoc[] {
   const skip = new Set(want.exclude);
-  const free = lawyers.filter((l) => l.status === 'approved' && !skip.has(l.tgId));
+  const free = lawyers.filter((l) => l.status === 'approved' && !skip.has(l.tgId) && showable(l));
   // «Umuman bo'lmasa» — hali tanlash mumkin bo'lganlar ichida: yo'nalishdagi hamma advokat so'rovni olib bo'lgan bo'lsa,
   // admin «yana yuborish»ni bosganda so'rov boshqa yo'nalishdagilarga o'tadi. Yo'nalishda bo'sh advokat bor ekan, boshqalar qo'shilmaydi.
   const sameArea = want.area ? free.filter((l) => l.area === want.area) : [];
   return (sameArea.length ? sameArea : free)
-    .map((l) => ({ l, far: want.region && l.region === want.region ? 0 : 1, last: l.lastLeadAt || 0, dice: rnd() }))
-    .sort((a, b) => a.far - b.far || a.last - b.last || a.dice - b.dice)
+    .map((l) => ({ l, unchecked: l.verified === true ? 0 : 1, far: want.region && l.region === want.region ? 0 : 1, last: l.lastLeadAt || 0, dice: rnd() }))
+    .sort((a, b) => a.unchecked - b.unchecked || a.far - b.far || a.last - b.last || a.dice - b.dice)
     .slice(0, Math.max(0, Math.floor(n)) || 0)
     .map((x) => x.l);
 }
@@ -235,7 +237,8 @@ export async function claimWaiting(lawyerId: number): Promise<Lead[]> {
   if (!d || !Number.isSafeInteger(lawyerId) || lawyerId <= 0) return [];
   const meRef = d.doc(`lawyers/${lawyerId}`);
   const me = (await meRef.get()).data() as LawyerDoc | undefined;
-  if (me?.status !== 'approved') return [];
+  // Yashirin profil (ismi yaroqsiz, reyestrdan o'tmagan) so'rov olmaydi — pickLawyers bilan bir xil qoida
+  if (me?.status !== 'approved' || !showable(me)) return [];
   const now = Date.now();
   // So'nggi 7 kunning eng yangi so'rovlari, eng ko'pi WAITING_READ ta o'qish; shart ham, tartib ham bitta maydonda — murakkab indeks kerak emas.
   // Ochiqlarini `status` bo'yicha so'rab bo'lmaydi: u tartibsiz (hujjat ID'si bo'yicha) keladi va hech kim olmagan eski so'rovlar
@@ -273,9 +276,10 @@ export async function claimWaiting(lawyerId: number): Promise<Lead[]> {
 
 /**
  * ok — shu advokat oldi; taken — boshqasi ulgurgan; not_yours — bu so'rov unga yuborilmagan; not_lawyer — tasdiqlangan advokat emas;
+ * hidden — ro'yxatda, lekin profili yashirin (ism to'liq emas, reyestrdan o'tmagan): avval tasdiqlashi kerak;
  * gone — so'rov yo'q; limit — advokat bugun LEAD_TAKE_DAILY ta so'rov qabul qilib bo'lgan (so'rov ochiq qoladi)
  */
-export type TakeResult = 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'gone' | 'limit';
+export type TakeResult = 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'hidden' | 'gone' | 'limit';
 
 /** `lead` va `lawyer` faqat `ok` da qaytadi (mijoz kimligi boshqa natijaga qo'shilmaydi); `repeat` — shu advokat oldin qabul qilgan */
 export interface TakeOutcome {
@@ -298,8 +302,11 @@ export async function takeLead(id: string, lawyerId: number): Promise<TakeOutcom
   return d.runTransaction<TakeOutcome>(async (tx) => {
     const [lawyerSnap, leadSnap] = await Promise.all([tx.get(lawyerRef), leadRef ? tx.get(leadRef) : null]);
     const lawyer = lawyerSnap.data() as LawyerDoc | undefined;
-    // Avval advokatligi tekshiriladi: begona odam so'rov bor-yo'qligini ham bila olmaydi
+    // Avval advokatligi tekshiriladi: begona odam so'rov bor-yo'qligini ham bila olmaydi. Ro'yxatda yashirin profil (ism to'liq emas,
+    // reyestrdan o'tmagan) avval yuborilgan so'rovni ham ololmaydi — fuqaro kim bilan gaplashayotganini bilishi kerak. Unga alohida javob:
+    // u advokat, faqat avval tasdiqlashi kerak («advokat emassiz» desa, ilova kabinetni yopib qo'yardi)
     if (lawyer?.status !== 'approved') return { result: 'not_lawyer' };
+    if (!showable(lawyer)) return { result: 'hidden' };
     const lead = leadSnap?.data() as Lead | undefined;
     if (!leadRef || !lead) return { result: 'gone' };
     if (!Array.isArray(lead.sentTo) || !lead.sentTo.includes(lawyerId) || lead.tgId === lawyerId) return { result: 'not_yours' };
@@ -335,7 +342,23 @@ export interface CabinetLead {
 }
 
 export interface Cabinet {
-  profile: { name: string; username: string; area: string; region: string };
+  profile: {
+    name: string;
+    username: string;
+    area: string;
+    region: string;
+    /** Adliya vazirligi reyestri bo'yicha tasdiqlangan */
+    verified: boolean;
+    /** Tasdiqlanmagan va ismi ro'yxatga yaroqsiz: profil ochiq ro'yxatda ko'rinmaydi, so'rov ham kelmaydi (lawyers.ts, showable) */
+    hidden: boolean;
+    /** Reyestrda topilgan, lekin telefon boshqa: admin qarori kutilyapti */
+    review: boolean;
+    /** Reyestr ma'lumoti — faqat tasdiqlangan advokatda */
+    fullName?: string;
+    firm?: string;
+    licType?: string;
+    since?: string;
+  };
   /** received — menga yuborilgan so'rovlar, taken — men qabul qilganlarim (ikkalasi jami); open — quyidagi ro'yxatda hali qabul qilish mumkin bo'lganlar */
   stats: { received: number; taken: number; open: number };
   /** Yangilari tepada, eng ko'pi 40 ta */
@@ -357,6 +380,21 @@ export function toCabinetLead(lead: Lead, lawyerId: number): CabinetLead {
   };
 }
 
+/**
+ * Kabinetdagi profil. Reyestr ma'lumoti (to'liq ism, tuzilma, litsenziya turi, sana) faqat tasdiqlangan advokatda va faqat bor bo'lsa.
+ * Telefon, litsenziya raqami, urinishlar soni va reyestr yozuvining o'zi hech qachon chiqmaydi — maydonlar bittalab tanlanadi.
+ */
+function profileOf(me: LawyerDoc): Cabinet['profile'] {
+  const verified = me.verified === true;
+  const reg = verified ? me.reg : undefined;
+  const extra: Pick<Cabinet['profile'], 'fullName' | 'firm' | 'licType' | 'since'> = {};
+  for (const k of ['fullName', 'firm', 'licType', 'since'] as const) {
+    const v = reg?.[k];
+    if (typeof v === 'string' && v.trim()) extra[k] = v.trim();
+  }
+  return { name: me.name, username: me.username, area: me.area, region: me.region, verified, hidden: !showable(me), review: !!me.reg && !verified, ...extra };
+}
+
 /** Advokat kabineti. Tasdiqlangan advokat bo'lmasa — null. */
 export async function cabinetOf(lawyerId: number): Promise<Cabinet | null> {
   const d = await getDb();
@@ -372,7 +410,7 @@ export async function cabinetOf(lawyerId: number): Promise<Cabinet | null> {
   // Jami sonlar advokat hujjatidagi hisoblagichdan: so'rovlar o'qilgan 40 tadan ko'p bo'lsa ham to'g'ri chiqadi. Hisoblagich yo'q bo'lsa — o'qilganlar sanaladi
   const total = (counter: unknown, read: number) => (typeof counter === 'number' ? counter : read);
   return {
-    profile: { name: me.name, username: me.username, area: me.area, region: me.region },
+    profile: profileOf(me),
     stats: { received: total(me.leadsSent, mine.length), taken: total(me.leadsTaken, mine.filter((l) => l.takenBy === lawyerId).length), open: mine.filter((l) => l.status === 'open').length },
     leads: mine.map((l) => toCabinetLead(l, lawyerId)),
   };

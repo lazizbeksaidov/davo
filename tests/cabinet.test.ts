@@ -27,7 +27,9 @@ import {
   noteText,
   opensCabinet,
   parseDraft,
+  profileNotice,
   REFRESH_MS,
+  regDate,
   refreshDue,
   reloadsAfterTake,
   takeOutcome,
@@ -93,6 +95,15 @@ describe("ochiq ro'yxat: server javobi", () => {
     expect(got).toEqual([card, { ...card, username: 'Vali_2001' }]);
     // Ismi bo'sh advokat ro'yxatdan tushib qolmaydi: o'rniga username ko'rinadi
     expect(asDirectory(200, { lawyers: [{ ...card, name: '  ' }] })).toEqual([{ ...card, name: '@karimov_adv' }]);
+  });
+
+  it("reyestr belgisi faqat aniq `true` bo'lsa; tuzilma faqat tasdiqlangan advokatda", () => {
+    const one = { ...card, username: 'adv_one' };
+    const two = { ...card, username: 'adv_two' };
+    const three = { ...card, username: 'adv_three' };
+    // Tartib serverdagidek qoladi; telefon, litsenziya raqami va reyestr obyekti kartochkaga o'tmaydi
+    const got = asDirectory(200, { lawyers: [{ ...one, verified: true, firm: '  «Himoya» byurosi ' }, { ...two, verified: 'true', firm: 'Soxta' }, { ...three, verified: true, firm: '', phone: '+998901112233', reg: { licNumber: '123' } }, { ...card, firm: 'Soxta' }] });
+    expect(got).toEqual([{ ...one, verified: true, firm: '«Himoya» byurosi' }, two, { ...three, verified: true }, card]);
   });
 
   it('xato matni uch tilda, topshiriqdagidek', () => {
@@ -189,7 +200,7 @@ describe("fuqaro so'rovi: server javobi", () => {
     expect(uz.againTitle).toBe("Sizda ochiq so'rov bor");
     expect(uz.again).toBe("Bugun yuborgan so'rovingiz hali ochiq — yangisi yuborilmadi. Advokat qabul qilsa, bot sizga xabar beradi.");
     expect(uz.queued).toBe("So'rovingiz bizga yetib keldi, lekin hozircha hech bir advokatga yetib bormadi. Advokat qabul qilsa, bot sizga xabar beradi.");
-    expect(uz.verify).toBe("Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.");
+    expect(uz.verify).toBe("Ro'yxatdagi belgili advokatlar Adliya vazirligi reyestri bo'yicha tekshirilgan. Belgisi yo'q advokatdan kelishishdan oldin guvohnomasini so'rang. Hech kimga oldindan pul o'tkazmang.");
     for (const l of LANGS) {
       const T = CABINET_TEXT[l].need;
       // «Takror» holati «yuborildi» sarlavhasi bilan chiqmaydi va natijalar bir-biridan farq qiladi
@@ -230,7 +241,8 @@ describe('kabinet: server javobi', () => {
     expect(cab.leads.map((l) => l.id)).toEqual(['new', 'mid', 'old']);
     expect(cab.stats).toEqual({ received: 3, taken: 1, open: 2 });
     expect(cabinet([], { received: 57, taken: 12, open: 0 }).stats).toEqual({ received: 57, taken: 12, open: 0 }); // server sonlari ustun (ro'yxat 40 ta bilan cheklangan)
-    expect(cab.profile).toEqual({ name: 'Advokat Karimov', username: 'karimov_adv', area: 'oila', region: 'Toshkent shahri' });
+    // Eski server reyestr maydonlarini yubormaydi: hammasi false, hech narsa va'da qilinmaydi
+    expect(cab.profile).toEqual({ name: 'Advokat Karimov', username: 'karimov_adv', area: 'oila', region: 'Toshkent shahri', verified: false, hidden: false, review: false });
   });
 
   it('kabinet javobi: ochildi, sessiya eskirgan, advokat emas, xato', () => {
@@ -238,6 +250,50 @@ describe('kabinet: server javobi', () => {
     expect(cabinetOutcome(401, { error: 'session' })).toEqual({ kind: 'auth' });
     expect(cabinetOutcome(403, { error: 'not_lawyer', status: 'pending' })).toEqual({ kind: 'denied' });
     for (const [status, body] of [[0, null], [429, null], [503, { error: 'unavailable' }], [200, null], [200, { lawyers: [] }], [200, { profile: {}, leads: 'x' }]] as const) expect(cabinetOutcome(status, body)).toEqual({ kind: 'error' });
+  });
+});
+
+describe('kabinet: reyestr bo‘yicha tekshiruv', () => {
+  const base = { name: 'Rustamov Javlon', username: 'javlon_adv', area: 'mehnat', region: 'Samarqand' };
+  const reg = { fullName: 'Rustamov Javlon Baxtiyor o‘g‘li', firm: '«Adolat yo‘li» advokatlik firmasi', licType: 'Fuqarolik va iqtisodiy sud ishlarini yuritish', since: '2015-03-05' };
+  const profileOf = (p: Record<string, unknown>) => asCabinet({ profile: p, stats: {}, leads: [] })!.profile;
+
+  it('reyestr maydonlari faqat tasdiqlanganda va bo‘sh bo‘lmasa; sana faqat YYYY-MM-DD', () => {
+    expect(profileOf({ ...base, ...reg, verified: true, hidden: false, review: false })).toEqual({ ...base, ...reg, verified: true, hidden: false, review: false });
+    expect(profileOf({ ...base, ...reg, verified: false })).toEqual({ ...base, verified: false, hidden: false, review: false });
+    expect(profileOf({ ...base, verified: true, fullName: '   ', firm: 7, licType: null, since: '05.03.2015' })).toEqual({ ...base, verified: true, hidden: false, review: false });
+    // Mantiqiy maydonlar faqat aniq `true`; tasdiqlangan advokat «ko'rib chiqilmoqda» bo'lmaydi
+    expect(profileOf({ ...base, verified: 'yes', hidden: 1, review: 'true' })).toMatchObject({ verified: false, hidden: false, review: false });
+    expect(profileOf({ ...base, hidden: true, review: true })).toMatchObject({ verified: false, hidden: true, review: true });
+    expect(profileOf({ ...base, verified: true, review: true })).toMatchObject({ verified: true, review: false });
+  });
+
+  it('qaysi profilga qaysi xabar chiqadi (ko‘rib chiqilayotgan ariza «yashirin» xabaridan ustun); litsenziya sanasi joriy tilda', () => {
+    const cases = [[true, false, false], [false, false, true], [false, true, true], [false, true, false], [false, false, false]] as const;
+    expect(cases.map(([verified, hidden, review]) => profileNotice({ verified, hidden, review }))).toEqual(['verified', 'review', 'review', 'hidden', 'offer']);
+    expect((['uz', 'ru', 'en'] as const).map((l) => regDate('2015-03-05', l))).toEqual(['05.03.2015', '05.03.2015', '5 March 2015']);
+    for (const bad of [undefined, '', '2015-13-01', '2015-00-10', '2015-03-00', '05.03.2015', '2015-3-5']) expect(regDate(bad, 'uz')).toBe('');
+  });
+
+  it('matnlar va shartlar: belgi so‘zi topshiriqdagidek, ortiqcha va‘da yo‘q', () => {
+    expect([CABINET_TEXT.uz.mark, CABINET_TEXT.ru.mark, CABINET_TEXT.en.mark]).toEqual(["Reyestr bo'yicha tasdiqlangan", 'Проверен по реестру Минюста', 'Verified in the Ministry of Justice registry']);
+    for (const l of LANGS) {
+      const T = CABINET_TEXT[l].cab;
+      // Tekshiruv faqat shaxs va litsenziyani ko'rsatadi: xizmat sifati yoki kafolat haqida gap yo'q
+      expect(`${T.verify.offer} ${T.reg.source} ${CABINET_TEXT[l].need.verify}`).not.toMatch(/kafolat|гарант|guarantee/i);
+      // Sabab — raqam bo'yicha avtomatik tasdiqlab bo'lmagani; «reyestrdagi telefon boshqa» deb da'vo qilinmaydi (u umumiy yoki umuman yo'q bo'lishi mumkin)
+      expect(T.verify.review).toMatch(/raqam|номер|number/i);
+      expect(T.verify.review).not.toMatch(/boshqa\.|отличается|differs/i);
+      expect(T.takeHidden.length).toBeGreaterThan(20);
+      expect(new Set([T.verify.reviewTitle, T.verify.hiddenTitle, T.verify.offerTitle]).size).toBe(3);
+    }
+    // Foydalanish shartlari: tekshiruv tartibi va telefon raqami qancha saqlanishi yozilgan
+    const all = TERMS_SECTIONS.flatMap((s) => s.items).join('\n');
+    expect(all).not.toContain('Davo uning advokatlik guvohnomasini tekshirmaydi');
+    for (const part of ["Telegram'dagi telefon raqami reyestrdagi raqam bilan solishtiriladi", 'tekshiruv tugamaguncha saqlanadi', "admin arizani ko'rib chiqquncha saqlanadi", 'Davo ularning xizmati uchun javob bermaydi']) expect(all).toContain(part);
+    // Chala qolgan tekshiruv va yuborilmagan ariza raqami qachon o'chishi kod bilan bir xil yozilgan (lawyer-verify.ts: 15 daqiqa, 7 kun)
+    for (const part of ['kutish muddati (15 daqiqa) tugagach, navbatdagi tozalashda', "ariza yuborilmay qolsa — 7 kundan keyin o'chiriladi"]) expect(all).toContain(part);
+    expect(all).not.toContain('advokat botga qaytganda');
   });
 });
 
@@ -249,6 +305,10 @@ describe("kabinet: so'rovni qabul qilish", () => {
     expect(takeOutcome(404, { result: 'gone' })).toEqual({ kind: 'gone' });
     expect(takeOutcome(403, { result: 'not_yours' })).toEqual({ kind: 'not_yours' });
     expect(takeOutcome(403, { result: 'not_lawyer' })).toEqual({ kind: 'not_lawyer' });
+    // Yashirin profil: alohida natija — kabinet yopilmaydi, so'rov ostida nima qilish kerakligi chiqadi
+    expect(takeOutcome(403, { result: 'hidden' })).toEqual({ kind: 'hidden' });
+    for (const l of LANGS) expect(noteText('hidden', CABINET_TEXT[l].cab)).toBe(CABINET_TEXT[l].cab.takeHidden);
+    expect(applyTake(cabinet([lead({ id: 'a' })]), 'a', { kind: 'hidden' }).leads[0].state).toBe('new');
     expect(takeOutcome(401, { error: 'session' })).toEqual({ kind: 'auth' });
     expect(takeOutcome(429, null)).toEqual({ kind: 'busy' });
     for (const [status, body] of [[0, null], [500, null], [503, { error: 'unavailable' }], [200, {}], [400, { error: 'action' }]] as const) expect(takeOutcome(status, body)).toEqual({ kind: 'error' });
@@ -435,7 +495,7 @@ describe('matnlar: uch til', () => {
     expect(shared).toContain(`ismingizsiz ro'yxatdagi ${SERVER_BATCH} tagacha advokatga yuboriladi`);
     expect(shared).toContain("Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.");
     // «Uchinchi shaxslarga berilmaydi» degan gap shu holatni nomlab aytadi
-    expect(shared).toContain("(sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi");
+    expect(shared).toContain("(sun'iy intellekt xizmatlari, advokatga so'rov va advokatni reyestrda tekshirish) tashqari uchinchi shaxslarga berilmaydi");
     expect(shared).not.toContain('sotilmaydi va uchinchi shaxslarga berilmaydi');
   });
 
@@ -445,5 +505,7 @@ describe('matnlar: uch til', () => {
     expect(T.cab.stats).toEqual({ received: 'Kelgan', taken: 'Qabul qilingan', open: 'Ochiq' });
     expect([T.cab.listed, T.cab.take, T.cab.write, T.cab.takenByOther]).toEqual(["Ro'yxatda", 'Qabul qilaman', 'Telegramda yozish', 'Boshqa advokat qabul qildi']);
     expect(T.pending.title).toBe("Arizangiz ko'rib chiqilmoqda");
+    // Reyestr tekshiruvisiz kutib qolgan (eski) arizani hech kim tasdiqlay olmaydi: ilova «kuting» deb qo'ymaydi, nima qilishni aytadi
+    for (const l of LANGS) expect(CABINET_TEXT[l].pending.text, l).toContain('/advokat');
   });
 });

@@ -52,8 +52,8 @@ export interface AdminReport {
    * answers — sayt va botdagi javoblar; voice — ovoz chiqarish; heard — nutqni tanish; liveMin — jonli suhbat daqiqalari.
    */
   paid: { answers: number; guides: number; analyses: number; voice: number; heard: number; liveMin: number; geminiUsd: number };
-  /** requests — fuqarolardan kelgan advokat so'rovlari; taken — ulardan advokat qabul qilganlari */
-  lawyers: { approved: number; pending: number; requests: number; taken: number };
+  /** verified — ro'yxatdagilardan Adliya vazirligi reyestri bo'yicha tasdiqlanganlari; requests — fuqarolardan kelgan advokat so'rovlari; taken — ulardan advokat qabul qilganlari */
+  lawyers: { approved: number; verified: number; pending: number; requests: number; taken: number };
   referrals: number;
   topTools: { id: string; title: string; n: number }[];
 }
@@ -68,6 +68,8 @@ export interface Tally {
   payers: number;
   paidTotal: number;
   lawApproved: number;
+  /** Ro'yxatdagi va reyestr bo'yicha tasdiqlangan advokatlar */
+  lawVerified: number;
   lawPending: number;
   lawRequests: number;
   /** Yangi tartibdagi so'rovlar (`leads` to'plami) va ulardan qabul qilinganlari */
@@ -126,7 +128,8 @@ export function buildReport(stats: Stats, billing: BillingSummary, t: Tally, now
     activity: { today: countsOf([today]), yesterday: countsOf([yesterday]), days14: countsOf(stats.days) },
     money: { payers: t.payers, proActive: billing.subscribers, pending: billing.pending, paid14d: billing.paid14d, revenue14d: billing.revenue14d, paidTotal: t.paidTotal },
     // Eski tartibda har fuqaroga bitta yozuv turardi, yangisida har so'rovga bitta: kattasi olinadi, hech biri yo'qolmaydi
-    lawyers: { approved: t.lawApproved, pending: t.lawPending, requests: Math.max(t.lawRequests, t.leads), taken: t.leadsTaken },
+    // Zaxira sanoq (faqat `verified` bo'yicha) ro'yxatdan chiqarilganlarni ham olishi mumkin: ro'yxatdagilardan ko'p ko'rsatilmaydi
+    lawyers: { approved: t.lawApproved, verified: Math.min(t.lawVerified, t.lawApproved), pending: t.lawPending, requests: Math.max(t.lawRequests, t.leads), taken: t.leadsTaken },
     referrals: t.referrals,
     paid: paidOf(today, t.budget),
     topTools: Object.entries(stats.tools)
@@ -147,7 +150,7 @@ function paidOf(today: Day | undefined, b: Tally['budget']): AdminReport['paid']
   return { answers, guides: b.guide, analyses: b.analyze, voice: b.tts, heard: b.stt, liveMin, geminiUsd: Math.round(usd * 10) / 10 };
 }
 
-const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, payers: 0, paidTotal: 0, lawApproved: 0, lawPending: 0, lawRequests: 0, leads: 0, leadsTaken: 0, referrals: 0, budget: { agent: 0, guide: 0, tts: 0, stt: 0, analyze: 0 } };
+const ZERO: Tally = { accToday: 0, accSinceYesterday: 0, bot: 0, miniapp: 0, site: 0, payers: 0, paidTotal: 0, lawApproved: 0, lawVerified: 0, lawPending: 0, lawRequests: 0, leads: 0, leadsTaken: 0, referrals: 0, budget: { agent: 0, guide: 0, tts: 0, stt: 0, analyze: 0 } };
 
 async function tally(now: number): Promise<Tally> {
   const d = await getDb();
@@ -159,7 +162,10 @@ async function tally(now: number): Promise<Tally> {
   const { Filter } = await import('firebase-admin/firestore');
   // Shu joydan kirganlar: birinchi kirishi shu yerda bo'lganlar yoki keyin shu yerdan ham kirganlar (`seen` yangi maydon, eski hisoblarda yo'q)
   const used = (s: string) => n(acc.where(Filter.or(Filter.where('source', '==', s), Filter.where(`seen.${s}`, '==', true)))).catch(() => n(acc.where('source', '==', s)));
-  const [accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, leads, leadsTaken, referrals] = await Promise.all([
+  // Faqat tenglik shartlari: baza ularni bitta maydonli indekslardan birlashtiradi, murakkab indeks kerak emas.
+  // Baza baribir rad etsa — bitta maydon bo'yicha sanoq (buildReport uni ro'yxatdagilar soni bilan cheklaydi)
+  const verified = () => n(law.where('status', '==', 'approved').where('verified', '==', true)).catch(() => n(law.where('verified', '==', true)));
+  const [accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawVerified, lawPending, lawRequests, leads, leadsTaken, referrals] = await Promise.all([
     n(acc.where('firstSeen', '>=', today)),
     n(acc.where('firstSeen', '>=', today - DAY_MS)),
     used('bot'),
@@ -168,6 +174,7 @@ async function tally(now: number): Promise<Tally> {
     n(acc.where('paidTotal', '>', 0)),
     n(d.collection('payments').where('status', '==', 'approved')),
     n(law.where('status', '==', 'approved')),
+    verified(),
     n(law.where('status', '==', 'pending')),
     n(d.collection('lawyerRequests')),
     n(d.collection('leads')),
@@ -177,7 +184,7 @@ async function tally(now: number): Promise<Tally> {
   const day = toshkentDay(now);
   const spent = async (name: keyof Tally['budget']) => ((await d.doc(`ratelimit/budget:${name}:${day}`).get()).get('n') as number | undefined) || 0;
   const [agent, guide, tts, stt, analyze] = await Promise.all([spent('agent'), spent('guide'), spent('tts'), spent('stt'), spent('analyze')]);
-  return { accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawPending, lawRequests, leads, leadsTaken, referrals, budget: { agent, guide, tts, stt, analyze } };
+  return { accToday, accSinceYesterday, bot, miniapp, site, payers, paidTotal, lawApproved, lawVerified, lawPending, lawRequests, leads, leadsTaken, referrals, budget: { agent, guide, tts, stt, analyze } };
 }
 
 /**
@@ -229,7 +236,7 @@ export function statsText(r: AdminReport): string {
     `Kutayotgan cheklar: <b>${num(r.money.pending)}</b>`,
     '',
     `⚖️ <b>Advokatlar</b>`,
-    `Ro'yxatda: <b>${num(r.lawyers.approved)}</b> · arizasi kutmoqda: <b>${num(r.lawyers.pending)}</b>`,
+    `Ro'yxatda: <b>${num(r.lawyers.approved)}</b> · arizasi kutmoqda: <b>${num(r.lawyers.pending)}</b> · reyestr bo'yicha tasdiqlangan: <b>${num(r.lawyers.verified)}</b>`,
     `Fuqarolardan advokat so'rovi: <b>${num(r.lawyers.requests)}</b> · advokat qabul qilgan: <b>${num(r.lawyers.taken)}</b>`,
     '',
     `🎁 Taklif orqali kelganlar: <b>${num(r.referrals)}</b>`,

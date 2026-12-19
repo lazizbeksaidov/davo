@@ -27,4 +27,8 @@ export interface LawyerCard {
   username: string;
   area: string;
   region: string;
+  /** Adliya vazirligi reyestri bo'yicha tasdiqlangan (ism ham reyestrdan olingan). Yo'q — eski tartibda qo'shilgan, hali tekshirilmagan */
+  verified?: boolean;
+  /** Reyestrdagi advokatlik tuzilmasi (faqat tasdiqlangan advokatda) */
+  firm?: string;
 }

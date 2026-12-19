@@ -8,6 +8,8 @@ import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
 import { api, track } from '../analytics';
 import { copyText } from '../clipboard';
+import { CABINET_TEXT } from './cabinet/text';
+import { RegistryMark } from './cabinet/Verification';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -82,11 +84,14 @@ export function LawyerView({ ws }: { ws: Workspace }) {
                 <span className="block text-[0.9rem] text-muted">
                   {LAW_AREAS[l.area]?.[getLang()] ?? l.area} · {t(l.region)}
                 </span>
+                {/* Belgi faqat aniq `true` bo'lsa: ro'yxat sahifasidagi bilan bir xil yozuv */}
+                {l.verified === true && <RegistryMark label={CABINET_TEXT[getLang()].mark} className="mt-1 bg-mint text-leaf" />}
               </span>
               <Send className="size-5 shrink-0 text-leaf" aria-hidden />
             </a>
           ))}
           <p className="text-sm leading-snug text-muted">{t("Xulosani nusxalab, advokatga Telegram orqali yuboring. Davo advokatlar uchun kafolat bermaydi.")}</p>
+          <p className="text-sm leading-snug text-muted">{CABINET_TEXT[getLang()].need.verify}</p>
         </div>
       ) : (
         <a href={`https://t.me/${BOT_USERNAME}?start=need${want ? `_${want}` : ''}`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-center text-lg leading-tight font-bold">
