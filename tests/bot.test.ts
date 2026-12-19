@@ -169,9 +169,11 @@ describe('sof hisob-kitob', () => {
   it('matnlar: karta, narx, holat', () => {
     expect(subscriptionText('8600 0000', 'A B')).toContain('<code>8600 0000</code>');
     expect(subscriptionText('8600 0000', 'A B')).toContain("29 000 so'm");
+    expect(subscriptionText('8600 0000', 'A B')).toContain('• 15 daqiqa jonli ovozli suhbat');
     expect(subscriptionText('', '')).toContain('ulanmagan');
     expect(accountText({ plan: 'pro', proUntil: Date.UTC(2027, 0, 17, 12) }, Date.UTC(2026, 11, 18))).toContain('17.01.2027');
     expect(accountText(undefined)).toContain("yo'q");
+    expect(accountText(undefined)).toContain('15 daqiqa jonli suhbat');
   });
 });
 

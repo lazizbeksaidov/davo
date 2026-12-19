@@ -51,6 +51,12 @@ export function setMiniAppBack(visible: boolean) {
   });
 }
 
+/**
+ * Qaysi Telegram ilovasida butun ekran so'raladi: telefon (ios, android) va kompyuter ilovalari (macos, tdesktop, unigram).
+ * Brauzerdagi Telegram (weba, webk) kirmaydi: u yerda so'rov brauzerning o'zini to'liq ekranga o'tkazib yuboradi.
+ */
+export const wantsFullscreen = (platform?: string) => ['ios', 'android', 'macos', 'tdesktop', 'unigram'].includes(platform ?? '');
+
 export function setupMiniApp() {
   const wa = webApp();
   if (!wa) return;
@@ -58,9 +64,9 @@ export function setupMiniApp() {
   wa.expand();
   document.documentElement.classList.add('in-telegram');
   const atLeast = (v: string) => !!wa.isVersionAtLeast?.(v);
-  // Telefonda butun ekran: tepada Telegram sarlavhasi uchun bo'sh joy qolmaydi (Bot API 8.0+).
-  // Kompyuterda oddiy oyna qoladi — u yerda to'liq ekran noqulay.
-  if ((wa.platform === 'ios' || wa.platform === 'android') && atLeast('8.0')) safe(() => wa.requestFullscreen?.());
+  // Butun ekran (Bot API 8.0+): telefonda tepada Telegram sarlavhasi uchun bo'sh joy qolmaydi,
+  // kompyuterdagi Telegram'da esa tor oyna o'rniga katta oyna ochiladi.
+  if (wantsFullscreen(wa.platform) && atLeast('8.0')) safe(() => wa.requestFullscreen?.());
   // Sahifani pastga tortganda ilova yopilib ketmasin
   if (atLeast('7.7')) safe(() => wa.disableVerticalSwipes?.());
   paintMiniApp();

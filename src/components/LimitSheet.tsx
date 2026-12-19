@@ -23,7 +23,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
           <motion.div role="dialog" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
-                {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'guest' ? t('Mehmonlar uchun bepul vaqt tugadi') : tier === 'pro' ? t('Obunadagi 30 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
+                {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'guest' ? t('Mehmonlar uchun bepul vaqt tugadi') : tier === 'pro' ? t('Obunadagi 15 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
               </h2>
               <button type="button" onClick={onClose} aria-label={t('Yopish')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />
@@ -51,7 +51,7 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
             {(tier === 'user' || tier === 'pro') && (
               <>
                 <p className="text-lg text-ink/80">
-                  {t("Davo PRO — 30 kunga 29 000 so'm: 30 daqiqa jonli suhbat, to'liq hujjat tahlili va ta'til kalkulyatori. Qolgan kalkulyatorlar va arizalar bepul.")}
+                  {t("Davo PRO — 30 kunga 29 000 so'm: 15 daqiqa jonli suhbat, to'liq hujjat tahlili va ta'til kalkulyatori. Qolgan kalkulyatorlar va arizalar bepul.")}
                 </p>
                 <a
                   href={`https://t.me/${BOT_USERNAME}?start=sub`}

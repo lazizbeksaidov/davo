@@ -253,7 +253,7 @@ export function subscriptionText(card: string, owner: string, price = SUB_PRICE,
   return (
     `⭐ <b>Davo obunasi — ${formatSum(price)} / ${SUB_DAYS} kun</b>\n` +
     (discount ? `🎁 50% chegirma: ${REF_NEEDED} ta do'st taklif qilganingiz uchun (odatdagi narx ${formatSum(SUB_PRICE)}).\n\n` : '\n') +
-    `• 30 daqiqa jonli ovozli suhbat\n• Hujjat tahlili to'liq: barcha xavflar, yetishmayotgan shartlar va nima qilish kerakligi\n• Ta'til kalkulyatori: ta'til puli, bo'shaganda kompensatsiya\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n<i>Tez orada: «Oila» va «Advokat» tariflari.</i>\n\n` +
+    `• 15 daqiqa jonli ovozli suhbat\n• Hujjat tahlili to'liq: barcha xavflar, yetishmayotgan shartlar va nima qilish kerakligi\n• Ta'til kalkulyatori: ta'til puli, bo'shaganda kompensatsiya\n• Kuniga ${BOT_LIMITS.pro.text} tagacha yozma savol (bepul tarifda ${BOT_LIMITS.free.text} ta)\n• Qadam-baqadam qo'llanmalar, kalkulyatorlar va arizalar\n\n<i>Tez orada: «Oila» va «Advokat» tariflari.</i>\n\n` +
     (invite && !discount ? `🎁 ${REF_NEEDED} ta do'stni taklif qilsangiz — 50% chegirma: /taklif\n\n` : '') +
     `<b>To'lash:</b>\n1. Shu kartaga ${formatSum(price)} o'tkazing:\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
     "2. Chek rasmini (skrinshot) shu yerga yuboring.\n\nChekni tekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida."
@@ -263,7 +263,7 @@ export function subscriptionText(card: string, owner: string, price = SUB_PRICE,
 export function accountText(acc: { plan?: string; proUntil?: number } | undefined, now = Date.now()): string {
   return isPro(acc, now)
     ? `👤 <b>Hisobingiz</b>\n\nObuna: faol ✅\nAmal qilish muddati: ${formatDate(acc!.proUntil!)} gacha.`
-    : "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\n30 daqiqa jonli suhbat va ko'proq savol uchun obunani yoqing.";
+    : "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\n15 daqiqa jonli suhbat va ko'proq savol uchun obunani yoqing.";
 }
 
 export function adminCaption(p: Payment): string {
@@ -385,7 +385,7 @@ async function onDecision(cb: NonNullable<Update['callback_query']>, d: { approv
   if (!r.changed) return tg('answerCallbackQuery', { callback_query_id: cb.id, text: p.status === 'approved' ? 'Oldin tasdiqlangan' : 'Oldin rad etilgan' });
   await tg('answerCallbackQuery', { callback_query_id: cb.id, text: d.approve ? 'Tasdiqlandi' : 'Rad etildi' });
   if (d.approve)
-    return say(p.tgId, `To'lovingiz tasdiqlandi ✅\nDavo obunasi ${formatDate(r.proUntil!)} gacha faol. Endi 30 daqiqa jonli suhbat va kengaytirilgan savollar ochiq.`, { reply_markup: mainKeyboard });
+    return say(p.tgId, `To'lovingiz tasdiqlandi ✅\nDavo obunasi ${formatDate(r.proUntil!)} gacha faol. Endi 15 daqiqa jonli suhbat va kengaytirilgan savollar ochiq.`, { reply_markup: mainKeyboard });
   return say(p.tgId, `To'lov topilmadi ❌ (chek №${p.id}).\nKartaga o'tkazma tushmagan ko'rinadi. To'lagan bo'lsangiz, to'g'ri chekni qayta yuboring.`);
 }
 
