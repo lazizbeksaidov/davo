@@ -1,5 +1,5 @@
 // Qadam-baqadam qo'llanma oynasi: qisqa javob, qadamlar, hujjatlar, qayerga borish, muddat, qonuniy asos va manbalar.
-import { CalendarClock, ExternalLink, FileText, Landmark, RotateCcw, Scale, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { BookOpenText, CalendarClock, ExternalLink, FileText, Landmark, RotateCcw, Scale, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { loadGuide } from '../agent/guide';
 import { GUIDE_LABELS } from '../domain/guide';
 import { useStore, type Workspace } from '../store';
@@ -43,6 +43,8 @@ export function GuideView({ ws }: { ws: Workspace }) {
 
   const d = g.data;
   const official = d.sources.length > 0;
+  // Qonun matniga havolalar: qidiruv manbalarida allaqachon bor manzil takrorlanmaydi
+  const acts = (d.acts ?? []).filter((x) => !d.sources.some((s) => s.url === x.url));
   return (
     <div className="grid gap-5 text-left">
       <p className="text-lg leading-relaxed">{d.summary}</p>
@@ -120,24 +122,39 @@ export function GuideView({ ws }: { ws: Workspace }) {
       )}
 
       <section className="rounded-2xl border border-sand p-4">
-        <p className={`flex items-center gap-2 font-semibold ${official ? 'text-leaf' : 'text-coral'}`}>
-          {official ? <ShieldCheck className="size-5 shrink-0" aria-hidden /> : <TriangleAlert className="size-5 shrink-0" aria-hidden />}
-          {official ? L.checked : L.unchecked}
-        </p>
         {official && (
-          <ul className="mt-2 grid gap-1">
-            {d.sources.map((s) => (
-              <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-2 font-semibold underline decoration-sand underline-offset-4 hover:decoration-leaf">
-                  <ExternalLink className="size-4 shrink-0" aria-hidden />
-                  <span className="truncate">{s.title}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="flex items-center gap-2 font-semibold text-leaf">
+              <ShieldCheck className="size-5 shrink-0" aria-hidden /> {L.checked}
+            </p>
+            <SourceLinks items={d.sources} />
+          </>
         )}
-        <p className="mt-2 text-sm leading-snug text-muted">{L.notice}</p>
+        {acts.length > 0 && (
+          <>
+            <p className={`flex items-center gap-2 font-semibold ${official ? 'mt-3' : ''}`}>
+              <BookOpenText className="size-5 shrink-0 text-leaf" aria-hidden /> {L.acts}
+            </p>
+            <SourceLinks items={acts} />
+          </>
+        )}
+        <p className={`${official || acts.length ? 'mt-2 ' : ''}text-sm leading-snug text-muted`}>{L.notice}</p>
       </section>
     </div>
+  );
+}
+
+function SourceLinks({ items }: { items: { title: string; url: string }[] }) {
+  return (
+    <ul className="mt-2 grid gap-1">
+      {items.map((s) => (
+        <li key={s.url}>
+          <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-2 font-semibold underline decoration-sand underline-offset-4 hover:decoration-leaf">
+            <ExternalLink className="size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 leading-snug">{s.title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }

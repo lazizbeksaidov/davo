@@ -17,7 +17,10 @@ export interface Guide {
   deadline?: string;
   basis: string[];
   conclusion?: string;
+  /** Qidiruvda topilgan rasmiy manbalar: bor bo'lsa, javob ular bilan solishtirilgan */
   sources: GuideSource[];
+  /** «Qonuniy asos»da tilga olingan kodeks va qonunlarning lex.uz'dagi matni (qidiruv natijasiga bog'liq emas) */
+  acts?: GuideSource[];
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\*\*/g, '').trim().slice(0, max) : '');
@@ -52,7 +55,7 @@ export function parseGuide(raw: string): Guide | null {
   };
 }
 
-export const GUIDE_LABELS: Record<Lang, { kind: string; steps: string; documents: string; where: string; deadline: string; basis: string; sources: string; conclusion: string; loading: string; loadingHint: string; failed: string; retry: string; notice: string; checked: string; unchecked: string }> = {
+export const GUIDE_LABELS: Record<Lang, { kind: string; steps: string; documents: string; where: string; deadline: string; basis: string; sources: string; conclusion: string; loading: string; loadingHint: string; failed: string; retry: string; notice: string; checked: string; acts: string }> = {
   uz: {
     kind: "Qo'llanma",
     steps: 'Nima qilish kerak',
@@ -68,7 +71,7 @@ export const GUIDE_LABELS: Record<Lang, { kind: string; steps: string; documents
     retry: 'Qayta urinish',
     notice: "Bu ma'lumot uchun, yuridik maslahat emas. Muhim qadamdan oldin manbani oching yoki advokat bilan tekshiring.",
     checked: 'Rasmiy manbalar bilan solishtirildi',
-    unchecked: "Manba havolasi topilmadi — moddalarni lex.uz'da tekshiring",
+    acts: 'Qonun matni — lex.uz',
   },
   ru: {
     kind: 'Инструкция',
@@ -85,7 +88,7 @@ export const GUIDE_LABELS: Record<Lang, { kind: string; steps: string; documents
     retry: 'Повторить',
     notice: 'Это справочная информация, а не юридическая консультация. Перед важным шагом откройте источник или проверьте у адвоката.',
     checked: 'Сверено с официальными источниками',
-    unchecked: 'Ссылка на источник не найдена — проверьте статьи на lex.uz',
+    acts: 'Текст закона — lex.uz',
   },
   en: {
     kind: 'Guide',
@@ -102,7 +105,7 @@ export const GUIDE_LABELS: Record<Lang, { kind: string; steps: string; documents
     retry: 'Try again',
     notice: 'This is information, not legal advice. Before an important step, open the source or check with a lawyer.',
     checked: 'Checked against official sources',
-    unchecked: 'No source link found — verify the articles on lex.uz',
+    acts: 'Text of the law — lex.uz',
   },
 };
 
@@ -116,5 +119,7 @@ export function guideToText(title: string, g: Guide, lang: Lang): string {
   if (g.basis.length) out.push('', `${L.basis}:`, ...g.basis.map((b) => `• ${b}`));
   if (g.conclusion) out.push('', `${L.conclusion}: ${g.conclusion}`);
   if (g.sources.length) out.push('', `${L.sources}:`, ...g.sources.map((s) => `• ${s.title}: ${s.url}`));
+  const acts = (g.acts ?? []).filter((a) => !g.sources.some((s) => s.url === a.url));
+  if (acts.length) out.push('', `${L.acts}:`, ...acts.map((a) => `• ${a.title}: ${a.url}`));
   return out.join('\n').slice(0, 3900);
 }

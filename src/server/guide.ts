@@ -2,6 +2,7 @@
 // Usul: sohani aniqlash → rasmiy manbadan qidirish → faqat amaldagi normani olish → tuzilgan javob → manbalar ro'yxati.
 import { parseGuide, type Guide, type GuideSource } from '../domain/guide.js';
 import type { Lang } from '../domain/lang.js';
+import { linkActs } from '../domain/legal-acts.js';
 
 const LANG_NAME: Record<Lang, string> = { uz: "o'zbek tilida (lotin alifbosi)", ru: 'на русском языке', en: 'in English' };
 
@@ -80,6 +81,8 @@ async function attempt(model: string, key: string, question: string, lang: Lang,
   const guide = parseGuide(text);
   if (!guide) throw new Error(`unparsable ${text.slice(0, 100)}`);
   guide.sources = await sources((c?.groundingMetadata?.groundingChunks || []) as Chunk[]);
+  // Tilga olingan kodeks va qonunlarga to'g'ridan-to'g'ri havola: qidiruv manba qaytarmagan bo'lsa ham odam matnni ocha oladi
+  guide.acts = linkActs(guide.basis, lang);
   return guide;
 }
 
