@@ -92,6 +92,8 @@ export function useAgent() {
 
   const liveRef = useRef<LiveSession | null>(null);
   const liveBroken = useRef(false); // jonli rejim texnik sabab bilan ishlamasa — "bosib gapirish"ga qaytamiz
+  // Ekrandagi ovoz holati oxirgi boshlangan ishniki (javob yoki yozuv): eskisi tugaganda uni "idle"ga qaytarib yubormaydi
+  const turnRef = useRef(0);
 
   const send = useCallback(
     async (text: string, opts: { voice?: boolean } = {}) => {
@@ -106,6 +108,7 @@ export function useAgent() {
         return;
       }
       stopSpeaking();
+      const turn = ++turnRef.current;
       voiceModeRef.current = !!opts.voice;
       dispatch({ t: 'msg', role: 'user', text: clean });
       track(opts.voice ? 'message_voice' : 'message_text');
@@ -131,7 +134,8 @@ export function useAgent() {
           dispatch({ t: 'status', status: 'speaking' });
           await speak(reply, out.lang ?? getLang()).catch(() => {});
         }
-        dispatch({ t: 'status', status: 'idle' });
+        // Javob o'qilayotganda sfera bosilib yangi yozuv boshlangan bo'lsa, holat o'shaniki: mikrofon yoniq turib ekran "idle" bo'lib qolmasin
+        if (turnRef.current === turn) dispatch({ t: 'status', status: 'idle' });
       } catch {
         dispatch({ t: 'error', error: t("Aloqa uzildi. Qaytadan urinib ko'ring.") });
       }
@@ -145,10 +149,13 @@ export function useAgent() {
     if (st === 'speaking') stopSpeaking();
     if (st === 'thinking' || st === 'transcribing') return;
     try {
+      turnRef.current++; // holat endi shu yozuvniki (to'xtatilgan javob kech tugasa ham uni o'zgartirmaydi)
       dispatch({ t: 'status', status: 'listening' });
       recRef.current = await startRecording({
         // Ovoz darajasi to'g'ridan-to'g'ri CSS o'zgaruvchisiga yoziladi: React har kadrda qayta chizmaydi
         onLevel: (level) => document.documentElement.style.setProperty('--mic', level.toFixed(3)),
+        // Ovoz eshitilmay yozuv o'zi to'xtadi: ekran "Tinglayapman"da qotib qolmaydi, sfera yana bosiladigan bo'ladi
+        onEmpty: () => dispatch({ t: 'error', error: t("Ovozingiz eshitilmadi. Yana bir bor gapiring.") }),
         onDone: async (blob) => {
           dispatch({ t: 'status', status: 'transcribing' });
           try {
@@ -182,6 +189,7 @@ export function useAgent() {
 
   /** Sfera bosildi: jonli suhbatni boshlaydi yoki tugatadi */
   const toggleVoice = useCallback(async () => {
+    // Suhbat ketayotgan yoki hali ulanayotgan bo'lsa, bosish uni to'xtatadi (ulanish toza bekor qilinadi)
     if (liveRef.current) return liveRef.current.stop('user');
     const st = stateRef.current.status;
     if (st !== 'idle' || liveBroken.current) return toggleMic();
@@ -207,7 +215,7 @@ export function useAgent() {
       },
       onTick: (left) => dispatch({ t: 'live', left }),
       onEnd: (reason) => {
-        liveRef.current = null;
+        if (liveRef.current === live) liveRef.current = null;
         dispatch({ t: 'live_done' });
         dispatch({ t: 'live', left: null });
         dispatch({ t: 'status', status: 'idle' });
@@ -224,11 +232,17 @@ export function useAgent() {
       const context = ws?.kind === 'calculator' && !canUse('open_calculator', { id: ws.id }) ? undefined : openToolContext(ws);
       await live.start({ history, lang: getLang(), context, micStream: import.meta.env.DEV ? (window as unknown as { __davoTestMic?: MediaStream }).__davoTestMic : undefined });
       track('message_voice', 'live');
+      // Ulanish paytida sahifa yashirilgan (odam boshqa ilovaga o'tib ketgan) bo'lsa, suhbat orqa fonda qolmaydi.
+      // Biroz kutiladi: mikrofon ruxsati oynasi endigina yopilgan bo'lishi mumkin.
+      if (document.visibilityState === 'hidden') setTimeout(() => document.visibilityState === 'hidden' && live.stop('user'), 1500);
     } catch (e) {
-      liveRef.current = null;
+      const code = e instanceof LiveStartError ? e.code : 'unavailable';
+      // Ulanish tugamasidan to'xtatildi (sfera qayta bosildi): ekranni onEnd tozalab bo'lgan — bu xato emas,
+      // jonli rejim "ishlamayapti" deb belgilanmaydi va shu orada boshlangan yangi suhbatga tegilmaydi
+      if (code === 'cancelled') return;
+      if (liveRef.current === live) liveRef.current = null;
       dispatch({ t: 'live', left: null });
       dispatch({ t: 'status', status: 'idle' });
-      const code = e instanceof LiveStartError ? e.code : 'unavailable';
       if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
       else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
       else if (code === 'rate') dispatch({ t: 'error', error: t("Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring.") });
@@ -240,11 +254,27 @@ export function useAgent() {
     }
   }, [applyAction, dispatch, toggleMic]);
 
-  // Sahifa yopilsa, suhbat tugaydi va ishlatilmagan vaqt qaytariladi
+  // Sahifa yopilsa yoki yashirilsa (boshqa ilova, ekran qulfi, Mini App yopilishi) suhbat tugaydi:
+  // "end" sahifa hali tirikligida ketadi — ishlatilmagan vaqt qaytadi va pullik suhbat orqa fonda davom etmaydi
   useEffect(() => {
     const bye = () => liveRef.current?.stop('user');
+    // Hali ulanayotgan suhbat yashirilganda to'xtatilmaydi: tizimning mikrofon ruxsati oynasi sahifani vaqtincha yashirishi mumkin
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && liveRef.current?.running) bye();
+    };
     window.addEventListener('pagehide', bye);
-    return () => window.removeEventListener('pagehide', bye);
+    document.addEventListener('visibilitychange', onHide);
+    // Telegram Mini App yig'ilsa yoki boshqa chatga o'tilsa sahifa ko'rinadigan bo'lib qolishi mumkin: Telegram'ning o'z hodisasi
+    const webApp = (window as unknown as { Telegram?: { WebApp?: { onEvent?: (e: string, f: () => void) => void; offEvent?: (e: string, f: () => void) => void } } }).Telegram?.WebApp;
+    const onDeactivated = () => {
+      if (liveRef.current?.running) bye();
+    };
+    webApp?.onEvent?.('deactivated', onDeactivated);
+    return () => {
+      window.removeEventListener('pagehide', bye);
+      document.removeEventListener('visibilitychange', onHide);
+      webApp?.offEvent?.('deactivated', onDeactivated);
+    };
   }, []);
 
   return { state, dispatch, send, toggleVoice, stopVoice };

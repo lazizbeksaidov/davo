@@ -9,7 +9,8 @@ export interface Recording {
 const SILENCE_MS = 1500;
 const MAX_MS = 30_000;
 
-export async function startRecording(opts: { onLevel(l: number): void; onDone(blob: Blob): void }): Promise<Recording> {
+/** `onEmpty` — yozuv ovoz eshitilmasdan o'zi to'xtadi (MAX_MS o'tdi): chaqiruvchi ekranni "tinglayapman" holatidan chiqaradi */
+export async function startRecording(opts: { onLevel(l: number): void; onDone(blob: Blob): void; onEmpty?(): void }): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -35,7 +36,9 @@ export async function startRecording(opts: { onLevel(l: number): void; onDone(bl
   };
   rec.onstop = () => {
     cleanup();
-    if (!cancelled && spoke) opts.onDone(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+    if (cancelled) return;
+    if (spoke) opts.onDone(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+    else opts.onEmpty?.();
   };
 
   const tick = () => {
@@ -77,20 +80,27 @@ export async function transcribe(blob: Blob, lang = 'uz'): Promise<string> {
 }
 
 let current: HTMLAudioElement | null = null;
+// Har o'qish va har to'xtatish yangi raqam oladi: to'xtatilgan javobning ovozi kech yuklansa ham ijro etilmaydi
+let speakSeq = 0;
 
 export function stopSpeaking() {
+  speakSeq++;
   if (current) {
     current.pause();
     current = null;
   }
 }
 
-/** Javobni ovoz bilan o'qiydi. Tugaganda resolve bo'ladi. */
+/** Javobni ovoz bilan o'qiydi. Tugaganda (yoki to'xtatilganda) resolve bo'ladi. */
 export async function speak(text: string, lang = 'uz'): Promise<void> {
   stopSpeaking();
+  const mine = speakSeq;
   const res = await api('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }) });
   if (!res.ok) throw new Error('tts');
-  const url = URL.createObjectURL(await res.blob());
+  const blob = await res.blob();
+  // Ovoz yuklanguncha sfera bosilgan (to'xtatilgan): aks holda javob yangi yozuv ustidan o'qilib ketardi
+  if (mine !== speakSeq) return;
+  const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   current = audio;
   await new Promise<void>((resolve) => {

@@ -71,10 +71,17 @@ export async function createLiveToken(seconds: number, lang: Lang = 'uz'): Promi
   throw new Error(`live token: ${lastErr}`);
 }
 
-/** "Amaki" ovozi uchun ElevenLabs bir martalik tokeni (asosiy kalit brauzerga chiqmaydi). Olinmasa — null: Gemini o'z ovozida gapiradi. */
+/** "Amaki" ovozi yoqilganmi (kalit bor va LIVE_VOICE=gemini emas). O'chiq bo'lsa kunlik hisob ham bekorga sarflanmaydi. */
+export const speakerEnabled = () => !!process.env.ELEVENLABS_API_KEY && process.env.LIVE_VOICE !== 'gemini';
+
+/**
+ * "Amaki" ovozi uchun ElevenLabs bir martalik tokeni (asosiy kalit brauzerga chiqmaydi). Olinmasa — null: Gemini o'z ovozida gapiradi.
+ * Bu token bilan matn, ovoz va modelni brauzer tanlaydi va uni cheklab bo'lmaydi, shuning uchun kimga berilishini
+ * chaqiruvchi hal qiladi (api/live.ts: faqat tizimga kirganlarga va kunlik chegara ichida).
+ */
 export async function createSpeakerToken(): Promise<{ token: string; voice: string; model: string } | null> {
   const key = process.env.ELEVENLABS_API_KEY;
-  if (!key || process.env.LIVE_VOICE === 'gemini') return null;
+  if (!key || !speakerEnabled()) return null;
   try {
     const res = await fetch('https://api.elevenlabs.io/v1/single-use-token/ttd_websocket', { method: 'POST', signal: AbortSignal.timeout(4000), headers: { 'xi-api-key': key } });
     if (!res.ok) return null;

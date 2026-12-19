@@ -129,7 +129,8 @@ export class StreamSpeaker {
     clearTimeout(this.idle);
     clearTimeout(this.stall);
     if (this.ws) {
-      this.ws.onclose = this.ws.onerror = this.ws.onmessage = null;
+      // onopen ham o'chiriladi: ulanib ulgurmasdan yopilgan kanal keyin ochilib, "keep_alive" yuborib turmasin
+      this.ws.onopen = this.ws.onclose = this.ws.onerror = this.ws.onmessage = null;
       try {
         this.ws.close();
       } catch {

@@ -457,7 +457,7 @@ describe('jonli suhbat: admin', () => {
     await h.db.doc(`daily/${day}`).set({ voiceSec: V.QUOTA.globalDailySec });
     const admin = (await V.identify(900, undefined))!;
     expect(admin).toMatchObject({ tier: 'pro', limit: V.QUOTA.adminDaySec, admin: true, who: `tg_900_adm_${day}` });
-    expect(await V.reserveVoice(admin)).toMatchObject({ ok: true, granted: V.QUOTA.sessionMaxSec });
+    expect(await V.reserveVoice(admin)).toMatchObject({ ok: true, granted: V.QUOTA.adminSessionMaxSec });
     const user = (await V.identify(9, undefined))!;
     expect(user).toMatchObject({ tier: 'user', limit: V.QUOTA.userSec });
     expect(await V.reserveVoice(user)).toMatchObject({ ok: false, reason: 'busy' });

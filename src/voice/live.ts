@@ -27,11 +27,37 @@ export interface LiveHandlers {
 
 export class LiveStartError extends Error {
   constructor(
-    public code: 'limit' | 'busy' | 'rate' | 'mic' | 'unavailable',
+    /** 'cancelled' — suhbat ulanib bo'lmasidan to'xtatildi (odam o'zi bosdi): bu xato emas, ekranga hech narsa chiqarilmaydi */
+    public code: 'limit' | 'busy' | 'rate' | 'mic' | 'unavailable' | 'cancelled',
     public tier?: 'guest' | 'user' | 'pro',
   ) {
     super(code);
   }
+}
+
+interface StartOptions {
+  history?: { role: 'user' | 'assistant'; text: string }[];
+  micStream?: MediaStream;
+  lang?: string;
+  context?: string;
+}
+/** Mikrofonga ruxsat allaqachon berilganmi (bilib bo'lmasa — yo'q deb hisoblanadi) */
+async function micGranted(): Promise<boolean> {
+  try {
+    return (await navigator.permissions?.query({ name: 'microphone' as PermissionName }))?.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** /api/live { action: 'start' } javobi */
+interface Granted {
+  token: string;
+  model: string;
+  sid: string;
+  seconds: number;
+  remaining?: number;
+  tts?: SpeakerConfig | null;
 }
 
 // ---------- sof yordamchi funksiyalar (test qilinadi) ----------
@@ -102,18 +128,49 @@ export class LiveSession {
   private nextTime = 0;
   private timer?: ReturnType<typeof setInterval>;
   private sid = '';
+  private endSent = false;
   private ended = false;
+  private started = false;
+  /** start() hali kutayotgan paytda (token, mikrofon, ulanish) to'xtatilsa — shu orqali darhol uziladi */
+  private abortStart?: (e: LiveStartError) => void;
+  private abortConnect?: (e: LiveStartError) => void;
   private pending = new Float32Array(0);
   private dropAudio = false;
+  /** Ochilgan yoki hali ochilayotgan "Amaki" kanali: har qanday holatda yopish uchun */
+  private voice?: StreamSpeaker;
   /** "Amaki" ovozi (ElevenLabs). Ulanmasa yoki uzilsa — Gemini'ning o'z ovozi eshittiriladi. */
   private speaker?: StreamSpeaker;
   private debug?: { voice: string; playedSec: number; chunks: number };
 
   constructor(private h: LiveHandlers) {}
 
-  /** Tugma bosilgan zahoti chaqiriladi (brauzer ovozga ruxsat berishi uchun). */
-  async start(opts: { history?: { role: 'user' | 'assistant'; text: string }[]; micStream?: MediaStream; lang?: string; context?: string } = {}) {
+  /** Suhbat ulanib bo'lgan va hali tugamagan */
+  get running() {
+    return this.started && !this.ended;
+  }
+
+  /**
+   * Tugma bosilgan zahoti chaqiriladi (brauzer ovozga ruxsat berishi uchun).
+   * Ulanish tugamasidan stop() chaqirilsa, 'cancelled' xatosi bilan shu zahoti qaytadi: token yoki mikrofon
+   * keyin kelsa ham bo'shatiladi (mikrofon o'chadi, band qilingan vaqt serverga qaytariladi).
+   */
+  async start(opts: StartOptions = {}) {
     this.h.onStatus('connecting');
+    const aborted = new Promise<never>((_, reject) => (this.abortStart = reject));
+    aborted.catch(() => {}); // to'xtatilmasa ham "ushlanmagan xato" bo'lib chiqmasin
+    try {
+      await Promise.race([this.open(opts), aborted]);
+      this.started = true;
+    } catch (e) {
+      // Qaysi bosqichda uzilmasin — ochilgan hamma narsa yopiladi: mikrofon, ikkala ulanish, serverdagi band vaqt
+      this.cleanup('error', true);
+      throw e instanceof LiveStartError ? e : new LiveStartError('unavailable');
+    } finally {
+      this.abortStart = undefined;
+    }
+  }
+
+  private async open(opts: StartOptions) {
     const AC: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     try {
       this.outCtx = new AC({ sampleRate: OUT_RATE });
@@ -125,48 +182,52 @@ export class LiveSession {
     void this.outCtx.resume();
 
     const acc = getAccount();
-    const micP = opts.micStream
-      ? Promise.resolve(opts.micStream)
-      : navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) });
+    // Mikrofon yoki token suhbat to'xtatilgandan keyin kelishi mumkin: o'shanda ham darhol bo'shatiladi
+    const micP: Promise<MediaStream> = (opts.micStream ? Promise.resolve(opts.micStream) : navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).then((stream) => {
+      this.stream = stream;
+      this.ownsStream = !opts.micStream;
+      if (this.ended) this.release();
+      return stream;
+    });
+    // Ruxsat hali berilmagan bo'lsa, avval mikrofon so'raladi: odam rad etsa, token olinmaydi va uning vaqti band qilinmaydi.
+    // Ruxsat allaqachon bor bo'lsa — ikkalasi birga (tezroq ulanadi)
+    if (!opts.micStream && !(await micGranted())) {
+      const allowed = await micP.then(() => true, () => false);
+      if (this.ended) throw new LiveStartError('cancelled');
+      if (!allowed) throw new LiveStartError('mic');
+    }
+    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) }).then(async (res) => {
+      const tok = res.ok ? ((await res.json()) as Granted) : null;
+      if (tok) {
+        this.sid = tok.sid;
+        if (this.ended) this.release();
+      }
+      return { res, tok };
+    });
 
-    const [mic, res] = await Promise.allSettled([micP, tokP]);
-    const tok = res.status === 'fulfilled' && res.value.ok ? ((await res.value.json()) as { token: string; model: string; sid: string; seconds: number; remaining?: number; tts?: SpeakerConfig | null }) : null;
-    if (tok) this.sid = tok.sid;
+    const [mic, got] = await Promise.allSettled([micP, tokP]);
+    if (this.ended) throw new LiveStartError('cancelled');
+    const res = got.status === 'fulfilled' ? got.value.res : undefined;
+    const tok = got.status === 'fulfilled' ? got.value.tok : null;
     // Avval limit tekshiriladi: vaqt tugagan bo'lsa, mikrofon ruxsatidan qat'i nazar shu aytiladi
-    if (!tok && res.status === 'fulfilled' && res.value.status === 402) {
-      const j = await res.value.json().catch(() => ({}));
-      if (mic.status === 'fulfilled' && !opts.micStream) mic.value.getTracks().forEach((t) => t.stop());
-      this.cleanup('error', true);
+    if (!tok && res?.status === 402) {
+      const j = await res.json().catch(() => ({}));
       throw new LiveStartError(j.error === 'busy' ? 'busy' : 'limit', j.tier);
     }
-    if (!tok && res.status === 'fulfilled' && res.value.status === 429) {
-      if (mic.status === 'fulfilled' && !opts.micStream) mic.value.getTracks().forEach((t) => t.stop());
-      this.cleanup('error', true);
-      throw new LiveStartError('rate');
-    }
-    if (mic.status === 'rejected') {
-      this.cleanup('error', true);
-      throw new LiveStartError('mic');
-    }
-    this.stream = mic.value;
-    this.ownsStream = !opts.micStream;
-    if (!tok) {
-      this.cleanup('error', true);
-      throw new LiveStartError('unavailable');
-    }
+    if (!tok && res?.status === 429) throw new LiveStartError('rate');
+    if (mic.status === 'rejected') throw new LiveStartError('mic');
+    if (!tok) throw new LiveStartError('unavailable');
 
     // Ovoz kanali Gemini bilan bir vaqtda ochiladi; ulanmasa suhbat Gemini ovozida davom etadi
-    const speaker = tok.tts ? new StreamSpeaker({ ...tok.tts, lang: opts.lang }, { onAudio: (f) => this.playFloat(f), onFail: () => (this.speaker = undefined) }) : undefined;
-    const [, spk] = await Promise.all([this.connect(tok.token, tok.model, opts.history ?? []), speaker ? speaker.connect().then(() => true, () => false) : false]);
-    if (this.ended) {
-      speaker?.close();
-      throw new LiveStartError('unavailable');
-    }
-    if (spk) this.speaker = speaker;
-    if (import.meta.env.DEV) (window as unknown as { __davoLive?: unknown }).__davoLive = this.debug = { voice: spk ? 'amaki' : 'gemini', playedSec: 0, chunks: 0 };
+    const voice = tok.tts ? new StreamSpeaker({ ...tok.tts, lang: opts.lang }, { onAudio: (f) => this.playFloat(f), onFail: () => (this.speaker = undefined) }) : undefined;
+    this.voice = voice; // Gemini ulanmasa yoki suhbat to'xtatilsa, bu kanal ham ochiq qolmaydi (release yopadi)
+    const [, voiceOk] = await Promise.all([this.connect(tok.token, tok.model), voice ? voice.connect().then(() => true, () => false) : false]);
+    if (this.ended) throw new LiveStartError('cancelled');
+    if (voiceOk) this.speaker = voice;
+    if (import.meta.env.DEV) (window as unknown as { __davoLive?: unknown }).__davoLive = this.debug = { voice: voiceOk ? 'amaki' : 'gemini', playedSec: 0, chunks: 0 };
     this.startGreeting(opts.history ?? [], opts.lang, opts.context);
     await this.startMic();
+    if (this.ended) throw new LiveStartError('cancelled');
 
     const endAt = Date.now() + tok.seconds * 1000;
     this.h.onTick(tok.seconds);
@@ -188,18 +249,25 @@ export class LiveSession {
     else this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: lang === 'ru' ? '(Разговор начался. Поздоровайся одной фразой по-русски и спроси, в чём проблема.)' : lang === 'en' ? '(The conversation has started. Greet in one sentence in English and ask what the problem is.)' : "(Suhbat boshlandi. Bir gap bilan salom ber va muammosini so'ra.)" }] }], turnComplete: true } });
   }
 
-  private connect(token: string, model: string, _history: { role: 'user' | 'assistant'; text: string }[]) {
+  private connect(token: string, model: string) {
     return new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`${WS_URL}?access_token=${encodeURIComponent(token)}`);
       this.ws = ws;
       ws.binaryType = 'arraybuffer';
+      let ready = false;
       const fail = setTimeout(() => reject(new LiveStartError('unavailable')), 10_000);
+      // Ulanayotgan paytda to'xtatilsa, kutish 10 soniyalik taymersiz shu zahoti tugaydi
+      this.abortConnect = (e) => {
+        clearTimeout(fail);
+        reject(e);
+      };
       ws.onopen = () => this.send({ setup: { model: `models/${model}` } });
       ws.onerror = () => reject(new LiveStartError('unavailable'));
       ws.onclose = () => {
         clearTimeout(fail);
-        reject(new LiveStartError('unavailable'));
-        if (!this.ended) this.stop('error');
+        // Ulanib ulgurmagan bo'lsa start() xatosi yetarli (tozalashni u qiladi); suhbat davomida uzilsa — odamga aytiladi
+        if (!ready) reject(new LiveStartError('unavailable'));
+        else if (!this.ended) this.stop('error');
       };
       ws.onmessage = (ev) => {
         let msg: Record<string, any>;
@@ -209,15 +277,13 @@ export class LiveSession {
           return;
         }
         if (msg.setupComplete) {
+          ready = true;
           clearTimeout(fail);
           resolve();
           return;
         }
         this.onMessage(msg);
       };
-    }).catch((e) => {
-      this.cleanup('error', true);
-      throw e;
     });
   }
 
@@ -271,6 +337,7 @@ export class LiveSession {
     const ctx = this.micCtx!;
     await ctx.resume();
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+    if (this.ended) return; // shu orada to'xtatilgan: yopilgan kontekstga tugun ulanmaydi
     const node = new AudioWorkletNode(ctx, 'davo-mic');
     const down = makeDownsampler(ctx.sampleRate);
     node.port.onmessage = (e: MessageEvent<Float32Array>) => {
@@ -353,20 +420,35 @@ export class LiveSession {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(o));
   }
 
+  /** Suhbatni tugatadi. Hali ulanayotgan bo'lsa ham ishlaydi: ulanish toza bekor qilinadi. */
   stop(reason: LiveEnd = 'user') {
     if (this.ended) return;
     this.cleanup(reason, false);
   }
 
   private cleanup(reason: LiveEnd, silent: boolean) {
-    if (this.ended) return;
+    const first = !this.ended;
     this.ended = true;
+    this.release();
+    if (!first) return;
+    // start() hali kutayotgan bo'lsa, u darhol qaytadi: odam o'zi to'xtatgan bo'lsa 'cancelled' (chaqiruvchi buni xato deb
+    // ko'rsatmaydi), aloqa uzilgan bo'lsa — avvalgidek 'unavailable'
+    this.abortStart?.(new LiveStartError(reason === 'user' ? 'cancelled' : 'unavailable'));
+    if (!silent) this.h.onEnd(reason);
+  }
+
+  /**
+   * Ochilgan hamma narsani yopadi. Qayta chaqirish xavfsiz: suhbat to'xtatilgandan keyin kelgan mikrofon
+   * yoki token ham shu yerda bo'shatiladi (aks holda mikrofon yoniq, vaqt esa band bo'lib qolardi).
+   */
+  private release() {
     clearInterval(this.timer);
-    this.speaker?.close();
+    this.abortConnect?.(new LiveStartError('cancelled'));
+    this.voice?.close();
+    this.speaker = undefined;
     this.cutSpeech();
     if (this.ownsStream) this.stream?.getTracks().forEach((t) => t.stop());
-    this.micCtx?.close().catch(() => {});
-    this.outCtx?.close().catch(() => {});
+    for (const ctx of [this.micCtx, this.outCtx]) if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.onmessage = null;
@@ -377,11 +459,12 @@ export class LiveSession {
       }
     }
     setLevel(0);
-    if (this.sid) {
+    if (this.sid && !this.endSent) {
+      this.endSent = true;
       // Ishlatilmagan vaqt qaytarilishi uchun serverga xabar (sahifa yopilayotgan bo'lsa ham yetib boradi)
-      const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session });
+      // connected: false — suhbat ulanmay tugadi (Gemini ulanmadi, odam bekor qildi): server bunday vaqtni kuniga bir marta to'liq qaytaradi
+      const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session, connected: this.started });
       if (!navigator.sendBeacon?.('/api/live', body)) api('/api/live', { method: 'POST', body, keepalive: true }).catch(() => {});
     }
-    if (!silent) this.h.onEnd(reason);
   }
 }
