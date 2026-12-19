@@ -1,7 +1,8 @@
 // Telegram bot mantiqi. Bot — kirish eshigi va to'lov kanali:
 //   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
-//   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot)
+//   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot), /stat (jonli statistika)
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, setPendingFile, type Payment, type PendingFile } from './billing.js';
+import { adminReport, statsText } from './admin-stats.js';
 import { BOT_LIMITS, chatText, chatVoice, resetChat } from './bot-chat.js';
 import { chatDocument } from './bot-docs.js';
 import { adminLawyers, decideLawyer, getLawyer, lawyerStatus, requestLawyer, startLawyer, submitLawyer, type LawyerAction, type LawyerDoc } from './lawyers.js';
@@ -394,7 +395,27 @@ async function showAdmin(chatId: number) {
   const text =
     `🛠 <b>Davo admin</b>\n\nKutayotgan to'lovlar: <b>${s.pending}</b>\nFaol obunachilar: <b>${s.subscribers}</b>\n` +
     `Ro'yxatdan o'tganlar: <b>${s.registered}</b>\nAdvokat/yuristlar: <b>${lawyers}</b> · so'rov olishga rozi: <b>${leads}</b>\nTushum (14 kun): <b>${formatSum(s.revenue14d)}</b> · ${s.paid14d} ta to'lov`;
-  return say(chatId, text, { reply_markup: { inline_keyboard: [[{ text: `💳 To'lovlar navbati (${s.pending})`, callback_data: 'adm:queue' }], [{ text: '⚖️ Advokatlar: arizalar va ro\'yxat', callback_data: 'adm:law' }], [{ text: '📊 Statistika', url: `${APP_URL}/admin` }]] } });
+  return say(chatId, text, { reply_markup: { inline_keyboard: [[{ text: `💳 To'lovlar navbati (${s.pending})`, callback_data: 'adm:queue' }], [{ text: '⚖️ Advokatlar: arizalar va ro\'yxat', callback_data: 'adm:law' }], [{ text: '📊 Statistika', callback_data: 'adm:stats' }], [PANEL_BUTTON]] } });
+}
+
+/** Saytdagi to'liq panel: Mini App ichida ochiladi, admin Telegram orqali tanilgani uchun parol so'ralmaydi */
+const PANEL_BUTTON = { text: "📈 To'liq panel", web_app: { url: `${APP_URL}/admin?v=${BUILD_TAG}` } };
+
+/** Jonli statistika. `editId` berilsa, o'sha xabar yangilanadi («Yangilash» tugmasi yangi xabar yubormaydi). */
+async function showStats(chatId: number, editId?: number) {
+  let text: string;
+  try {
+    text = statsText(await adminReport());
+  } catch (e) {
+    console.error('bot stats', String(e).slice(0, 200));
+    return say(chatId, "Statistikani o'qib bo'lmadi. Birozdan keyin qayta urinib ko'ring.");
+  }
+  const reply_markup = { inline_keyboard: [[{ text: '🔄 Yangilash', callback_data: 'adm:stats:r' }], [PANEL_BUTTON]] };
+  if (editId) {
+    const r = await tg('editMessageText', { chat_id: chatId, message_id: editId, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup });
+    if (r.ok) return r;
+  }
+  return say(chatId, text, { reply_markup });
 }
 
 /** Kutayotgan arizalar va oxirgi tasdiqlangan advokatlar — har biri o'z tugmalari bilan (admin xabari yo'qolgan bo'lsa ham qaror qilish mumkin) */
@@ -496,6 +517,7 @@ export async function handleUpdate(u: Update): Promise<void> {
     if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id)), { reply_markup: mainKeyboard }));
     if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
     if (cb.data === 'adm:law' && isAdmin) return void (await showLawyers(chatId));
+    if ((cb.data === 'adm:stats' || cb.data === 'adm:stats:r') && isAdmin) return void (await showStats(chatId, cb.data === 'adm:stats:r' ? cb.message?.message_id : undefined));
     return;
   }
 
@@ -546,9 +568,9 @@ export async function handleUpdate(u: Update): Promise<void> {
   if (text === '/hisob') return void (await say(msg.chat.id, accountText(await getAccount(user.id)), { reply_markup: mainKeyboard }));
   const support = /^\/murojaat(?:@\w+)?(?:\s+([\s\S]+))?$/.exec(text);
   if (support) return void (await onSupport(msg.chat.id, user, (support[1] || '').trim()));
-  if (text === '/admin') {
-    if ((await adminIds()).includes(user.id)) return void (await showAdmin(msg.chat.id));
-    return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
+  if (text === '/admin' || text === '/stat' || text === '/statistika') {
+    if (!(await adminIds()).includes(user.id)) return void (await say(msg.chat.id, 'Bu buyruq faqat admin uchun.'));
+    return void (await (text === '/admin' ? showAdmin(msg.chat.id) : showStats(msg.chat.id)));
   }
   if (msg.photo?.length || msg.document) {
     const lang = langOf(user);

@@ -74,6 +74,16 @@ vi.mock('../src/server/lawyers.js', () => ({
   },
   requestLawyer: async (tgId: number) => (lawyerRequests.has(tgId) ? false : (lawyerRequests.add(tgId), true)),
 }));
+// Statistika: hisobot matni tests/admin.test.ts da haqiqiy modul bilan tekshiriladi; bu yerda faqat kim ko'ra olishi
+const statsCalls = { n: 0, fail: false };
+vi.mock('../src/server/admin-stats.js', () => ({
+  adminReport: vi.fn(async () => {
+    statsCalls.n++;
+    if (statsCalls.fail) throw new Error('db down');
+    return { n: statsCalls.n };
+  }),
+  statsText: (r: { n: number }) => `📊 <b>Davo statistikasi</b> #${r.n}`,
+}));
 vi.mock('../src/server/bot-docs.js', () => ({ chatDocument: vi.fn(async (_c: number, _u: number, fileId: string) => void chat.docs.push(fileId)) }));
 vi.mock('../src/server/bot-chat.js', () => ({
   BOT_LIMITS: { free: { text: 5, voice: 3 }, pro: { text: 150, voice: 30 } },
@@ -134,6 +144,8 @@ beforeEach(() => {
   db.payments.clear();
   db.receipts.clear();
   db.admins = [900];
+  statsCalls.n = 0;
+  statsCalls.fail = false;
   lawyers.clear();
   lawyerRequests.clear();
   process.env.PAY_CARD = '0000 1111 2222 3333';
@@ -455,6 +467,41 @@ describe('bot oqimi', () => {
     expect(lastText()).toContain('adminisiz');
     await handleUpdate(msg({ text: '/admin' }));
     expect(lastText()).toContain('Kutayotgan');
+  });
+
+  it('statistika: admin menyusida tugma bor, faqat admin ko‘radi, «Yangilash» o‘sha xabarni yangilaydi', async () => {
+    const admin: U = { id: 900, first_name: 'Admin' };
+    await handleUpdate(msg({ text: '/admin' }, admin));
+    const menu = sent[sent.length - 1].body.reply_markup.inline_keyboard.flat();
+    expect(menu.some((b: any) => b.callback_data === 'adm:stats')).toBe(true);
+    expect(menu.find((b: any) => b.web_app)?.web_app.url).toBe('https://example.test/admin?v=test'); // to'liq panel Mini App ichida ochiladi
+
+    // Oddiy foydalanuvchi: tugma ham, buyruq ham hech narsa ko'rsatmaydi
+    sent.length = 0;
+    await handleUpdate(cb('adm:stats'));
+    await handleUpdate(cb('adm:stats:r'));
+    expect(sent.some((x) => x.method === 'sendMessage' || x.method === 'editMessageText')).toBe(false);
+    await handleUpdate(msg({ text: '/stat' }));
+    expect(lastText()).toContain('faqat admin');
+    expect(statsCalls.n).toBe(0);
+
+    await handleUpdate(cb('adm:stats', admin));
+    expect(lastText()).toContain('Davo statistikasi</b> #1');
+    await handleUpdate(msg({ text: '/stat' }, admin));
+    expect(lastText()).toContain('#2');
+
+    sent.length = 0;
+    await handleUpdate(cb('adm:stats:r', admin));
+    const edit = sent.find((x) => x.method === 'editMessageText')!;
+    expect(edit.body).toMatchObject({ chat_id: 900, message_id: 7, parse_mode: 'HTML' });
+    expect(edit.body.text).toContain('#3');
+    expect(sent.some((x) => x.method === 'sendMessage')).toBe(false);
+  });
+
+  it('statistika: baza javob bermasa tushunarli xabar chiqadi', async () => {
+    statsCalls.fail = true;
+    await handleUpdate(msg({ text: '/statistika' }, { id: 900, first_name: 'Admin' }));
+    expect(lastText()).toContain("Statistikani o'qib bo'lmadi");
   });
 
   it("guruhdagi xabarlarga javob bermaydi", async () => {

@@ -128,6 +128,15 @@ select:focus-visible {
   padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
 }
 
+/* Grafik rangi (admin panel): bitta rang. Brend yashili grafik uchun xiraroq chiqdi, shuning uchun to'yinganroq qadam olingan;
+   ikkala qiymat ham o'z fonida tekshirilgan (kontrast 3:1 dan yuqori, yorug'lik va to'yinganlik me'yorda). */
+.viz-root {
+  --viz-1: #0f8f63;
+}
+[data-theme='dark'] .viz-root {
+  --viz-1: #25b583;
+}
+
 /* Telegram ichida tepada o'zining "Orqaga" tugmasi chiqadi — ikkinchisi kerak emas */
 .in-telegram .web-back {
   display: none;

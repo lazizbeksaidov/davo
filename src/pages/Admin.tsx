@@ -1,282 +1,340 @@
-// /admin — foydalanuvchilar va so'rovlar statistikasi. Token brauzerda (sessionStorage) saqlanadi.
-import { useEffect, useState } from 'react';
-import { BarChart3, LogOut, RefreshCw, Users } from 'lucide-react';
+// /admin — jonli statistika paneli. Kirish: login va parol, yoki Telegram'dagi admin (botdagi «To'liq panel» tugmasi
+// panelni Mini App ichida parolsiz ochadi). Sonlar botdagi «Statistika» ekrani bilan bitta manbadan keladi.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LogOut, Moon, Presentation, RefreshCw, Sun } from 'lucide-react';
+import { loginFromMiniApp, useAccount } from '../account';
+import { DailyColumns, RankedBars, StatTile, type DayRow } from '../components/admin/charts';
+import { LoginForm } from '../components/admin/login';
+import { PaymentsTable, UsersTable, type AccountRow, type PaymentRow } from '../components/admin/tables';
+import { ADMIN_TEXT, type AdminText } from '../components/admin/text';
+import { LANG_LABEL, nextLang, useLang } from '../lang';
+import { toggleTheme, useTheme } from '../theme';
 
-interface Day {
-  date: string;
-  voiceSec: number;
-  newUsers: number;
-  activeUsers: number;
-  events: Record<string, number>;
+interface Counts {
+  questions: number;
+  tools: number;
+  documents: number;
+  analyses: number;
+  live: number;
+  voiceMin: number;
+}
+interface Report {
+  at: number;
+  users: { telegram: number; today: number; yesterday: number; bot: number; miniapp: number; site: number; browsers: number; browsersToday: number; activeToday: number };
+  activity: { today: Counts; yesterday: Counts; days14: Counts };
+  money: { subscribers: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
+  lawyers: { approved: number; pending: number; requests: number };
+  referrals: number;
+  topTools: { id: string; title: string; n: number }[];
 }
 interface Stats {
   enabled: boolean;
-  totalUsers: number;
-  days: Day[];
-  tools: Record<string, number>;
-  billing?: { pending: number; subscribers: number; revenue14d: number; paid14d: number; recent: { id: string; name: string; username: string | null; amount: number; status: string; createdAt: number }[] };
+  days: { date: string; voiceSec: number; newUsers: number; activeUsers: number; events: Record<string, number> }[];
   registered: number;
-  accounts: { id: number; name: string; username: string | null; source: string; firstSeen: number; lastSeen: number; events: number; wantsPro: boolean; plan: string | null }[];
+  accounts: AccountRow[];
+  billing?: { recent: PaymentRow[] };
+  report?: Report;
 }
 
-const LABELS: Record<string, string> = {
-  visit: 'Tashriflar',
-  message_text: 'Yozma savollar',
-  message_voice: 'Ovozli savollar',
-  signup: "Ro'yxatdan o'tish",
-  login: 'Qayta kirish',
-  bot_start: 'Botda /start',
-  bot_text: 'Botda yozma savol',
-  bot_voice: 'Botda ovozli savol',
-  doc_telegram: "Telegram'ga yuborilgan hujjat",
-  agent_request: 'AI javoblari',
-  agent_fallback: 'Zaxira javoblar',
-  tool_open: 'Ochilgan vositalar',
-  doc_download: 'Yuklangan hujjatlar',
-  doc_print: 'Chop etilgan',
-  service_open: 'Davlat saytiga o\'tish',
-  lawyer_request: 'Advokatga so\'rov',
-  rate_limited: 'Cheklovga tushgan',
-  stt_fail: 'Ovoz tanilmadi',
-  payment: "Tasdiqlangan to'lovlar",
-  live_start: 'Jonli suhbatlar',
-  live_limit: 'Bepul vaqt tugadi',
-  sub_interest: "Obuna so'rovlari",
+const PASS_KEY = 'davo_admin_s';
+const PRESENT_KEY = 'davo_admin_present';
+const read = (k: string) => {
+  try {
+    return sessionStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const write = (k: string, v: string | null) => {
+  try {
+    if (v === null) sessionStorage.removeItem(k);
+    else sessionStorage.setItem(k, v);
+  } catch {
+    /* noop */
+  }
 };
 
-const fmt = (t: number) => (t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-const sum = (days: Day[], k: string) => days.reduce((a, d) => a + (d.events[k] || 0), 0);
-
 export default function Admin() {
-  const [token, setToken] = useState(() => sessionStorage.getItem('davo_admin') || '');
-  const [input, setInput] = useState('');
+  const lang = useLang();
+  const T = ADMIN_TEXT[lang];
+  const theme = useTheme();
+  const account = useAccount();
+  const [pass, setPass] = useState(() => read(PASS_KEY) || '');
+  const [tgDenied, setTgDenied] = useState(false);
+  const [notice, setNotice] = useState<'expired' | 'notAdmin' | ''>('');
   const [stats, setStats] = useState<Stats>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
+  // Taqdimot rejimi boshida yoqiq: panel ekranga chiqarilganda ismlar ko'rinib qolmasin
+  const [present, setPresent] = useState(() => read(PRESENT_KEY) !== '0');
 
-  const load = async (t = token) => {
-    if (!t) return;
+  useEffect(() => {
+    void loginFromMiniApp();
+  }, []);
+
+  const tgSession = account?.session && !tgDenied ? account.session : '';
+  const authed = !!pass || !!tgSession;
+
+  const load = useCallback(async () => {
+    const headers: Record<string, string> | null = pass ? { 'X-Admin-Session': pass } : tgSession ? { 'X-Davo-Session': tgSession } : null;
+    if (!headers) return;
     setLoading(true);
-    setError('');
     try {
-      const res = await fetch('/api/stats', { headers: { 'X-Admin-Token': t } });
+      const res = await fetch('/api/stats', { headers });
       if (res.status === 401) {
-        sessionStorage.removeItem('davo_admin');
-        setToken('');
-        throw new Error("Kod noto'g'ri");
+        if (pass) {
+          write(PASS_KEY, null);
+          setPass('');
+          setNotice('expired');
+        } else {
+          setTgDenied(true);
+          setNotice('notAdmin');
+        }
+        setStats(undefined);
+        return;
       }
-      if (!res.ok) throw new Error('Xatolik: ' + res.status);
+      if (!res.ok) throw new Error(String(res.status));
       setStats(await res.json());
+      setLoadedAt(Date.now());
+      setError('');
     } catch (e) {
-      setError(String((e as Error).message));
+      setError(String((e as Error).message || 'net'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [pass, tgSession]);
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+    void load();
+  }, [load]);
+  // Jonli ko'rinish: oyna ochiq turganda har 30 soniyada yangilanadi (eski sonlar joyida turadi, sakramaydi)
+  useEffect(() => {
+    if (!authed) return;
+    const id = setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
+    return () => clearInterval(id);
+  }, [authed, load]);
 
-  if (!token)
+  const nf = useMemo(() => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ru-RU'), [lang]);
+  const fmt = useCallback((n: number) => nf.format(Math.round(n)), [nf]);
+  const when = useCallback((t: number) => (t ? new Date(t).toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'), [lang]);
+
+  const rows: DayRow[] = useMemo(
+    () =>
+      [...(stats?.days ?? [])].reverse().map((d) => {
+        const e = d.events || {};
+        return {
+          date: `${d.date.slice(8, 10)}.${d.date.slice(5, 7)}`,
+          active: d.activeUsers || 0,
+          fresh: d.newUsers || 0,
+          questions: (e.message_text || 0) + (e.message_voice || 0) + (e.bot_text || 0) + (e.bot_voice || 0),
+          tools: e.tool_open || 0,
+          voiceMin: Math.round((d.voiceSec || 0) / 60),
+        };
+      }),
+    [stats],
+  );
+
+  if (!authed)
     return (
       <Shell>
-        <form
-          className="card mx-auto mt-16 grid max-w-sm gap-4 p-6"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sessionStorage.setItem('davo_admin', input);
-            setToken(input);
+        <TopBar T={T} lang={lang} theme={theme} />
+        <LoginForm
+          text={T.login}
+          notice={notice ? T.login[notice] : undefined}
+          onDone={(session) => {
+            write(PASS_KEY, session);
+            setNotice('');
+            setPass(session);
           }}
-        >
-          <h1 className="font-display text-2xl font-bold">Admin kirish</h1>
-          <input className="field" type="password" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Admin kodi" autoFocus />
-          <button className="rounded-2xl bg-deep px-5 py-3 font-bold text-white">Kirish</button>
-          {error && <p className="text-coral">{error}</p>}
-        </form>
+        />
       </Shell>
     );
 
-  const days = stats?.days ?? [];
-  const today = days[0];
-  const max = Math.max(1, ...days.map((d) => d.activeUsers));
-  const kpis = [
-    { label: "Ro'yxatdan o'tgan (Telegram)", value: stats?.registered ?? 0 },
-    { label: 'Jami tashrif buyuruvchilar', value: stats?.totalUsers ?? 0 },
-    { label: 'Bugun faol', value: today?.activeUsers ?? 0 },
-    { label: "Savollar (14 kun)", value: sum(days, 'message_text') + sum(days, 'message_voice') },
-    { label: 'Hujjatlar (14 kun)', value: sum(days, 'doc_download') + sum(days, 'doc_print') },
-    { label: 'Jonli suhbat, daqiqa (14 kun)', value: Math.round(days.reduce((a, d) => a + (d.voiceSec || 0), 0) / 60) },
-    { label: "Tushum, so'm (14 kun)", value: stats?.billing?.revenue14d ?? 0 },
-    { label: 'Faol obunachilar', value: stats?.billing?.subscribers ?? 0 },
-    { label: "Kutayotgan to'lovlar", value: stats?.billing?.pending ?? 0 },
-    { label: "Obuna so'rovlari (14 kun)", value: sum(days, 'sub_interest') },
+  const r = stats?.report;
+  const money = (n: number) => `${fmt(n)} ${T.currency}`;
+  const act: [string, keyof Counts][] = [
+    [T.activity.questions, 'questions'],
+    [T.activity.tools, 'tools'],
+    [T.activity.documents, 'documents'],
+    [T.activity.analyses, 'analyses'],
+    [T.activity.live, 'live'],
+    [T.activity.voiceMin, 'voiceMin'],
   ];
 
   return (
     <Shell>
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 font-display text-3xl font-bold">
-          <BarChart3 className="h-7 w-7" /> Statistika
-        </h1>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => load()} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold">
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Yangilash
-          </button>
-          <button
-            type="button"
+      <TopBar T={T} lang={lang} theme={theme}>
+        <IconButton label={T.present} pressed={present} onClick={() => setPresent((p) => (write(PRESENT_KEY, p ? '0' : '1'), !p))}>
+          <Presentation className="h-5 w-5" aria-hidden />
+        </IconButton>
+        <IconButton label={T.refresh} onClick={() => void load()}>
+          <RefreshCw className={`h-5 w-5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden />
+        </IconButton>
+        {pass && (
+          <IconButton
+            label={T.logout}
             onClick={() => {
-              sessionStorage.removeItem('davo_admin');
-              setToken('');
+              write(PASS_KEY, null);
+              setPass('');
+              setStats(undefined);
             }}
-            className="glass grid h-10 w-10 place-items-center rounded-full"
-            aria-label="Chiqish"
           >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-      {error && <p className="mb-4 rounded-2xl bg-coral/10 px-4 py-3 text-coral">{error}</p>}
-      {stats && !stats.enabled && <p className="mb-4 rounded-2xl bg-gold-soft px-4 py-3">Ma'lumotlar bazasi ulanmagan (FIREBASE_SERVICE_ACCOUNT yo'q).</p>}
+            <LogOut className="h-5 w-5" aria-hidden />
+          </IconButton>
+        )}
+      </TopBar>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {kpis.map((k) => (
-          <div key={k.label} className="card p-5">
-            <p className="text-sm text-muted">{k.label}</p>
-            <p className="mt-1 font-display text-4xl font-bold tabular-nums">{k.value.toLocaleString('ru-RU')}</p>
+      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="font-display text-3xl font-bold leading-tight md:text-4xl">{T.title}</h1>
+        <p className="flex items-center gap-2 text-[0.95rem] text-muted" aria-live="polite">
+          <span className="relative grid h-2.5 w-2.5 place-items-center" aria-hidden>
+            <span className="absolute h-2.5 w-2.5 rounded-full bg-leaf opacity-40 motion-safe:animate-ping" />
+            <span className="h-2 w-2 rounded-full bg-leaf" />
+          </span>
+          {T.live}
+          {loadedAt > 0 && <span className="tabular-nums">· {T.updated(new Date(loadedAt).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'ru-RU'))}</span>}
+        </p>
+      </div>
+
+      {present && <p className="mb-4 rounded-2xl bg-mint px-4 py-2.5 text-[0.95rem]">{T.presentHint}</p>}
+      {error && (
+        <p className="mb-4 rounded-2xl bg-coral/10 px-4 py-3 text-coral" role="alert">
+          {T.failed(error)}
+        </p>
+      )}
+      {stats && !stats.enabled && <p className="mb-4 rounded-2xl bg-gold-soft px-4 py-3">{T.noDb}</p>}
+
+      {r && (
+        <div className={`grid gap-4 transition-opacity ${loading ? 'opacity-80' : ''}`}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatTile label={T.kpi.telegram} value={fmt(r.users.telegram)} note={`${T.todayPlus(fmt(r.users.today))} · ${T.sources(fmt(r.users.bot), fmt(r.users.miniapp), fmt(r.users.site))}`} />
+            <StatTile label={T.kpi.browsers} value={fmt(r.users.browsers)} note={T.todayPlus(fmt(r.users.browsersToday))} spark={rows.map((d) => d.fresh)} />
+            <StatTile label={T.kpi.questions} value={fmt(r.activity.days14.questions)} note={T.today(fmt(r.activity.today.questions))} spark={rows.map((d) => d.questions)} />
+            <StatTile label={T.kpi.payments} value={fmt(r.money.paidTotal)} note={T.revenue(money(r.money.revenue14d))} />
+          </div>
+
+          <section className="card p-5">
+            <h2 className="text-lg font-bold">{T.chart.title}</h2>
+            <p className="text-[0.95rem] text-muted">{T.chart.sub}</p>
+            <DailyColumns rows={rows} labels={T.chart} fmt={fmt} />
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="card overflow-x-auto p-5">
+              <h2 className="mb-2 text-lg font-bold">{T.activity.title}</h2>
+              <table className="w-full text-left text-[0.95rem]">
+                <thead className="text-sm text-muted">
+                  <tr>
+                    <th className="py-1.5 font-medium" />
+                    <th className="pl-2 text-right text-xs font-medium sm:pl-3 sm:text-sm">{T.activity.today}</th>
+                    <th className="pl-2 text-right text-xs font-medium sm:pl-3 sm:text-sm">{T.activity.yesterday}</th>
+                    <th className="pl-2 text-right text-xs font-medium sm:pl-3 sm:text-sm">{T.activity.days14}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {act.map(([label, k]) => (
+                    <tr key={k} className="border-t border-sand/70">
+                      <td className="py-2 pr-3 leading-snug">{label}</td>
+                      <td className="pl-2 text-right font-semibold tabular-nums sm:pl-3">{fmt(r.activity.today[k])}</td>
+                      <td className="pl-2 text-right tabular-nums text-muted sm:pl-3">{fmt(r.activity.yesterday[k])}</td>
+                      <td className="pl-2 text-right font-semibold tabular-nums sm:pl-3">{fmt(r.activity.days14[k])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <section className="card p-5">
+              <h2 className="mb-3 text-lg font-bold">{T.tools.title}</h2>
+              <RankedBars rows={r.topTools.map((t) => ({ label: t.title, value: t.n }))} fmt={fmt} empty={T.tools.empty} />
+            </section>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Facts
+              title={T.lawyers.title}
+              rows={[
+                [T.lawyers.approved, fmt(r.lawyers.approved)],
+                [T.lawyers.pending, fmt(r.lawyers.pending)],
+                [T.lawyers.requests, fmt(r.lawyers.requests)],
+              ]}
+            />
+            <Facts
+              title={T.money.title}
+              rows={[
+                [T.money.subscribers, fmt(r.money.subscribers)],
+                [T.money.pending, fmt(r.money.pending)],
+                [T.money.revenue, money(r.money.revenue14d)],
+                [T.money.referrals, fmt(r.referrals)],
+              ]}
+            />
+          </div>
+
+          <UsersTable rows={stats?.accounts ?? []} total={stats?.registered ?? 0} text={T.users} present={present} when={when} fmt={fmt} />
+          <PaymentsTable rows={stats?.billing?.recent ?? []} text={T.payments} present={present} when={when} fmt={fmt} />
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
+  return (
+    <section className="card p-5">
+      <h2 className="mb-2 text-lg font-bold">{title}</h2>
+      <dl className="m-0">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-3 border-t border-sand/70 py-2 first:border-0">
+            <dt className="text-[0.95rem] leading-snug">{k}</dt>
+            <dd className="m-0 shrink-0 text-xl font-semibold tabular-nums">{v}</dd>
           </div>
         ))}
-      </div>
+      </dl>
+    </section>
+  );
+}
 
-      <div className="card mt-5 overflow-x-auto p-5">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
-          <Users className="h-5 w-5" /> Ro'yxatdan o'tgan foydalanuvchilar ({stats?.registered ?? 0})
-        </h2>
-        <table className="w-full min-w-[560px] text-left text-base">
-          <thead className="text-sm text-muted">
-            <tr>
-              <th className="py-1.5 font-medium">Ism</th>
-              <th className="font-medium">Telegram</th>
-              <th className="font-medium">Qayerdan</th>
-              <th className="font-medium">Ro'yxatdan o'tgan</th>
-              <th className="font-medium">Oxirgi faollik</th>
-              <th className="text-right font-medium">Harakatlar</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(stats?.accounts ?? []).map((a) => (
-              <tr key={a.id} className="border-t border-sand/70">
-                <td className="py-2 font-semibold">
-                  {a.name || '—'}
-                  {a.plan === 'pro' && <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-xs text-[#0b3d2e]">PRO</span>}
-                  {a.wantsPro && a.plan !== 'pro' && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs">obuna so'radi</span>}
-                </td>
-                <td>
-                  {a.username ? (
-                    <a className="text-leaf underline" href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">
-                      @{a.username}
-                    </a>
-                  ) : (
-                    <span className="text-muted">ID {a.id}</span>
-                  )}
-                </td>
-                <td>{a.source === 'bot' ? 'Bot' : a.source === 'miniapp' ? 'Mini App' : 'Sayt'}</td>
-                <td className="tabular-nums">{fmt(a.firstSeen)}</td>
-                <td className="tabular-nums">{fmt(a.lastSeen)}</td>
-                <td className="text-right tabular-nums">{a.events}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!stats?.accounts?.length && <p className="py-3 text-muted">Hali hech kim ro'yxatdan o'tmagan.</p>}
-      </div>
+function IconButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full font-semibold transition ${pressed ? 'bg-deep text-white' : 'glass hover:bg-sand'}`}
+    >
+      {children}
+    </button>
+  );
+}
 
-      <div className="card mt-5 overflow-x-auto p-5">
-        <h2 className="mb-3 text-lg font-bold">To'lovlar ({stats?.billing?.recent.length ?? 0})</h2>
-        <table className="w-full min-w-[520px] text-left text-base">
-          <thead className="text-sm text-muted">
-            <tr>
-              <th className="py-1.5 font-medium">Chek №</th>
-              <th className="font-medium">Kim</th>
-              <th className="font-medium">Summa</th>
-              <th className="font-medium">Holat</th>
-              <th className="font-medium">Vaqt</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(stats?.billing?.recent ?? []).map((p) => (
-              <tr key={p.id} className="border-t border-sand/70">
-                <td className="py-2 font-mono text-sm">{p.id}</td>
-                <td>
-                  {p.name}
-                  {p.username && <span className="text-muted"> @{p.username}</span>}
-                </td>
-                <td className="tabular-nums">{p.amount.toLocaleString('ru-RU')}</td>
-                <td>{p.status === 'approved' ? '✅ Tasdiqlangan' : p.status === 'rejected' ? '❌ Rad etilgan' : '⏳ Kutmoqda'}</td>
-                <td className="tabular-nums">{fmt(p.createdAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!stats?.billing?.recent.length && <p className="py-3 text-muted">Hali to'lov yo'q. Cheklar Telegram botda tasdiqlanadi (/admin).</p>}
+function TopBar({ T, lang, theme, children }: { T: AdminText; lang: keyof typeof LANG_LABEL; theme: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <p className="font-display text-2xl font-bold">Davo</p>
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <IconButton label={T.language} onClick={nextLang}>
+          <span className="text-sm">{LANG_LABEL[lang].short}</span>
+        </IconButton>
+        <IconButton label={T.theme} onClick={toggleTheme}>
+          {theme === 'dark' ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+        </IconButton>
+        {children}
       </div>
-
-      <div className="card mt-5 p-5">
-        <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">
-          <Users className="h-5 w-5" /> Kunlik faol foydalanuvchilar
-        </h2>
-        <div className="flex h-40 items-end gap-1.5">
-          {[...days].reverse().map((d) => (
-            <div key={d.date} className="group flex flex-1 flex-col items-center gap-1">
-              <span className="text-xs font-semibold tabular-nums opacity-0 group-hover:opacity-100">{d.activeUsers}</span>
-              <div className="w-full rounded-t-lg bg-gradient-to-t from-deep to-leaf" style={{ height: `${(d.activeUsers / max) * 100}%`, minHeight: d.activeUsers ? 4 : 1 }} />
-              <span className="text-[10px] text-muted">{d.date.slice(5)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
-        <div className="card overflow-x-auto p-5">
-          <h2 className="mb-3 text-lg font-bold">Hodisalar (14 kun)</h2>
-          <table className="w-full text-left">
-            <tbody>
-              {Object.entries(LABELS).map(([k, label]) => (
-                <tr key={k} className="border-b border-sand/70 last:border-0">
-                  <td className="py-2">{label}</td>
-                  <td className="py-2 text-right font-semibold tabular-nums">{sum(days, k)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="card p-5">
-          <h2 className="mb-3 text-lg font-bold">Eng ko'p ochilgan vositalar</h2>
-          {Object.entries(stats?.tools ?? {})
-            .sort((a, b) => b[1] - a[1])
-            .map(([k, v]) => (
-              <div key={k} className="flex justify-between border-b border-sand/70 py-2 last:border-0">
-                <span>{k}</span>
-                <span className="font-semibold tabular-nums">{v}</span>
-              </div>
-            ))}
-          {!Object.keys(stats?.tools ?? {}).length && <p className="text-muted">Hali ma'lumot yo'q.</p>}
-        </div>
-      </div>
-    </Shell>
+    </div>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh">
+    <div className="tg-top min-h-dvh">
       <div className="aurora" aria-hidden>
         <span className="a1" />
         <span className="a2" />
         <span className="a3" />
       </div>
-      <div className="mx-auto max-w-5xl px-4 py-6">{children}</div>
+      <div className="mx-auto max-w-6xl px-4 py-6">{children}</div>
     </div>
   );
 }
