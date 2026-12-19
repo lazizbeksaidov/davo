@@ -156,7 +156,8 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
     const sameDay = u.get('startsDay') === today;
     const starts = sameDay ? num(u.get('starts')) : 0;
     const kind = id.gift ? 'gift' : id.tier;
-    if (starts >= QUOTA.startsPerDay[kind]) return refuse('starts');
+    // Admin (namoyish va mashqlar) boshlashlar soni bilan cheklanmaydi: uning chegarasi — kunlik adminDaySec, har boshlash kamida minChargeSec
+    if (!id.admin && starts >= QUOTA.startsPerDay[kind]) return refuse('starts');
     // Shu hisobga bugun berilgan soniyalar (qaytarish kamaytirmaydi)
     const dayIssued = sameDay ? num(u.get('dayIssued')) : 0;
     const dayRoom = id.admin ? Infinity : QUOTA.dayIssuedSec[kind] - dayIssued;

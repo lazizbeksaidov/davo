@@ -27,8 +27,11 @@ export interface LiveHandlers {
 
 export class LiveStartError extends Error {
   constructor(
-    /** 'cancelled' — suhbat ulanib bo'lmasidan to'xtatildi (odam o'zi bosdi): bu xato emas, ekranga hech narsa chiqarilmaydi */
-    public code: 'limit' | 'busy' | 'rate' | 'mic' | 'unavailable' | 'cancelled',
+    /**
+     * 'cancelled' — suhbat ulanib bo'lmasidan to'xtatildi (odam o'zi bosdi): bu xato emas, ekranga hech narsa chiqarilmaydi.
+     * 'rate' — juda tez-tez boshlandi (bir necha daqiqadan keyin ochiladi); 'daily' — bugungi boshlashlar tugadi (ertaga ochiladi)
+     */
+    public code: 'limit' | 'busy' | 'rate' | 'daily' | 'mic' | 'unavailable' | 'cancelled',
     public tier?: 'guest' | 'user' | 'pro',
   ) {
     super(code);
@@ -113,6 +116,15 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+// Ketma-ket bosishlar: oldingi boshlash so'rovi javob berib, band qilingan vaqti serverga qaytmaguncha yangisi yuborilmaydi. Aks holda
+// server shu odamga vaqtni ikki marta band qiladi va bepul vaqti to'liq turgan odam birinchi foydalanishdayoq «vaqtingiz tugadi» ni ko'radi
+let lastStart: Promise<unknown> = Promise.resolve();
+let lastEndAt = 0;
+const END_GAP_MS = 700; // «end» serverda ishlanib ulgurishi uchun
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Sinovlar uchun: oldingi suhbatdan qolgan kutishni tozalaydi */
+export const resetLiveStarts = () => void ((lastStart = Promise.resolve()), (lastEndAt = 0));
+
 // Mikrofon kadrlarini asosiy oqimga uzatadigan kichik AudioWorklet
 const WORKLET = `class DavoMic extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('davo-mic',DavoMic);`;
 
@@ -196,25 +208,37 @@ export class LiveSession {
       if (this.ended) throw new LiveStartError('cancelled');
       if (!allowed) throw new LiveStartError('mic');
     }
-    const tokP = api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) }).then(async (res) => {
-      const tok = res.ok ? ((await res.json()) as Granted) : null;
-      if (tok) {
-        this.sid = tok.sid;
-        if (this.ended) this.release();
-      }
-      return { res, tok };
+    await Promise.race([lastStart, pause(6000)]); // oldingi so'rov osilib qolgan bo'lsa ham kutish cheklangan
+    const sinceEnd = Date.now() - lastEndAt;
+    if (sinceEnd >= 0 && sinceEnd < END_GAP_MS) await pause(END_GAP_MS - sinceEnd);
+    if (this.ended) throw new LiveStartError('cancelled');
+    const ask = () =>
+      api('/api/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', uid: uid(), session: acc?.session, lang: opts.lang }) }).then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as Granted & { error?: string; tier?: 'guest' | 'user' | 'pro' };
+        const tok = res.ok ? body : null;
+        if (tok) {
+          this.sid = tok.sid;
+          if (this.ended) this.release();
+        }
+        return { res, tok, body };
+      });
+    const tokP = ask().then(async (got) => {
+      // Hozirgina tugagan suhbatning «end» xabari serverga hali yetmagan bo'lishi mumkin: «vaqt tugadi» javobi bir marta qayta so'raladi
+      const ago = Date.now() - lastEndAt;
+      if (got.res.status !== 402 || got.body.error === 'busy' || ago < 0 || ago > 10_000) return got;
+      await pause(1500);
+      return this.ended ? got : ask();
     });
+    lastStart = tokP.catch(() => {});
 
     const [mic, got] = await Promise.allSettled([micP, tokP]);
     if (this.ended) throw new LiveStartError('cancelled');
     const res = got.status === 'fulfilled' ? got.value.res : undefined;
     const tok = got.status === 'fulfilled' ? got.value.tok : null;
+    const said = got.status === 'fulfilled' ? got.value.body : undefined;
     // Avval limit tekshiriladi: vaqt tugagan bo'lsa, mikrofon ruxsatidan qat'i nazar shu aytiladi
-    if (!tok && res?.status === 402) {
-      const j = await res.json().catch(() => ({}));
-      throw new LiveStartError(j.error === 'busy' ? 'busy' : 'limit', j.tier);
-    }
-    if (!tok && res?.status === 429) throw new LiveStartError('rate');
+    if (!tok && res?.status === 402) throw new LiveStartError(said?.error === 'busy' ? 'busy' : 'limit', said?.tier);
+    if (!tok && res?.status === 429) throw new LiveStartError(said?.error === 'starts' ? 'daily' : 'rate');
     if (mic.status === 'rejected') throw new LiveStartError('mic');
     if (!tok) throw new LiveStartError('unavailable');
 
@@ -461,6 +485,7 @@ export class LiveSession {
     setLevel(0);
     if (this.sid && !this.endSent) {
       this.endSent = true;
+      lastEndAt = Date.now();
       // Ishlatilmagan vaqt qaytarilishi uchun serverga xabar (sahifa yopilayotgan bo'lsa ham yetib boradi)
       // connected: false — suhbat ulanmay tugadi (Gemini ulanmadi, odam bekor qildi): server bunday vaqtni kuniga bir marta to'liq qaytaradi
       const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session, connected: this.started });

@@ -32,6 +32,24 @@ export function api(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(path, { ...init, headers: { ...sessionHeader(), ...(init.headers as Record<string, string> | undefined), 'X-Davo-Uid': uid() } });
 }
 
+/**
+ * Ilova ochilgandagi tashrif. Telegram ichida (`wait`) kirish tugashi kutiladi — eng ko'pi `maxMs`: birinchi marta kirgan odamning
+ * sessiyasi hali yo'q, kutilmasa uning tashrifi «kirmagan mehmon» bo'lib manzil chegarasiga (bitta Wi-Fi'ga 10 daqiqada 60 ta yangi
+ * brauzer) tushadi va zaldagi yangi odamlarning bir qismi statistikaga kirmay qoladi. Kirish o'tmasa ham tashrif yuboriladi.
+ */
+export function trackVisit(signIn: Promise<unknown>, wait: boolean, maxMs = 4000): Promise<void> {
+  if (!wait) return Promise.resolve(track('visit'));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settled = signIn.then(
+    () => {},
+    () => {},
+  );
+  return Promise.race([settled, new Promise<void>((resolve) => (timer = setTimeout(resolve, maxMs)))]).then(() => {
+    clearTimeout(timer);
+    track('visit');
+  });
+}
+
 export type ClientEvent = 'visit' | 'message_text' | 'message_voice' | 'tool_open' | 'doc_download' | 'doc_print' | 'service_open' | 'lawyer_request' | 'onboard';
 
 export function track(type: ClientEvent, detail?: string) {

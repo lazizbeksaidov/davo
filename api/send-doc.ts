@@ -2,12 +2,14 @@
 // Hujjat matni saqlanmaydi: serverda yig'iladi va darhol Telegram'ga uzatiladi.
 import { DOCUMENTS, docFileName, renderDocHtml } from '../src/domain/documents.js';
 import { DISCLAIMER } from '../src/domain/legal.js';
-import { allow, tooMany } from '../src/server/ratelimit.js';
+import { allowUser, tooMany } from '../src/server/ratelimit.js';
 import { recordEvent, touchAccount } from '../src/server/store.js';
 import { telegramEnabled, tg, verifySession } from '../src/server/telegram.js';
 
 export async function POST(req: Request) {
-  if (!(await allow(req, [{ name: 'senddoc-10m', max: 10, windowSec: 600 }]))) return tooMany();
+  // Kirgan odam hisobi bo'yicha sanaladi (ilova sessiyani sarlavhada ham yuboradi): manzil chegarasi unga qo'llanmaydi — zalda yuzlab odam
+  // bitta Wi-Fi'dan kiradi, Mini App'da esa tayyor faylni olishning yagona yo'li shu
+  if (!(await allowUser(req, [{ name: 'senddoc-10m', max: 10, windowSec: 600 }]))) return tooMany();
   if (!telegramEnabled()) return Response.json({ error: 'telegram not configured' }, { status: 503 });
   let body: { session?: string; id?: string; values?: Record<string, unknown> };
   try {

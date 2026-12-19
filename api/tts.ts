@@ -15,7 +15,8 @@ const TTS_MAX_INPUT = 6000;
 export function speakable(text: string, max = TTS_MAX_CHARS): string {
   if (text.length <= max) return text;
   const head = text.slice(0, max);
-  const ends = [...head.matchAll(/[.!?…](?=\s|$)/g)].map((m) => m.index! + 1);
+  // Ro'yxat raqami («3.») gap oxiri emas: aks holda o'qiladigan matn «… 2. Sudga topshiring. 3.» bilan tugardi
+  const ends = [...head.matchAll(/[.!?…](?=\s|$)/g)].filter((m) => !/(?:^|\s)\d{1,2}$/.test(head.slice(0, m.index))).map((m) => m.index! + 1);
   const cut = ends.length && ends[ends.length - 1] >= max / 3 ? ends[ends.length - 1] : head.lastIndexOf(' ') > max / 2 ? head.lastIndexOf(' ') : max;
   return head.slice(0, cut).trim();
 }

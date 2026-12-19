@@ -42,6 +42,11 @@ vi.mock('../src/server/ratelimit.js', () => ({
     h.budgetCalls.push([name, amount]);
     return !h.spent.has(name);
   }),
+  // Obunachi va admin: sanaladi, lekin to'xtatilmaydi (haqiqiy hisob limits.test.ts da sinalgan)
+  withinBudgetAs: vi.fn(async (name: string, _who: string, amount = 1) => {
+    h.budgetCalls.push([name, amount]);
+    return true;
+  }),
 }));
 vi.mock('../src/server/answer.js', async (orig) => ({ ...(await orig<typeof import('../src/server/answer')>()), answer: vi.fn() }));
 vi.mock('../src/server/speech.js', () => ({ transcribe: vi.fn(), synthesize: vi.fn() }));
@@ -120,6 +125,18 @@ describe('qaytarib o\'qish va chatga moslash', async () => {
     const ws = applyActions({ kind: 'document', id: 'qarz_davo', values: prev }, [r.action as never]);
     expect(ws?.values?.from).toBe('');
     expect(readyDocument(ws)).toBeNull();
+  });
+  it("o'qib bo'lmagan ixtiyoriy sana jimgina «bugun» bo'lib qolmaydi: qayta so'raladi, hech narsa yozilmagan bo'lsa «yozib qo'ydim» deyilmaydi", () => {
+    const prev = { debt: '10000000', from: '2026-01-10' };
+    const r = executeTool('open_calculator', { id: 'qarz_foiz', values: { to: '5-mart' } }, { openId: 'qarz_foiz', prev });
+    expect(r.result).toEqual({ missing: ['Hisob sanasi'] }); // natija (bugungi kungacha hisoblangan summa) chiqmadi
+    expect((r.action as { values: Record<string, string> }).values).toEqual({ to: '' });
+    expect(r.say).toBe('Endi ayting: hisob sanasi.');
+    // O'qiladigan sana — odatdagidek hisoblanadi; sana yozilmagan bo'lsa — bugungi kungacha
+    expect(executeTool('open_calculator', { id: 'qarz_foiz', values: { to: '10.06.2026' } }, { openId: 'qarz_foiz', prev }).result).toHaveProperty('natija');
+    expect(executeTool('open_calculator', { id: 'qarz_foiz', values: {} }, { openId: 'qarz_foiz', prev }).result).toHaveProperty('natija');
+    // Majburiy sana o'qilmasa ham «yozib qo'ydim» yo'q
+    expect(executeTool('open_calculator', { id: 'qarz_foiz', values: { from: 'kecha' } }, { openId: 'qarz_foiz', prev: { debt: '10000000' } }).say).toBe("Endi ayting: qaytarish kerak bo'lgan sana.");
   });
   it("o'zgarmagan maydon takrorlanmaydi, sana KK.OO.YYYY ko'rinishida", () => {
     const fields = [
@@ -211,6 +228,25 @@ describe('bot: kunlik umumiy chegaralar (sayt bilan bitta hisob)', () => {
     await chatText(900, 900, QUESTION);
     expect(answer).toHaveBeenCalledTimes(1);
     expect(texts()[0]).toContain('Sudga murojaat qilishingiz mumkin.');
+  });
+
+  it("obunachi botda ham umumiy chegarada to'xtatilmaydi (saytdagidek), lekin sanaladi: javob, ovoz va hujjat tahlili", async () => {
+    for (const k of ['agent', 'stt', 'tts', 'ttsChars', 'analyze', 'guide']) h.spent.add(k);
+    h.accounts.set(202, { plan: 'pro', proUntil: Date.now() + 86_400_000 });
+    await chatText(202, 202, QUESTION);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(texts()[0]).toContain('Sudga murojaat qilishingiz mumkin.');
+    await chatVoice(202, 202, VOICE);
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(h.sent.some((s) => s.method === 'sendVoice')).toBe(true);
+    expect(h.budgetCalls).toEqual([['agent', 1], ['stt', 1], ['agent', 1], ['tts', 1], ['ttsChars', 'Sudga murojaat qilishingiz mumkin.'.length]]);
+    vi.mocked(telegram.tgDownload).mockResolvedValue(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])); // JPEG boshi
+    vi.mocked(analyze.analyzeDocument).mockResolvedValueOnce('not_document');
+    await chatDocument(202, 202, 'F1', 'uz');
+    expect(analyze.analyzeDocument).toHaveBeenCalledTimes(1);
+    // Obunasiz odam shu holatda avvalgidek halol «bugungi chegara tugadi» ni oladi
+    await chatText(CHAT, USER, QUESTION);
+    expect(texts().at(-1)).toContain('Bugungi javoblar chegarasi tugadi');
   });
 
   it('limiti tugagan hisob umumiy chegarani sarflay olmaydi', async () => {

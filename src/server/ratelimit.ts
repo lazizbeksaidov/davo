@@ -131,7 +131,30 @@ export async function allow(req: Request, limits: Limit[], now = Date.now()): Pr
  */
 export async function allowUser(req: Request, limits: Limit[], now = Date.now()): Promise<boolean> {
   const tgId = sessionOf(req);
-  return tgId ? check(clientIp(req), `tg_${tgId}`, 0, limits, now) : allow(req, limits, now);
+  if (!tgId) return allow(req, limits, now);
+  if (await check(clientIp(req), `tg_${tgId}`, 0, limits, now)) return true;
+  // Admin (egasi) sanaladi, lekin to'xtatilmaydi: namoyish va sinov paytida o'z limitiga urilib, xizmat aynan unga yopilib qolmasin
+  // (kunlik umumiy chegaralarda ham shunday). Faqat limit oshganda tekshiriladi — oddiy so'rovga baza o'qishi qo'shilmaydi
+  return adminUser(tgId, now);
+}
+
+/**
+ * Tasdiqlangan Telegram hisobi bo'yicha cheklov — manzil (IP) umuman sanalmaydi. Kimligi so'rov tanasidagi imzodan (sessiya, Telegram
+ * ma'lumoti) aniqlangan joylar uchun: zaldagi yuzlab odam bitta Wi-Fi manzilidan kiradi, har birining hisobi esa o'ziniki.
+ */
+export const allowAccount = (tgId: number, limits: Limit[], now = Date.now()): Promise<boolean> => check('', `tg_${tgId}`, 0, limits, now);
+
+/** Admin: muhitdagi ro'yxat (bazasiz) yoki bazadagisi — bir daqiqa eslab qolinadi, 2 soniyadan uzoq kutilmaydi; javob bo'lmasa «yo'q» */
+async function adminUser(tgId: number, now: number): Promise<boolean> {
+  if (envAdmins().includes(tgId)) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listed = admins(now).then(
+    (ids) => ids.includes(tgId),
+    () => false,
+  );
+  const yes = await Promise.race([listed, new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), PRO_CHECK_MS)))]);
+  clearTimeout(timer);
+  return yes;
 }
 
 // ---------- kunlik umumiy chegara ----------
@@ -202,7 +225,7 @@ async function budgetReached(name: BudgetName, key: string, offline: boolean, no
   const text =
     `⚠️ <b>Kunlik umumiy chegara tugadi: ${BUDGET_LABEL[name]}</b> (${cap.toLocaleString('ru-RU')})\n` +
     (offline ? "Baza javob bermayapti: bu shu serverning o'z hisobi (kunlik chegaraning chorak qismi).\n" : '') +
-    `Saytda obunachi va adminlarga ishlayveradi; qolganlarga Toshkent vaqti bilan yarim tunda qayta ochiladi.` +
+    `Obunachi va adminlarga ishlayveradi (saytda ham, botda ham); qolganlarga Toshkent vaqti bilan yarim tunda qayta ochiladi.` +
     (name === 'agent' ? ' Savollarga Davo modelsiz, sodda zaxira javob beryapti.' : '') +
     `\nChegara: src/server/ratelimit.ts → DAILY_BUDGET.`;
   try {

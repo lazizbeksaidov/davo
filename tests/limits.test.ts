@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   admins: [] as number[],
   reports: [] as unknown[][],
   guides: 0,
+  /** Hisobdagi «oxirgi faollik» yozuvlari (touchAccount): har biri — bazaga bitta yozuv */
+  accountTouches: 0,
 }));
 vi.mock('../src/server/store.js', async (orig) => ({
   ...(await orig<typeof import('../src/server/store')>()),
@@ -26,7 +28,7 @@ vi.mock('../src/server/store.js', async (orig) => ({
     return h.hits.get(key)!;
   },
   recordEvent: async (type: string, opts: { detail?: string; uid?: string } = {}) => void h.events.push([type, opts.detail ?? opts.uid].filter(Boolean).join(':')),
-  touchAccount: async () => {},
+  touchAccount: async () => void h.accountTouches++,
   setAccountRole: async () => {},
   alertAdmins: async (key: string) => void h.alerts.push(key),
 }));
@@ -41,7 +43,7 @@ const A = await import('../src/server/analyze');
 const { answer, cleanTurns } = await import('../src/server/answer');
 const { provider } = await import('../src/server/llm');
 const { makeSession } = await import('../src/server/telegram');
-const api = { agent: await import('../api/agent'), tts: await import('../api/tts'), stt: await import('../api/stt'), analyze: await import('../api/analyze'), guide: await import('../api/guide'), event: await import('../api/event') };
+const api = { agent: await import('../api/agent'), tts: await import('../api/tts'), stt: await import('../api/stt'), analyze: await import('../api/analyze'), guide: await import('../api/guide'), event: await import('../api/event'), sendDoc: await import('../api/send-doc') };
 
 const T0 = Date.UTC(2026, 11, 19, 6); // 19.12.2026, Toshkentda 11:00
 const DAY = '2026-12-19';
@@ -88,7 +90,7 @@ const valid: Record<string, () => Promise<Response>> = {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
-  Object.assign(h, { down: false, touches: 0, guides: 0, admins: [] });
+  Object.assign(h, { down: false, touches: 0, guides: 0, admins: [], accountTouches: 0 });
   h.hits.clear();
   h.accounts.clear();
   h.events.length = h.alerts.length = h.reports.length = 0;
@@ -253,6 +255,12 @@ describe("manzillar: avval tekshiruv, keyin hisob", () => {
     expect((await api.tts.POST(req('/api/tts', { body: { text: long } }))).status).toBe(200);
     expect(spent('ttsChars')).toBe(cut.length);
     expect(api.tts.speakable('a'.repeat(700))).toHaveLength(600); // gap oxiri yo'q — qattiq kesiladi
+    // Ro'yxat raqami («3.») gap oxiri emas: o'qiladigan matn «… 3.» bilan tugamaydi
+    const steps = `${'Avval hujjatlarni yigʻing va nusxa oling. '.repeat(13)}1. Ariza yozing. 2. Sudga topshiring. 3. ${'Natijani kuting va javobni saqlab qoʻying. '.repeat(3)}`;
+    const head = api.tts.speakable(steps);
+    expect(head.length).toBeGreaterThan(540);
+    expect(head.endsWith('2. Sudga topshiring.')).toBe(true);
+    expect(api.tts.speakable(`${'Jarima miqdori oshadi. '.repeat(25)}Jami 500. ${'Yana gap. '.repeat(20)}`)).toMatch(/\.$/);
   });
 
   it("mehmonlar (tizimga kirmaganlar) jami kunlik chegaraning 60 foizidan oshmaydi: qolgani kirgan foydalanuvchilarga", async () => {
@@ -336,6 +344,78 @@ describe("manzillar: avval tekshiruv, keyin hisob", () => {
     expect(await send({ uid: 'visitor-4069', type: 'visit' })).toBe(204);
     expect(h.events.at(-1)).toBe('visit:visitor-4069'); // keyingi oynada qabul qilinadi
     expect(await send({ type: 'unknown' })).toBe(400);
+  });
+});
+
+describe("hodisalar kunlik yozuv kvotasini tugata olmaydi; halol foydalanuvchi va admin to'silmaydi", () => {
+  const send = (body: unknown) => api.event.POST(req('/api/event', { body, uid: null })).then((r) => r.status);
+
+  it("ko'rilgan brauzer ID'lari bilan qayta-qayta tashrif: manzilga 10 daqiqada 150 ta, kuniga 1500 ta — cheksiz emas", async () => {
+    for (let i = 0; i < 10; i++) expect(await send({ uid: `repeat-${7000 + i}`, type: 'visit' })).toBe(204);
+    expect(h.events).toHaveLength(10); // yangi brauzerlar
+    h.events.length = 0;
+    for (let round = 0; round < 40; round++) for (let i = 0; i < 10; i++) expect(await send({ uid: `repeat-${7000 + i}`, type: 'visit' })).toBe(204);
+    expect(h.events).toHaveLength(150);
+    // Tashriflar savol va vosita hodisalarining ulushini yemaydi: ularning hisobi alohida
+    for (let i = 0; i < 5; i++) await send({ uid: `repeat-${7000 + i}`, type: 'tool_open', detail: 'aliment' });
+    expect(h.events.filter((e) => e === 'tool_open:aliment')).toHaveLength(5);
+    h.events.length = 0;
+    // Kun davomida: har 10 daqiqada 150 tadan, jami 1500 tadan oshmaydi (avvalgi 150 ta shu kunga kiradi)
+    for (let w = 1; w <= 14; w++) {
+      vi.setSystemTime(T0 + w * 601_000);
+      for (let k = 0; k < 20; k++) for (let i = 0; i < 10; i++) await send({ uid: `repeat-${7000 + i}`, type: 'visit' });
+    }
+    expect(h.events.filter((e) => e.startsWith('visit'))).toHaveLength(1350);
+    // Boshqa manzildagi qaytgan mehmon bunga aloqasi yo'q
+    const other = (body: unknown) => api.event.POST(req('/api/event', { body, uid: null, ip: '10.99.0.7' })).then((r) => r.status);
+    h.events.length = 0;
+    await other({ uid: 'elsewhere-0001', type: 'visit' });
+    await other({ uid: 'elsewhere-0001', type: 'visit' });
+    expect(h.events).toHaveLength(2);
+  });
+
+  it("kirgan hisob: 10 daqiqada 120 ta va kuniga 600 ta hodisa; «oxirgi faollik» daqiqada bir marta yoziladi (har hodisa ikki yozuv emas)", async () => {
+    const session = makeSession(40_001);
+    for (let i = 0; i < 50; i++) expect(await send({ uid: 'app-user-40001', type: 'message_text', session })).toBe(204);
+    expect(h.events).toHaveLength(50);
+    expect(h.accountTouches).toBe(1);
+    vi.setSystemTime(T0 + 61_000);
+    await send({ uid: 'app-user-40001', type: 'tool_open', detail: 'aliment', session });
+    expect(h.accountTouches).toBe(2);
+    for (let w = 1; w <= 8; w++) {
+      vi.setSystemTime(T0 + w * 601_000);
+      for (let i = 0; i < 130; i++) await send({ uid: 'app-user-40001', type: 'message_text', session });
+    }
+    expect(h.events).toHaveLength(600); // kunlik chegara: ortig'i jim tashlab yuboriladi (javob 204)
+    expect(h.accountTouches).toBeLessThanOrEqual(2 + 8 * 11);
+    // Toifa tanlovi hodisa emas — hisob yozuvi: chegara to'lgan bo'lsa ham yo'qolmaydi (javob baribir 204)
+    expect(await send({ uid: 'app-user-40001', type: 'onboard', detail: 'lawyer', session })).not.toBe(400);
+    // Boshqa hisob (shu manzildan) o'z hisobida
+    h.events.length = 0;
+    expect(await send({ uid: 'app-user-40002', type: 'message_text', session: makeSession(40_002) })).toBe(204);
+    expect(h.events).toEqual(['message_text']);
+  });
+
+  it("admin (egasi) o'z limitiga urilib qolmaydi: namoyishda hujjat tahlili 10 daqiqada 4 tadan ko'p; oddiy hisob uchun chegara joyida", async () => {
+    h.admins = [13];
+    const check = (tg: number) => (net.queue.push(ANALYSIS), api.analyze.POST(req('/api/analyze?lang=uz', { raw: png(), type: 'image/png', tg })).then((r) => r.status));
+    const admin: number[] = [];
+    for (let i = 0; i < 7; i++) admin.push(await check(13));
+    expect(admin).toEqual(Array(7).fill(200));
+    const user: number[] = [];
+    for (let i = 0; i < 6; i++) user.push(await check(14));
+    expect(user).toEqual([200, 200, 200, 200, 429, 429]);
+  });
+
+  it("zal: bitta Wi-Fi'dan kirgan 130 kishi tayyor hujjatni Telegram'ga yuboradi — hech kim to'silmaydi; bitta hisob 10 daqiqada 10 ta", async () => {
+    const sendDoc = (tg: number, uid: string) => {
+      const session = makeSession(tg);
+      return api.sendDoc.POST(new Request('https://example.test/api/send-doc', { method: 'POST', headers: { 'x-forwarded-for': ip, 'content-type': 'application/json', 'x-davo-uid': uid, 'x-davo-session': session }, body: JSON.stringify({ session, id: 'ish_haqi_talab', values: { employer: 'Namuna MChJ' } }) })).then((r) => r.status);
+    };
+    for (let i = 0; i < 130; i++) expect(await sendDoc(50_000 + i, `hall-doc-${i}`), String(i)).toBe(200);
+    const one: number[] = [];
+    for (let i = 0; i < 12; i++) one.push(await sendDoc(51_000, `changing-id-${i}`)); // brauzer ID'sini almashtirish yordam bermaydi
+    expect(one).toEqual([...Array(10).fill(200), 429, 429]);
   });
 });
 

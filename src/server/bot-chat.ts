@@ -8,7 +8,7 @@ import { lawyerAreaOf } from '../domain/lawyers.js';
 import { answer, answerOffline, cleanTurns, lockedFor, type OpenTool } from './answer.js';
 import { adminIds, getAccount, hasPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
-import { withinBudget, type BudgetName } from './ratelimit.js';
+import { withinBudget, withinBudgetAs, type BudgetName } from './ratelimit.js';
 import { synthesize, transcribe, type SttResult } from './speech.js';
 import { dbHealthy, getDb, recordEvent, toshkentDay, incrementWindow } from './store.js';
 import { GUIDE_LABELS, guideToText } from '../domain/guide.js';
@@ -205,8 +205,11 @@ export async function countDelivered(tgId: number, c: Session, kind: QuotaKind) 
 /**
  * Pullik chaqiruv oldidan kunlik umumiy chegara (sayt bilan bitta hisob, ratelimit.ts). false — tugagan: xizmat chaqirilmaydi.
  * Adminlar to'xtatilmaydi (saytdagidek): namoyish paytida bot «bugun javob bera olmayman» deb qolmasin.
+ * `pro` — faol obunachi (yoki admin): u ham saytdagidek to'xtatilmaydi, lekin sanaladi — pul to'lagan odam umumiy chegara tugaganda
+ * saytda javob olib, botda «bugungi chegara tugadi» ni ko'rmasin. Uning sarfi o'z kunlik limiti (BOT_LIMITS.pro) bilan cheklangan.
  */
-export async function budget(tgId: number, name: BudgetName, amount = 1): Promise<boolean> {
+export async function budget(tgId: number, name: BudgetName, amount = 1, pro = false): Promise<boolean> {
+  if (pro) return withinBudgetAs(name, 'admin', amount);
   return (await withinBudget(name, amount)) || (await adminIds().catch(() => [] as number[])).includes(tgId);
 }
 
@@ -298,10 +301,10 @@ async function finish(chatId: number, run: Run, text: string, reply_markup?: unk
 // ---------- javob ----------
 
 /** Ovozli savolga "Amaki" ovozida javob. Vaqt kam qolgan yoki kunlik belgilar chegarasi tugagan bo'lsa — faqat matn (u allaqachon yuborilgan) */
-async function voiceReply(chatId: number, tgId: number, reply: string, lang: Lang, ms: number) {
+async function voiceReply(chatId: number, tgId: number, reply: string, lang: Lang, ms: number, pro = false) {
   const text = reply.slice(0, 700);
   // Saytdagidek ikkala hisob: chaqiruvlar soni va belgilar soni
-  if (ms < 3_000 || !(await budget(tgId, 'tts')) || !(await budget(tgId, 'ttsChars', text.length))) return;
+  if (ms < 3_000 || !(await budget(tgId, 'tts', 1, pro)) || !(await budget(tgId, 'ttsChars', text.length, pro))) return;
   const audio = await capped(synthesize(text, 'opus_48000_64', false, lang), ms, null);
   if (!audio) return;
   const form = new FormData();
@@ -311,10 +314,10 @@ async function voiceReply(chatId: number, tgId: number, reply: string, lang: Lan
 }
 
 /** Qadam-baqadam qo'llanma: lex.uz bilan solishtirilib, alohida xabar qilib yuboriladi */
-async function sendGuide(chatId: number, tgId: number, ask: Extract<Action, { type: 'show_guide' }>, lang: Lang, run: Run) {
+async function sendGuide(chatId: number, tgId: number, ask: Extract<Action, { type: 'show_guide' }>, lang: Lang, run: Run, pro = false) {
   // Qidiruv pullik va sekin: vaqt kam qolgan yoki umumiy kunlik chegara tugagan bo'lsa boshlanmaydi. Odam «tayyorlayapman» degan
   // gapdan keyin kutib qolmasin — to'liq qo'llanma o'rniga qisqa «tayyorlab bo'lmadi» xabarini oladi
-  const go = timeLeft(run) > 20_000 && (await budget(tgId, 'guide'));
+  const go = timeLeft(run) > 20_000 && (await budget(tgId, 'guide', 1, pro));
   if (go) tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   const guide = go ? await capped(researchGuide(ask.question, lang, { retry: false }), timeLeft(run) - 5_000, null) : null;
   await tg('sendMessage', { chat_id: chatId, text: guide ? `${guideToText(ask.title, guide, lang)}\n\n${GUIDE_LABELS[lang].notice}` : GUIDE_LABELS[lang].failed, disable_web_page_preview: true });
@@ -363,9 +366,9 @@ async function respond(chatId: number, tgId: number, c: Session, userText: strin
   recordEvent(viaVoice ? 'bot_voice' : 'bot_text').catch(() => {});
 
   // Ovoz — qo'shimcha: chiqmasa ham javob matn bilan berilgan. Qo'llanma kutilayotgan bo'lsa, unga vaqt qoldiriladi
-  if (viaVoice) await voiceReply(chatId, tgId, reply, lang, Math.min(20_000, timeLeft(run) - (ask ? 28_000 : 8_000))).catch((e) => console.error('bot voice reply', String(e).slice(0, 160)));
+  if (viaVoice) await voiceReply(chatId, tgId, reply, lang, Math.min(20_000, timeLeft(run) - (ask ? 28_000 : 8_000)), pro).catch((e) => console.error('bot voice reply', String(e).slice(0, 160)));
   if (ask?.type === 'show_guide') {
-    await sendGuide(chatId, tgId, ask, lang, run).catch(async (e) => {
+    await sendGuide(chatId, tgId, ask, lang, run, pro).catch(async (e) => {
       console.error('bot guide', String(e).slice(0, 160));
       await tg('sendMessage', { chat_id: chatId, text: GUIDE_LABELS[lang].failed }).catch(() => {});
     });
@@ -388,7 +391,7 @@ export async function chatText(chatId: number, tgId: number, text: string, run: 
   if (quotaLeft(c.s, 'text', c.pro) <= 0 || !(await takeTry(tgId, 'text', BOT_LIMITS[c.pro ? 'pro' : 'free'].text))) return finish(chatId, run, limitText('text', c.pro, c.lang), limitKeyboard(c.lang));
   // Javoblarning kunlik umumiy chegarasi (sayt bilan bitta hisob). Urinish undan oldin sanaladi: limiti tugagan hisob
   // qayta-qayta yozib, hammaga umumiy chegarani sarflay olmaydi
-  const funded = await budget(tgId, 'agent');
+  const funded = await budget(tgId, 'agent', 1, c.pro);
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   await respond(chatId, tgId, c, text.slice(0, 1500), false, run, funded);
 }
@@ -408,8 +411,8 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   // Hajmi oldindan ma'lum bo'lmagan fayl yuklanmadi — chegaradan katta deb olinadi (pullik tanishga 1 MB dan katta yozuv bormaydi)
   if (!bytes && voice.file_size === undefined) return finish(chatId, run, t.voiceLong);
   // Kunlik umumiy chegaralar (sayt bilan bitta hisob): tanish va javob. Biri tugagan bo'lsa pullik tanish chaqirilmaydi
-  if (bytes && !(await budget(tgId, 'stt'))) return finish(chatId, run, t.voiceOff);
-  if (bytes && !(await budget(tgId, 'agent'))) return finish(chatId, run, t.busy, appKeyboard(c.lang));
+  if (bytes && !(await budget(tgId, 'stt', 1, c.pro))) return finish(chatId, run, t.voiceOff);
+  if (bytes && !(await budget(tgId, 'agent', 1, c.pro))) return finish(chatId, run, t.busy, appKeyboard(c.lang));
   // Til ko'rsatmasi — foydalanuvchi botda tanlagan til (tanlamagan bo'lsa o'zbekcha); nutq boshqa tilda bo'lsa ham xizmat uni o'zi taniydi
   const heard: SttResult = bytes ? await capped<SttResult>(transcribe(bytes, voice.mime_type || 'audio/ogg', c.lang), Math.min(30_000, timeLeft(run) - 12_000), { error: 'timeout' }) : { error: 'download' };
   if ('error' in heard || !heard.text) {

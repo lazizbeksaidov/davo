@@ -73,8 +73,10 @@ export async function startRecording(opts: { onLevel(l: number): void; onDone(bl
 export async function transcribe(blob: Blob, lang = 'uz'): Promise<string> {
   const res = await api(`/api/stt?lang=${lang}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
   if (!res.ok) {
-    const reason = (await res.json().catch(() => ({}))).error;
-    throw new Error(res.status === 429 ? 'rate' : reason === 'too_short' ? 'short' : 'stt');
+    const j = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; message?: string };
+    // Kunlik yoki «kirmaganlar» chegarasi: serverning o'z matni ko'rsatiladi («bir necha daqiqadan keyin» deyish yolg'on bo'lardi — ertaga ochiladi)
+    if (res.status === 429 && (j.error === 'daily' || j.error === 'address') && j.message) throw new Error(`limit:${j.message}`);
+    throw new Error(res.status === 429 ? 'rate' : j.error === 'too_short' ? 'short' : 'stt');
   }
   return (await res.json()).text as string;
 }

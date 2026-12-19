@@ -1,5 +1,6 @@
 // POST /api/live — jonli ovozli suhbat.
 //   { action: 'start', uid, session? } → { token, model, sid, seconds, tier, tts }  |  402 { error: 'limit' | 'busy', tier, left }
+//     429 { error: 'starts' } — bugungi boshlashlar (yoki shu hisobga bugun berilgan vaqt) tugadi: ertaga ochiladi; boshqa 429 — juda tez-tez bosildi
 //     tts — "Amaki" ovozi tokeni: faqat tizimga kirganlarga va kunlik chegara ichida; aks holda null (Gemini o'z ovozida gapiradi)
 //   { action: 'end', sid, uid, session?, connected? } → 204 (ishlatilmagan vaqt qaytariladi; sid — start bergan imzolangan raqam;
 //     connected: false — suhbat ulanmay tugadi: kuniga bir marta vaqt to'liq qaytadi)
@@ -8,7 +9,7 @@ import { asLang } from '../src/domain/lang.js';
 import { LIVE_MODEL, createLiveToken, createSpeakerToken, speakerEnabled } from '../src/server/live.js';
 import { createHash } from 'node:crypto';
 import { allow, allowUser, clientIp, crossSite, tooMany, withinBudgetAs } from '../src/server/ratelimit.js';
-import { alertAdmins, dbHealthy, recordEvent, toshkentDay, touchAccount } from '../src/server/store.js';
+import { alertAdmins, recordEvent, toshkentDay, touchAccount } from '../src/server/store.js';
 import { verifySession } from '../src/server/telegram.js';
 import { identify, markInterest, openSid, ownerKeys, releaseVoice, reserveVoice, signSid, type Identity } from '../src/server/voice-quota.js';
 
@@ -56,11 +57,20 @@ async function speakerFor(id: Identity) {
   }
 }
 
-// Baza osilib qolsa yoki kvotasi tugasa ham boshlash so'rovi uzoq kutmaydi: 3 soniyada «hozir ishlamayapti» (503)
+// Baza osilib qolsa yoki kvotasi tugasa ham boshlash so'rovi uzoq kutmaydi: 3 soniyada «hozir ishlamayapti» (503) deb qaror qilinadi
+// (band qilish shu paytda hali tugamagan bo'lsa, uni qaytarish uchun yana ko'pi bilan TAIL_MS kutiladi)
 const LIVE_DB_MS = 3000;
 function timed<T>(p: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('live store timeout')), LIVE_DB_MS)))]).finally(() => clearTimeout(timer));
+}
+
+// Statistika yozuvlari javob bilan birga tugashi kutiladi, lekin shundan uzoq emas: javobdan keyin qolib ketgan yozuv server muzlatilganda
+// osilib qoladi va uyg'onganda «baza javob bermadi» deb uzgichni (store.ts) ochib yuborishi mumkin
+const TAIL_MS = 1000;
+function soon(work: (Promise<unknown> | null)[]): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([Promise.allSettled(work), new Promise((resolve) => (timer = setTimeout(resolve, TAIL_MS)))]).finally(() => clearTimeout(timer));
 }
 
 export async function POST(req: Request) {
@@ -100,21 +110,39 @@ export async function POST(req: Request) {
   // start
   if (!process.env.GEMINI_API_KEY) return json({ error: 'unavailable' }, 503);
   // Telegram orqali kirgan odam imzolangan hisobi bo'yicha sanaladi (IP chegarasisiz): zalda yuzlab odam bitta Wi-Fi'dan kiradi.
-  // Cheklov hisobni o'qishdan oldin turadi: undan o'tmagan so'rov bazaga yetib bormaydi.
-  if (!(await allowUser(req, [{ name: 'live-10m', max: 12, windowSec: 600 }]))) return tooMany();
-  // Baza hozirgina javob bermagan: kutib o'tirmasdan «hozir ishlamayapti» (ilova bosib gapirish rejimiga o'tadi)
-  if (!dbHealthy()) return json({ error: 'unavailable' }, 503);
+  // Cheklov hisobni o'qishdan oldin turadi: undan o'tmagan so'rov bazaga yetib bormaydi. Hisob shu server xotirasida: kunlik boshlashlar
+  // va berilgan soniyalar band qilish tranzaksiyasining o'zida (bazada) sanaladi — bu yerda bazaga yozuv qo'shilmaydi. Bitta sekin
+  // hisoblagich yozuvi sog' bazada boshlashni «ishlamayapti» ga aylantirmaydi: baza haqiqatan javob bermasa, pastdagi 3 soniya yetadi
+  if (!(await allowUser(req, [{ name: 'live-10m', max: 12, windowSec: 600, shared: false }]))) return tooMany();
   let id: Identity | null;
   let r;
   try {
     id = await timed(identify(tgId, uid));
     if (!id) return json({ error: 'no identity' }, 400);
-    r = await timed(reserveVoice(id, createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 24)));
+    const who = id.who;
+    let gaveUp = false;
+    const reserving = reserveVoice(id, createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 24));
+    // Band qilish 3 soniyadan keyin tugasa — to'liq ortga qaytariladi: brauzer suhbat raqamini olmagan, «end» hech qachon kelmaydi,
+    // odam esa boshlanmagan suhbat uchun vaqtidan ayrilib, keyingi bosishda «vaqt tugadi» ni ko'rardi
+    const undo = reserving
+      .then(
+        (late) => (gaveUp && late.ok ? releaseVoice(late.sid, who, true) : undefined),
+        () => undefined, // band qilishning o'z xatosi pastda («live reserve») yoziladi
+      )
+      .catch((e) => console.error('live late release', String(e).slice(0, 200)));
+    r = await timed(reserving).catch(async (e) => {
+      gaveUp = true;
+      // Qaytarish shu so'rov ichida tugashi uchun yana bir soniyagacha kutiladi: javobdan keyin server muzlatiladi va ish osilib qoladi
+      await soon([undo]);
+      throw e;
+    });
   } catch (e) {
     console.error('live reserve', String(e).slice(0, 200));
     return json({ error: 'unavailable' }, 503);
   }
-  if (!r.ok && r.reason === 'starts') return tooMany();
+  // Bugungi boshlashlar soni yoki shu hisobga bugun berilgan vaqt tugadi: «birozdan keyin» emas — ertaga. Holat 429 bo'lib qoladi
+  // (ilovaning eski nusxasi shuni tushunadi), `error: 'starts'` esa yangisiga buni aytadi
+  if (!r.ok && r.reason === 'starts') return json({ error: 'starts' }, 429);
   // Mehmonlar uchun umumiy ulush yoki IP chegarasi: kirgan foydalanuvchiga taalluqli emas — kirishni taklif qilamiz
   if (!r.ok && r.reason === 'guest') return json({ error: 'limit', tier: 'guest', left: r.left }, 402);
   if (!r.ok) {
@@ -124,10 +152,11 @@ export async function POST(req: Request) {
   }
   try {
     const token = await createLiveToken(r.granted, asLang(body.lang));
+    // Statistika «Amaki» tokeni bilan bir vaqtda yoziladi: javob shu sabab kechikmaydi
+    const tail = soon([recordEvent('live_start', { uid, detail: id.tier }).catch(() => {}), tgId ? touchAccount(tgId).catch(() => {}) : null]);
     // «Amaki» tokeni Gemini tokeni olingandan keyin: suhbat boshlanmasa, kunlik hisobdan birlik behuda ketmaydi
     const tts = await speakerFor(id);
-    recordEvent('live_start', { uid, detail: id.tier }).catch(() => {});
-    if (tgId) touchAccount(tgId).catch(() => {});
+    await tail;
     return json({ token, model: LIVE_MODEL, sid: signSid(r.sid, owners[0]), seconds: r.granted, remaining: Math.max(0, r.left - r.granted), tier: id.tier, tts });
   } catch (e) {
     console.error(String(e).slice(0, 300));

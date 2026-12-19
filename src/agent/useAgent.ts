@@ -12,6 +12,7 @@ import { getAccount } from '../account';
 import { LiveSession, LiveStartError } from '../voice/live';
 import { api, track } from '../analytics';
 import { speak, startRecording, stopSpeaking, transcribe, type Recording } from '../voice/voice';
+import { MINIAPP_DEACTIVATED } from '../miniapp';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const KIND: Record<Action['type'], WorkspaceKind> = {
@@ -91,7 +92,9 @@ export function useAgent() {
   );
 
   const liveRef = useRef<LiveSession | null>(null);
-  const liveBroken = useRef(false); // jonli rejim texnik sabab bilan ishlamasa — "bosib gapirish"ga qaytamiz
+  // Jonli rejim ochilmasa, shu vaqtgacha sfera "bosib gapirish" bo'lib ishlaydi (odam javobsiz qolmaydi), keyin yana jonli suhbatga urinadi:
+  // bitta vaqtinchalik uzilish sahifa qayta yuklanguncha jonli suhbatni o'chirib qo'ymasin
+  const liveOffUntil = useRef(0);
   // Ekrandagi ovoz holati oxirgi boshlangan ishniki (javob yoki yozuv): eskisi tugaganda uni "idle"ga qaytarib yubormaydi
   const turnRef = useRef(0);
 
@@ -166,8 +169,10 @@ export function useAgent() {
             const why = (e as Error).message;
             dispatch({
               t: 'error',
-              error:
-                why === 'short'
+              // Kunlik yoki «kirmaganlar» chegarasi: server o'zi foydalanuvchi tilida aytgan matn («ertaga yana ishlaydi», «Telegram orqali kiring»)
+              error: why.startsWith('limit:')
+                ? why.slice(6)
+                : why === 'short'
                   ? t("Juda qisqa yozildi. Sferani bosing, gapiring va gapirib bo'lgach biroz jim turing.")
                   : why === 'rate'
                     ? t("Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.")
@@ -192,7 +197,7 @@ export function useAgent() {
     // Suhbat ketayotgan yoki hali ulanayotgan bo'lsa, bosish uni to'xtatadi (ulanish toza bekor qilinadi)
     if (liveRef.current) return liveRef.current.stop('user');
     const st = stateRef.current.status;
-    if (st !== 'idle' || liveBroken.current) return toggleMic();
+    if (st !== 'idle' || Date.now() < liveOffUntil.current) return toggleMic();
     stopSpeaking();
     const live = new LiveSession({
       onStatus: (status) => dispatch({ t: 'status', status }),
@@ -245,11 +250,17 @@ export function useAgent() {
       dispatch({ t: 'status', status: 'idle' });
       if (code === 'limit') dispatch({ t: 'paywall', tier: (e as LiveStartError).tier ?? 'guest' });
       else if (code === 'busy') dispatch({ t: 'paywall', tier: 'busy' });
-      else if (code === 'rate') dispatch({ t: 'error', error: t("Bugun jonli suhbat juda ko'p marta boshlandi. Birozdan keyin qayta bosing yoki savolni yozib yuboring.") });
       else if (code === 'mic') dispatch({ t: 'error', error: t('Mikrofonga ruxsat bering yoki yozib yuboring.') });
       else {
-        liveBroken.current = true;
-        dispatch({ t: 'error', error: t("Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.") });
+        // Texnik uzilish — bir daqiqa, juda tez-tez boshlangan — ikki daqiqa, bugungi boshlashlar tugagan — sahifa ochiq turguncha
+        liveOffUntil.current = code === 'daily' ? Infinity : Date.now() + (code === 'rate' ? 120_000 : 60_000);
+        const why =
+          code === 'daily'
+            ? t('Bugungi jonli suhbatlar tugadi — ertaga yana ochiladi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.')
+            : code === 'rate'
+              ? t('Jonli suhbat juda tez-tez boshlandi. Sferani yana bosing — hozircha oddiy ovozli rejimda ishlaydi.')
+              : t("Jonli suhbat hozir ulanmadi. Sferani yana bosing — oddiy ovozli rejimda ishlaydi.");
+        dispatch({ t: 'error', error: why });
       }
     }
   }, [applyAction, dispatch, toggleMic]);
@@ -264,16 +275,16 @@ export function useAgent() {
     };
     window.addEventListener('pagehide', bye);
     document.addEventListener('visibilitychange', onHide);
-    // Telegram Mini App yig'ilsa yoki boshqa chatga o'tilsa sahifa ko'rinadigan bo'lib qolishi mumkin: Telegram'ning o'z hodisasi
-    const webApp = (window as unknown as { Telegram?: { WebApp?: { onEvent?: (e: string, f: () => void) => void; offEvent?: (e: string, f: () => void) => void } } }).Telegram?.WebApp;
+    // Telegram Mini App yig'ilsa yoki boshqa chatga o'tilsa sahifa ko'rinadigan bo'lib qolishi mumkin: Telegram'ning o'z hodisasi.
+    // Uni miniapp.ts ulaydi (Telegram skripti shu effektdan keyin yuklanadi) va window'ga uzatadi
     const onDeactivated = () => {
       if (liveRef.current?.running) bye();
     };
-    webApp?.onEvent?.('deactivated', onDeactivated);
+    window.addEventListener(MINIAPP_DEACTIVATED, onDeactivated);
     return () => {
       window.removeEventListener('pagehide', bye);
       document.removeEventListener('visibilitychange', onHide);
-      webApp?.offEvent?.('deactivated', onDeactivated);
+      window.removeEventListener(MINIAPP_DEACTIVATED, onDeactivated);
     };
   }, []);
 

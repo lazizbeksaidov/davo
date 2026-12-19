@@ -23,10 +23,17 @@ const VISIT_NEW_MAX = 60; // manzilga, 10 daqiqada (kirmaganlar)
 const VISIT_NEW_DAY = 600; // manzilga, kuniga (kirmaganlar)
 const VISIT_NEW_USER = 10; // bitta Telegram hisobiga, 10 daqiqada (brauzer ID'larini almashtirib yozuv qilinmasin)
 const ANON_EVENTS = { win: 150, day: 1500 }; // kirmaganlarning boshqa hodisalari, manzilga
+// Ko'rilgan brauzerning qayta tashrifi ham bazaga yozuv: unga ham chegara bor (alohida hisob — tashriflar savol va vosita hodisalarini siqib chiqarmaydi).
+// Chegarasiz qolsa, bir necha ID'ni aylantirib yuborilgan tashriflar bir necha soatda kunlik 20 ming yozuvni tugatardi
+const ANON_REVISITS = { win: 150, day: 1500 }; // manzilga
+// Kirgan odamning hodisalari hisobi bo'yicha sanaladi: 10 daqiqada 120 ta (pastda) va kuniga shuncha — bitta hisob ham kunlik yozuvlarni tugata olmasin
+const USER_EVENTS_DAY = 600;
+// Hisobdagi «oxirgi faollik» har hodisada emas, shuncha vaqtda bir marta yangilanadi: har hodisa ikkita yozuv bo'lmasin
+const TOUCH_EVERY_MS = 60_000;
 const WINDOW_MS = 600_000;
 const DAY_MS = 86_400_000;
 const hits = new Map<string, { n: number; reset: number }>();
-/** Shu server ko'rgan brauzer ID'lari: qayta kelgan brauzer «yangi» sanalmaydi va chegaraga kirmaydi */
+/** Shu server ko'rgan brauzer ID'lari: qayta kelgan brauzer «yangi» sanalmaydi (uning tashrifi qayta tashriflar chegarasida) */
 const known = new Set<string>();
 
 /** Xotiradagi oynali hisoblagich: chegaradan oshmagan bo'lsa sanaydi va true qaytaradi */
@@ -45,9 +52,16 @@ const peek = (key: string, max: number, now: number) => {
   return !w || w.reset <= now || w.n < max;
 };
 
-/** Bu tashrif bazaga yoziladimi. false — yangi ID'lar chegarasi to'lgan (keyingi oynada yana qabul qilinadi). */
+/** Manzil bo'yicha ikki oynali hisob: 10 daqiqada `win` ta, kuniga `day` ta */
+function addressCounts(kind: string, ip: string, cap: { win: number; day: number }, now: number): boolean {
+  if (!peek(`${kind}d:${ip}`, cap.day, now) || !take(`${kind}w:${ip}`, cap.win, WINDOW_MS, now)) return false;
+  return take(`${kind}d:${ip}`, cap.day, DAY_MS, now);
+}
+
+/** Bu tashrif bazaga yoziladimi. false — chegara to'lgan (keyingi oynada yana qabul qilinadi). */
 function visitCounts(ip: string, uid: string | undefined, tgId: number | null, now: number): boolean {
-  if (uid && known.has(uid)) return true;
+  // Ko'rilgan brauzer: kirgan odamniki — hisobining kunlik chegarasida (chaqiruvchi sanaydi), kirmaganniki — manzil chegarasida
+  if (uid && known.has(uid)) return !!tgId || addressCounts('r', ip, ANON_REVISITS, now);
   if (tgId) {
     if (!take(`vu:${tgId}`, VISIT_NEW_USER, WINDOW_MS, now)) return false;
   } else {
@@ -62,10 +76,7 @@ function visitCounts(ip: string, uid: string | undefined, tgId: number | null, n
 }
 
 /** Kirmagan yuboruvchining (tashrifdan boshqa) hodisasi: manzilga 10 daqiqada 150 ta, kuniga 1500 ta */
-function anonEventCounts(ip: string, now: number): boolean {
-  if (!peek(`ed:${ip}`, ANON_EVENTS.day, now) || !take(`ew:${ip}`, ANON_EVENTS.win, WINDOW_MS, now)) return false;
-  return take(`ed:${ip}`, ANON_EVENTS.day, DAY_MS, now);
-}
+const anonEventCounts = (ip: string, now: number): boolean => addressCounts('e', ip, ANON_EVENTS, now);
 
 export async function POST(req: Request) {
   if (crossSite(req)) return new Response(null, { status: 400 });
@@ -96,13 +107,15 @@ export async function POST(req: Request) {
   try {
     // Bu so'rovni hech kim kutmaydi (sendBeacon), shuning uchun bazaga uzunroq muddat beriladi: yangi ishga tushgan
     // serverdagi birinchi yozuv (1–2 soniya) ham yetib boradi. Baza javob bermasa hodisa tashlab yuboriladi, javob baribir 204.
+    // Kirgan odamning kunlik chegarasi: oshgani jim tashlab yuboriladi (javob baribir 204). Toifa tanlovi — hodisa emas, hisob yozuvi: u yo'qolmaydi
+    const counted = !tgId || take(`ud:${tgId}`, USER_EVENTS_DAY, DAY_MS, now);
     if (type === 'visit') {
-      if (visitCounts(clientIp(req), uid, tgId, now)) await recordEvent('visit', { uid }, DB_DEADLINE.account);
-    } else if (tgId || anonEventCounts(clientIp(req), now)) {
+      if (counted && visitCounts(clientIp(req), uid, tgId, now)) await recordEvent('visit', { uid }, DB_DEADLINE.account);
+    } else if (tgId ? counted : anonEventCounts(clientIp(req), now)) {
       await recordEvent(type, { detail }, DB_DEADLINE.account);
-      if (tgId) await touchAccount(tgId);
-      if (tgId && type === 'onboard' && detail && ROLES.has(detail)) await setAccountRole(tgId, detail);
+      if (tgId && take(`ut:${tgId}`, 1, TOUCH_EVERY_MS, now)) await touchAccount(tgId);
     }
+    if (tgId && type === 'onboard' && detail && ROLES.has(detail)) await setAccountRole(tgId, detail);
   } catch (e) {
     console.error('event', String(e).slice(0, 200));
   }

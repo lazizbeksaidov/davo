@@ -69,7 +69,7 @@ export async function chatDocument(chatId: number, tgId: number, fileId: string,
   // Urinish pullik chaqiruv oldidan sanaladi (atomar): juda katta yoki boshqa turdagi fayl urinish ham emas
   if (!(await takeTry(tgId, 'doc', cap))) return overLimit();
   // Umumiy kunlik chegara (sayt bilan bitta hisob) odamning o'z limiti emas: obuna taklif qilinmaydi
-  if (!(await budget(tgId, 'analyze'))) return finish(TEXT[lang].busy);
+  if (!(await budget(tgId, 'analyze', 1, pro))) return finish(TEXT[lang].busy);
   await send(TEXT[lang].reading);
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
 

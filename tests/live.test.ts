@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeGrant, computeRefund, QUOTA } from '../src/server/voice-quota';
 import { buildLiveSetup } from '../src/server/live';
-import { LiveSession, base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat, type LiveHandlers } from '../src/voice/live';
+import { LiveSession, base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat, resetLiveStarts, type LiveHandlers } from '../src/voice/live';
 import { speak, startRecording, stopSpeaking } from '../src/voice/voice';
 import { useAgent } from '../src/agent/useAgent';
 
@@ -159,6 +159,7 @@ const fresh = () => ({
   /** navigator.permissions: 'granted' — mikrofon va token birga so'raladi; boshqasi — avval mikrofon */
   micPermission: 'granted',
   token: (): Promise<Response> => Promise.resolve(grant('sid-1')),
+  stt: (): Promise<Response> => Promise.resolve(reply(200, { text: 'Ishdan bo\'shatishdi' })),
   ttsAudio: (): Promise<Response> => Promise.resolve(reply(200)),
 });
 const env = fresh();
@@ -223,7 +224,7 @@ function fakeBrowser() {
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     const path = String(url).split('?')[0];
     if (path === '/api/live') return env.token();
-    if (path === '/api/stt') return Promise.resolve(reply(200, { text: 'Ishdan bo\'shatishdi' }));
+    if (path === '/api/stt') return env.stt();
     if (path === '/api/agent') return Promise.resolve(reply(200, { reply: 'Tushunarli.', actions: [] }));
     if (path === '/api/tts') return env.ttsAudio();
     return Promise.reject(new Error(`kutilmagan so'rov: ${path} ${String(init?.method)}`));
@@ -234,6 +235,7 @@ describe('brauzerdagi ovoz holati', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
     fakeBrowser();
+    resetLiveStarts(); // oldingi sinovdagi suhbatdan qolgan «kutish» bu sinovga o'tmaydi
   });
   afterEach(() => {
     stopSpeaking();
@@ -257,6 +259,7 @@ describe('brauzerdagi ovoz holati', () => {
       env.token = () => token.promise;
       const { log, live } = watch();
       const result = outcome(live.start());
+      await tick(); // token so'rovi yuborildi, javobi hali yo'q
       live.stop('user');
       expect(await result).toBe('cancelled');
       expect(env.beacons).toEqual([]); // suhbat raqami hali noma'lum
@@ -268,6 +271,57 @@ describe('brauzerdagi ovoz holati', () => {
       expect(env.sockets).toHaveLength(0); // Gemini'ga umuman ulanilmadi
       expect(env.contexts.every((c) => c.state === 'closed')).toBe(true);
       expect(log).toEqual(['connecting', 'end:user']);
+    });
+    it("so'rov yuborilmasidan to'xtatilgan boshlash serverdan vaqt band qilmaydi: token umuman so'ralmaydi", async () => {
+      let asked = 0;
+      env.token = () => (asked++, Promise.resolve(grant('sid-1')));
+      const { live } = watch();
+      const result = outcome(live.start());
+      live.stop('user'); // sfera ketma-ket ikki marta bosildi
+      expect(await result).toBe('cancelled');
+      await tick();
+      expect([asked, env.beacons.length]).toEqual([0, 0]);
+    });
+    it("hozirgina tugagan suhbatdan keyin: yangi boshlash «end» yetib borishini kutadi; baribir «vaqt tugadi» kelsa — bir marta qayta so'raydi", async () => {
+      const first = watch();
+      const a = outcome(first.live.start());
+      await tick();
+      await connectGemini();
+      expect(await a).toBe('ok');
+      first.live.stop('user');
+      expect(env.beacons).toEqual([ended('sid-1')]);
+      // Server «end»ni hali ishlamagan: birinchi javob — «vaqt tugadi» (402), ikkinchisi — odatdagi ruxsat
+      env.sockets = [];
+      const replies = [reply(402, { error: 'limit', tier: 'user', left: 0 }), grant('sid-2')];
+      let asked = 0;
+      env.token = () => Promise.resolve(replies[asked++]);
+      const second = watch();
+      const b = outcome(second.live.start());
+      await tick();
+      expect(asked).toBe(0); // darhol emas: «end» serverda ishlanishi uchun qisqa kutish
+      await vi.advanceTimersByTimeAsync(700);
+      expect(asked).toBe(1);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(asked).toBe(2);
+      await tick();
+      await connectGemini();
+      expect(await b).toBe('ok'); // to'lov oynasi chiqmadi
+      second.live.stop('user');
+      // Haqiqatan tugagan vaqt: yaqinda «end» yuborilmagan bo'lsa qayta so'ralmaydi
+      await vi.advanceTimersByTimeAsync(60_000);
+      asked = 0;
+      env.token = () => (asked++, Promise.resolve(reply(402, { error: 'limit', tier: 'guest', left: 0 })));
+      const third = outcome(watch().live.start());
+      await tick();
+      expect(await third).toBe('limit');
+      expect(asked).toBe(1);
+    });
+    it("429: «bugungi boshlashlar tugadi» (starts) va «juda tez-tez» alohida — biri ertaga, ikkinchisi bir necha daqiqadan keyin ochiladi", async () => {
+      env.token = () => Promise.resolve(reply(429, { error: 'starts' }));
+      expect(await outcome(watch().live.start())).toBe('daily');
+      env.token = () => Promise.resolve(reply(429, { error: "Juda ko'p so'rov yuborildi." }));
+      expect(await outcome(watch().live.start())).toBe('rate');
+      expect(env.beacons).toEqual([]);
     });
     it("mikrofonga ruxsat hali berilmagan: avval mikrofon so'raladi — rad etilsa token so'ralmaydi, vaqt band qilinmaydi", async () => {
       env.micPermission = 'prompt';
@@ -358,6 +412,7 @@ describe('brauzerdagi ovoz holati', () => {
       env.token = () => Promise.resolve(grant('sid-2'));
       const second = watch();
       void second.live.start();
+      await vi.advanceTimersByTimeAsync(700); // oldingi suhbatning «end» xabari serverga yetib borishi kutiladi
       await tick();
       await connectGemini();
       gemini().drop();
@@ -431,14 +486,22 @@ describe('brauzerdagi ovoz holati', () => {
       const { toggleVoice } = mount();
       void toggleVoice(); // 1-bosish
       expect(ui.state.status).toBe('connecting');
+      await tick(); // token so'rovi ketdi
       void toggleVoice(); // 2-bosish: bekor qilish
       await tick();
       expect(ui.state).toMatchObject({ status: 'idle', error: undefined, live: undefined });
       void toggleVoice(); // 3-bosish: yana jonli suhbat ("bosib gapirish" emas)
       await tick();
+      // Yangi so'rov hali yuborilmaydi: server birinchi boshlash uchun vaqtni band qilgan — u qaytmaguncha so'ralsa, bepul vaqti
+      // to'liq turgan odamga «vaqtingiz tugadi» oynasi chiqardi
+      expect([asked, ui.state.status]).toEqual([1, 'connecting']);
       slow.resolve(grant('sid-1')); // bekor qilingan urinishning javobi kech keldi
       await tick();
       expect(env.beacons).toEqual([ended('sid-1')]);
+      expect(asked).toBe(1);
+      await vi.advanceTimersByTimeAsync(700); // «end» serverda ishlanib ulgurishi uchun
+      await tick();
+      expect(asked).toBe(2);
       await connectGemini();
       expect(ui.state).toMatchObject({ status: 'listening', live: { left: 120 }, error: undefined }); // kech kelgan javob yangi suhbatni buzmadi
       expect([asked, env.recorders.length]).toEqual([2, 0]);
@@ -478,11 +541,66 @@ describe('brauzerdagi ovoz holati', () => {
       env.sockets = [];
       env.token = () => Promise.resolve(grant('sid-2'));
       void toggleVoice();
+      await vi.advanceTimersByTimeAsync(700);
       await tick();
       fire('pagehide'); // ulanayotganda sahifa yopildi
       await tick();
       expect(ui.state).toMatchObject({ status: 'idle', error: undefined });
       expect(env.beacons.map((b) => b.sid)).toEqual(['sid-1', 'sid-2']);
+    });
+    it("jonli suhbat ulanmasa sfera bir daqiqa «bosib gapirish» bo'lib ishlaydi, keyin yana jonli suhbatga urinadi (sahifani qayta yuklash shart emas)", async () => {
+      const { toggleVoice } = await pushToTalk();
+      void toggleVoice();
+      await tick();
+      expect([ui.state.status, env.recorders.length]).toEqual(['listening', 1]); // hozircha oddiy ovozli rejim
+      void toggleVoice(); // yozuvni to'xtatish
+      await vi.advanceTimersByTimeAsync(61_000);
+      await tick();
+      env.token = () => Promise.resolve(grant('sid-9'));
+      const before = env.recorders.length;
+      Object.assign(ui.state, { status: 'idle', error: undefined });
+      void toggleVoice();
+      await tick();
+      await connectGemini();
+      expect(ui.state).toMatchObject({ status: 'listening', live: { left: 120 } });
+      expect(env.recorders.length).toBe(before);
+    });
+    it("juda tez-tez yoki bugun juda ko'p boshlangan bo'lsa ham sfera javobsiz qolmaydi: xabar chiqadi va oddiy ovozli rejim ishlaydi", async () => {
+      for (const [body, text, back] of [[{ error: "Juda ko'p so'rov" }, 'juda tez-tez boshlandi', true], [{ error: 'starts' }, 'ertaga yana ochiladi', false]] as const) {
+        env.token = () => Promise.resolve(reply(429, body));
+        const { toggleVoice } = mount();
+        await toggleVoice();
+        expect(ui.state).toMatchObject({ status: 'idle', error: expect.stringContaining(text) });
+        expect(ui.state.error).toContain('oddiy ovozli rejimda ishlaydi');
+        const recorded = env.recorders.length;
+        void toggleVoice();
+        await tick();
+        expect([ui.state.status, env.recorders.length]).toEqual(['listening', recorded + 1]); // savol yoziladi
+        void toggleVoice();
+        await vi.advanceTimersByTimeAsync(3 * 60_000);
+        await tick();
+        // Tez-tez bosilgan bo'lsa bir necha daqiqadan keyin yana jonli suhbat; kunlik chegarada — shu sahifada qaytmaydi
+        let asked = 0;
+        env.token = () => (asked++, Promise.resolve(reply(429, body)));
+        Object.assign(ui.state, { status: 'idle', error: undefined });
+        void toggleVoice();
+        await tick();
+        expect(asked).toBe(back ? 1 : 0);
+        if (!back) void toggleVoice(); // kunlik chegarada yana yozuv boshlangan: to'xtatiladi
+        await tick();
+      }
+    });
+    it("Telegram oynasi yig'ilsa (sahifa «ko'rinadigan» bo'lib qolsa ham) jonli suhbat tugaydi va vaqt qaytadi", async () => {
+      const { toggleVoice } = mount();
+      void toggleVoice();
+      await tick();
+      fire('davo:deactivated'); // hali ulanayotgan suhbat to'xtatilmaydi
+      expect(ui.state.status).toBe('connecting');
+      await connectGemini();
+      expect(ui.state.status).toBe('listening');
+      fire('davo:deactivated');
+      expect(ui.state).toMatchObject({ status: 'idle', error: undefined, live: undefined });
+      expect(env.beacons).toEqual([ended('sid-1')]);
     });
     it("bosib gapirish: ovoz eshitilmasa ekran «Tinglayapman»da qotmaydi — xabar chiqadi va sfera yana ishlaydi", async () => {
       const { toggleVoice } = await pushToTalk();
@@ -494,6 +612,28 @@ describe('brauzerdagi ovoz holati', () => {
       void toggleVoice();
       await tick();
       expect([ui.state.status, env.recorders.length]).toEqual(['listening', 2]);
+    });
+    it("bosib gapirish: kunlik (yoki «kirmaganlar») chegarasi tugagan bo'lsa serverning o'z matni chiqadi — «bir necha daqiqadan keyin» emas", async () => {
+      const { toggleVoice } = await pushToTalk();
+      env.stt = () => Promise.resolve(reply(429, { error: 'daily', message: "Bugun bu xizmatdan juda ko'p foydalanildi va kunlik chegara tugadi. Ertaga yana ishlaydi." }));
+      void toggleVoice();
+      await tick();
+      env.micLevel = 190;
+      await vi.advanceTimersByTimeAsync(400);
+      env.micLevel = 128;
+      await vi.advanceTimersByTimeAsync(2000);
+      await tick();
+      expect(ui.state).toMatchObject({ status: 'idle', error: "Bugun bu xizmatdan juda ko'p foydalanildi va kunlik chegara tugadi. Ertaga yana ishlaydi." });
+      // Oddiy tezlik chegarasi — avvalgi matn
+      env.stt = () => Promise.resolve(reply(429, { error: "Juda ko'p so'rov yuborildi." }));
+      void toggleVoice();
+      await tick();
+      env.micLevel = 190;
+      await vi.advanceTimersByTimeAsync(400);
+      env.micLevel = 128;
+      await vi.advanceTimersByTimeAsync(2000);
+      await tick();
+      expect(ui.state.error).toContain('Bir necha daqiqadan keyin');
     });
     it("javob o'qilayotganda sfera bosilsa: ovoz to'xtaydi, yozuv boshlanadi va holat «tinglayapman»da qoladi", async () => {
       const { toggleVoice } = await pushToTalk();

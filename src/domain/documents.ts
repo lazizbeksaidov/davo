@@ -28,7 +28,11 @@ export interface DocTemplate {
 const B = '________';
 const s = (v: unknown, fallback = B) => (v === undefined || v === null || String(v).trim() === '' ? fallback : String(v).trim());
 const money = (v: unknown) => (v === undefined || v === '' ? B : som(Number(String(v).replace(/\D/g, ''))));
-const today = () => new Date().toLocaleDateString('ru-RU');
+/** Bugungi sana, KK.OO.YYYY — Toshkent kuni bo'yicha (UTC+5): fayl serverda yig'iladi, u yerda soat UTC — yarim tundan keyin kechagi sana chiqardi */
+const today = () => {
+  const [y, m, d] = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10).split('-');
+  return `${d}.${m}.${y}`;
+};
 /** Sana maydoni: 2026-10-31 ham, 5.3.2026 ham → KK.OO.YYYY (bot yuboradigan faylda ham rasmiy ko'rinish bir xil bo'lsin) */
 const dt = (v: unknown) => {
   const ms = parseDay(v);

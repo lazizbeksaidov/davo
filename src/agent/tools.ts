@@ -96,18 +96,24 @@ const clean = (v: unknown): CalcValues =>
  * Model sanani istalgan ko'rinishda yuboradi (05.03.2026): ekrandagi sana maydoni faqat YYYY-MM-DD ni ko'rsata oladi.
  * O'qib bo'lmagan sana bo'shatiladi — shunda u "to'ldirilgan" deb sanalmaydi va qayta so'raladi.
  * `all` — hisob uchun ekrandagi oldingi qiymatlar bilan birga; yangi o'qilmagan sana eskisini ham bo'shatadi.
+ * `asked` — kalkulyator uchun: o'qib bo'lmagan sana asl ko'rinishida qoladi, shunda u «yetishmayapti» bo'lib qayta so'raladi
+ * (bo'shatilgan ixtiyoriy sana o'rniga kalkulyator jimgina bugungi kunni olib, noto'g'ri summa chiqarardi).
  */
-function datedValues(fields: CalcField[], args: unknown, prev: CalcValues | undefined, merge: boolean): { values: CalcValues; all: CalcValues } {
+function datedValues(fields: CalcField[], args: unknown, prev: CalcValues | undefined, merge: boolean): { values: CalcValues; all: CalcValues; asked: CalcValues } {
   const raw = clean(args);
   const values = clean(withIsoDates(fields, raw));
   // O'qib bo'lmagan yangi sana aniq '' bo'lib ketadi: ekran va bot qiymatlarni {...eski, ...yangi} qilib qo'shadi —
   // sana tashlab yuborilsa, eski sana qolib, hujjat eski sana bilan "tayyor" bo'lib qolardi
   for (const f of fields) if (f.type === 'date' && f.key in raw && values[f.key] === undefined) values[f.key] = '';
-  const all = withIsoDates(fields, merge ? { ...clean(prev), ...raw } : raw);
-  return { values, all };
+  const given = merge ? { ...clean(prev), ...raw } : raw;
+  const all = withIsoDates(fields, given);
+  const asked = { ...all };
+  for (const f of fields) if (f.type === 'date' && all[f.key] === undefined && given[f.key] !== undefined) asked[f.key] = given[f.key];
+  return { values, all, asked };
 }
 
-const noted = (what: string) => (what ? `Yozib qo'ydim: ${what}.` : "Yozib qo'ydim.");
+/** Hech narsa yozilmagan bo'lsa (masalan, sana o'qilmadi) «yozib qo'ydim» deyilmaydi */
+const noted = (what: string) => (what ? `Yozib qo'ydim: ${what}. ` : '');
 const lower = (t: string) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/\.+$/, '');
 
 /**
@@ -169,11 +175,11 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
       if (id === 'tatil' && opts.pro === false)
         return { action: { type: 'open_calculator', id, values: {} }, result: { qulf: 'Bu kalkulyator faqat Davo PRO tarifida ochiladi. Hisoblama, natija yoki formula aytma.' }, say: PRO_ONLY[opts.lang ?? 'uz'], i18n: true };
       // Model faqat yangi maydonni yuborishi mumkin: hisob ekrandagi oldingi qiymatlar bilan birga qilinadi
-      const { values, all } = datedValues(calc.fields, args.values, opts.prev, opts.openId === id);
-      const r = calc.compute(all);
+      const { values, asked } = datedValues(calc.fields, args.values, opts.prev, opts.openId === id);
+      const r = calc.compute(asked);
       if ('missing' in r) {
         const labels = r.missing.map((k) => calc.fields.find((f) => f.key === k)?.label ?? k);
-        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `${noted(readBack(calc.fields, opts.prev, values))} Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
+        return { action: { type: 'open_calculator', id, values }, result: { missing: labels }, say: opts.openId === id ? `${noted(readBack(calc.fields, opts.prev, values))}Endi ayting: ${lower(labels[0])}.` : `"${calc.title}" vositasini ekranda ochdim. Hisoblash uchun ayting: ${lower(labels[0])}.` };
       }
       return {
         action: { type: 'open_calculator', id, values },
@@ -193,7 +199,7 @@ export function executeTool(name: string, args: Record<string, unknown>, opts: {
         say: !missing.length
           ? `Ariza tayyor. Ekranda tekshirib ko'ring: yuklab olishingiz yoki Telegram'ga yuborishingiz mumkin.`
           : opts.openId === id
-            ? `${noted(readBack(doc.fields, opts.prev, values))} Endi ayting: ${lower(missing[0])}.`
+            ? `${noted(readBack(doc.fields, opts.prev, values))}Endi ayting: ${lower(missing[0])}.`
             : `"${doc.title}" qoralamasini ekranda ochdim. Avval ayting: ${lower(missing[0])}.`,
       };
     }

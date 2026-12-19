@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { track } from './analytics';
+import { track, trackVisit } from './analytics';
 import { motion } from 'motion/react';
 import { ArrowLeft, Keyboard, Moon, RotateCcw, SendHorizonal, Sun, User, FileSearch } from 'lucide-react';
-import { loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
+import { inMiniApp, loginFromMiniApp, logout, refreshAccount, useAccount } from './account';
 import { LoginSheet } from './components/LoginSheet';
 import { useAgent } from './agent/useAgent';
 import { BottomNav, type Tab } from './components/BottomNav';
@@ -50,9 +50,12 @@ export default function App() {
   const [intro, setIntro] = useState(() => !isOnboarded()); // birinchi kirishda til, tanishtiruv va toifa
   const [login, setLogin] = useState<{ open: boolean; reason?: string }>({ open: false });
   useEffect(() => {
-    track('visit');
-    loginFromMiniApp().then((acc) => {
-      refreshAccount();
+    const signedIn = loginFromMiniApp();
+    // Telegram ichida tashrif kirish tugagach yuboriladi: yangi odamning tashrifi hisobi bilan sanaladi (analytics.ts, trackVisit)
+    void trackVisit(signedIn, inMiniApp());
+    signedIn.then((acc) => {
+      // Kirgan bo'lsa, obuna va advokat holatini kirishning o'zi yangilaydi (account.ts): shu yerda ikkinchi so'rov yuborilmaydi
+      if (!acc) refreshAccount();
       // Toifa kirishdan oldin tanlangan bo'lsa, hisobga endi yoziladi
       const role = getRole();
       if (acc && role) track('onboard', role);

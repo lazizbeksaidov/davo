@@ -6,6 +6,7 @@ interface WebApp {
   isVersionAtLeast?(v: string): boolean;
   requestFullscreen?(): void;
   disableVerticalSwipes?(): void;
+  onEvent?(event: string, cb: () => void): void;
   setHeaderColor?(color: string): void;
   setBackgroundColor?(color: string): void;
   setBottomBarColor?(color: string): void;
@@ -29,6 +30,13 @@ export function paintMiniApp() {
   safe(() => wa.setBackgroundColor?.(bg));
   safe(() => wa.setBottomBarColor?.(bg));
 }
+
+/**
+ * Telegram oynasi yig'ildi yoki boshqa chatga o'tildi (sahifa «ko'rinadigan» bo'lib qolsa ham). Telegram skripti ilova ochilgandan keyin
+ * yuklanadi, shuning uchun Telegram hodisasi shu yerda (skript tayyor bo'lgach) ulanadi va window'ga shu nom bilan uzatiladi:
+ * sahifa ochilishida `window.Telegram` ni qidirgan tinglovchi hech qachon ulanmay qolardi
+ */
+export const MINIAPP_DEACTIVATED = 'davo:deactivated';
 
 const goBack = () => history.back();
 let backShown = false;
@@ -71,4 +79,6 @@ export function setupMiniApp() {
   if (atLeast('7.7')) safe(() => wa.disableVerticalSwipes?.());
   paintMiniApp();
   setMiniAppBack(backWanted); // skript yuklanguncha so'ralgan holat
+  // Jonli suhbat orqa fonda davom etmasin (useAgent shu hodisani tinglaydi)
+  safe(() => wa.onEvent?.('deactivated', () => window.dispatchEvent(new Event(MINIAPP_DEACTIVATED))));
 }

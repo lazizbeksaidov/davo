@@ -6,10 +6,11 @@ import { fakeDb } from './helpers/fake-db';
 const h = vi.hoisted(() => {
   process.env.DAVO_NO_STATS = '1'; // hodisalar hech qayerga yozilmaydi
   delete process.env.FIREBASE_SERVICE_ACCOUNT;
-  return { db: null as any, budgetOk: true, speakerOn: true, geminiDown: false, calls: { budget: [] as string[], speaker: 0 }, alerts: [] as string[] };
+  return { db: null as any, budgetOk: true, speakerOn: true, geminiDown: false, healthy: true, calls: { budget: [] as string[], speaker: 0 }, alerts: [] as string[] };
 });
-// getDb va adminlarga xabar almashtiriladi: qolgan funksiyalar haqiqiy (baza ulanmagan holatda ular jim o'tadi)
-vi.mock('../src/server/store.js', async (orig) => ({ ...(await orig<typeof import('../src/server/store')>()), getDb: async () => h.db, alertAdmins: async (key: string) => void h.alerts.push(key) }));
+// getDb va adminlarga xabar almashtiriladi: qolgan funksiyalar haqiqiy (baza ulanmagan holatda ular jim o'tadi).
+// dbHealthy — store.ts uzgichining holati («baza hozirgina javob bermadi»): sinovda qo'lda boshqariladi
+vi.mock('../src/server/store.js', async (orig) => ({ ...(await orig<typeof import('../src/server/store')>()), getDb: async () => h.db, dbHealthy: () => h.healthy, alertAdmins: async (key: string) => void h.alerts.push(key) }));
 vi.mock('../src/server/ratelimit.js', async (orig) => ({
   ...(await orig<typeof import('../src/server/ratelimit')>()),
   // Haqiqiy withinBudgetAs limits.test.ts da sinalgan; bu yerda faqat kim nomidan so'ralgani. Admin hech qachon rad etilmaydi
@@ -28,6 +29,7 @@ vi.mock('../src/server/live.js', async (orig) => ({
 const V = await import('../src/server/voice-quota');
 const { POST } = await import('../api/live');
 const { makeSession } = await import('../src/server/telegram');
+const { resetLimits } = await import('../src/server/ratelimit');
 
 const Q = V.QUOTA;
 const T0 = Date.UTC(2026, 11, 19, 6); // Toshkentda 11:00
@@ -57,7 +59,7 @@ function countedDb() {
 
 beforeEach(() => {
   h.db = countedDb();
-  Object.assign(h, { budgetOk: true, speakerOn: true, geminiDown: false, calls: { budget: [], speaker: 0 }, alerts: [] });
+  Object.assign(h, { budgetOk: true, speakerOn: true, geminiDown: false, healthy: true, calls: { budget: [], speaker: 0 }, alerts: [] });
   vi.useFakeTimers();
   vi.setSystemTime(T0);
   vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('testda tarmoq yopiq'))));
@@ -350,15 +352,97 @@ describe('/api/live', () => {
     expect(h.calls).toEqual({ budget: [], speaker: 0 });
   });
 
-  it("baza javob bermasa «start» 3 soniyada 503 qaytaradi (osilib qolmaydi)", async () => {
+  it("baza javob bermasa «start» 3 soniyada 503 qaytaradi (osilib qolmaydi); band qilish osilsa — yana ko'pi bilan 1 soniya", async () => {
     const real = h.db;
     h.db = { ...real, doc: (p: string) => ({ ...real.doc(p), get: () => new Promise(() => {}) }), runTransaction: () => new Promise(() => {}) };
     const p = start({ session: makeSession(520) }, '10.1.0.10');
     await vi.advanceTimersByTimeAsync(3000);
     expect(await p).toMatchObject({ status: 503, error: 'unavailable' });
     const g = start({ uid: 'hang-guest-0001' }, '10.1.0.10'); // mehmon: hisob o'qilmaydi, lekin band qilish ham kutilmaydi
-    await vi.advanceTimersByTimeAsync(3000);
+    // 3 soniyada «ishlamayapti» deb qaror qilinadi; kechikkan band qilish shu so'rov ichida qaytarilishi uchun yana 1 soniya beriladi
+    await vi.advanceTimersByTimeAsync(4000);
     expect(await g).toMatchObject({ status: 503 });
+  });
+
+  it("band qilish 3 soniyadan keyin tugasa: 503 qaytadi va vaqt to'liq ortga qaytariladi — odam boshlanmagan suhbat uchun vaqtidan ayrilmaydi", async () => {
+    const real = h.db;
+    const sessions = () => [...real.docs].filter(([path]: [string]) => path.startsWith('voiceSessions/')).map(([, d]: [string, any]) => d.ended);
+    /** Keyingi bitta tranzaksiya (band qilish) shuncha kechikadi; qolganlari odatdagidek */
+    const slowOnce = (ms: number) => {
+      let slow = true;
+      h.db = { ...real, runTransaction: (fn: any) => (slow ? ((slow = false), new Promise((resolve, reject) => setTimeout(() => real.runTransaction(fn).then(resolve, reject), ms))) : real.runTransaction(fn)) };
+    };
+    const session = makeSession(42);
+    const head = { 'x-davo-session': session };
+    // 1) Band qilish 3,5 soniyada tugadi: javob 3 soniyada «ishlamayapti» deb qaror qilgan, lekin qaytarish tugashini (1 soniyagacha) kutadi —
+    //    javobdan keyin server muzlatiladi, shuning uchun qaytarish javob ketguncha bajarilgan bo'lishi kerak
+    slowOnce(3500);
+    let answered = false;
+    const p = start({ session }, '10.9.0.1', head).finally(() => (answered = true));
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(answered).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await p).toMatchObject({ status: 503, error: 'unavailable' });
+    expect(doc('voice/tg_42')).toMatchObject({ used: 0, starts: 0, dayIssued: 0 });
+    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 0, voiceIssued: 0 });
+    expect(sessions()).toEqual([true]);
+    // 2) Juda kech (6 soniyada) tugasa: javob 4 soniyadan uzoq kutmaydi, qaytarish esa tranzaksiya tugagach baribir bajariladi
+    slowOnce(6000);
+    const q = start({ session }, '10.9.0.1', head);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await q).toMatchObject({ status: 503, error: 'unavailable' });
+    expect(sessions()).toEqual([true]); // hali band qilinmagan
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(doc('voice/tg_42')).toMatchObject({ used: 0, starts: 0, dayIssued: 0 });
+    expect(sessions()).toEqual([true, true]);
+    // Keyingi bosish «vaqtingiz tugadi» emas — odatdagi ruxsat
+    h.db = real;
+    expect(await start({ session }, '10.9.0.1', head)).toMatchObject({ status: 200, tier: 'user', seconds: 120 });
+  });
+
+  it("admin (namoyish va mashqlar) boshlashlar soni bilan cheklanmaydi: kuniga 20 tadan ham, 10 daqiqada 12 tadan ham ko'p boshlay oladi", async () => {
+    resetLimits(); // adminlar ro'yxati keshi oldingi sinovdan qolmasin
+    await h.db.doc('config/admin').set({ tgIds: [900] });
+    const session = makeSession(900);
+    const codes: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      const r = await start({ session }, '10.9.0.2', { 'x-davo-session': session });
+      codes.push(r.status);
+      pass(1);
+      if (r.sid) await post({ action: 'end', sid: r.sid, session }, '10.9.0.2');
+    }
+    expect(codes.every((c) => c === 200), codes.join(',')).toBe(true);
+    // Adminning chegarasi — kunlik vaqti (har boshlash kamida 20 soniya): cheksiz emas
+    expect(doc(`voice/tg_900_adm_${DAY}`)).toMatchObject({ used: 30 * Q.minChargeSec, starts: 30 });
+    expect(Q.adminDaySec).toBe(3600);
+    // Oddiy hisob uchun ikkala chegara ham joyida: 10 daqiqada 12 ta
+    const user = makeSession(901);
+    const mine: number[] = [];
+    for (let i = 0; i < 14; i++) mine.push((await start({ session: user }, '10.9.0.2', { 'x-davo-session': user })).status);
+    expect(mine.slice(12)).toEqual([429, 429]);
+  });
+
+  it("bugungi boshlashlar (yoki shu hisobga bugun berilgan vaqt) tugasa: 429 va `starts` kodi — ilova «birozdan keyin» emas, «ertaga» deydi", async () => {
+    await h.db.doc('accounts/505').set({ plan: 'pro', proUntil: T0 + 30 * 86_400_000, paidTotal: 29_000 });
+    const session = makeSession(505);
+    const codes: (number | string | undefined)[] = [];
+    for (let i = 0; i < 9; i++) {
+      const r = await start({ session }, '10.9.0.3', { 'x-davo-session': session });
+      codes.push(r.status === 200 ? 200 : r.error);
+      pass(30);
+      if (r.sid) await post({ action: 'end', sid: r.sid, session }, '10.9.0.3');
+    }
+    // To'lagan obunachi: kuniga 1920 soniyalik token (8 × 240) — to'qqizinchi boshlashda kunlik chegara
+    expect(codes).toEqual([...Array(8).fill(200), 'starts']);
+    const res = await post({ action: 'start', session }, '10.9.0.3', { 'x-davo-session': session });
+    expect([res.status, await res.json()]).toEqual([429, { error: 'starts' }]);
+  });
+
+  it("baza «hozirgina javob bermadi» deb belgilangan bo'lsa ham boshlash rad etilmaydi: bitta sekin yozuv jonli suhbatni 30 soniyaga yopib qo'ymaydi", async () => {
+    h.healthy = false;
+    expect(await start({ uid: 'breaker-guest-01' }, '10.9.0.4')).toMatchObject({ status: 200, seconds: 120 });
+    const session = makeSession(43);
+    expect(await start({ session }, '10.9.0.4', { 'x-davo-session': session })).toMatchObject({ status: 200, tier: 'user' });
   });
 
   it("soxta sessiya bilan kelgan so'rov mehmon hisoblanadi va ovoz tokenini olmaydi", async () => {
