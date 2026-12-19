@@ -51,12 +51,14 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
     const d = a.data;
     const locked = lockedCount(d);
     return (
-      <div className="grid gap-5 text-left">
+      // grid-cols-1 (minmax(0,1fr)): uzun so'z yoki keng qator ustunni oynadan kengaytirib yubormaydi (aks holda har blokning o'ng cheti kesilardi)
+      <div className="grid grid-cols-1 gap-5 text-left">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-sm font-bold text-leaf">
-            <FileSearch className="size-4" aria-hidden /> {d.docType}
+          {/* Hujjat turi uzun bo'lsa ikki qatorga tushadi: burchagi yumshoq (to'liq yumaloq emas), belgi siqilmaydi */}
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-2xl bg-mint px-3 py-1 text-sm leading-snug font-bold text-leaf wrap-anywhere">
+            <FileSearch className="size-4 shrink-0" aria-hidden /> {d.docType}
           </span>
-          <p className="mt-3 text-lg leading-relaxed">{d.summary}</p>
+          <p className="mt-3 text-lg leading-relaxed wrap-anywhere">{d.summary}</p>
         </div>
 
         {d.facts.length > 0 && (
@@ -64,9 +66,10 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
             <h3 className={h3}>{L.facts}</h3>
             <dl className="divide-y divide-sand rounded-2xl border border-sand bg-field px-4">
               {d.facts.map((f) => (
-                <div key={f.label} className="flex gap-3 py-2.5">
-                  <dt className="w-2/5 shrink-0 text-muted">{f.label}</dt>
-                  <dd className="min-w-0 flex-1 font-semibold wrap-anywhere">{f.value}</dd>
+                // Telefonda yorliq qiymat ustida (kalkulyator natijasidagi kabi): yonma-yon turganda uzun yorliq («Ответственность») qiymat ustiga chiqib ketardi
+                <div key={f.label} className="py-2.5 sm:flex sm:gap-3">
+                  <dt className="text-sm text-muted wrap-anywhere sm:w-2/5 sm:shrink-0 sm:text-base">{f.label}</dt>
+                  <dd className="min-w-0 font-semibold wrap-anywhere sm:flex-1">{f.value}</dd>
                 </div>
               ))}
             </dl>
@@ -78,15 +81,17 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
             <ShieldAlert className="size-4" aria-hidden /> {L.risks}
           </h3>
           {d.risks.length === 0 && <p className="text-muted">{L.noRisks}</p>}
-          <ul className="grid gap-2.5">
+          <ul className="grid grid-cols-1 gap-2.5">
             {d.risks.map((r) => (
               <li key={r.title} className="rounded-2xl border border-sand bg-field p-4">
-                <div className="flex items-start gap-2.5">
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.8rem] font-bold ${TONE[r.level]}`}>{L.level[r.level]}</span>
-                  <p className="min-w-0 flex-1 leading-snug font-bold">{r.title}</p>
+                {/* Daraja belgisi alohida qatorda, sarlavha uning ostida to'liq enida: bir qatorda turganda sarlavha 2–3 so'zdan sinardi,
+                    uzun so'zli sarlavha esa butun natijani oynadan keng qilib yuborardi */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-[0.8rem] font-bold ${TONE[r.level]}`}>{L.level[r.level]}</span>
                   {!r.detail && d.locked && <Lock className="size-5 shrink-0 text-muted" aria-label="PRO" />}
                 </div>
-                {r.detail ? <p className="mt-2 leading-relaxed text-muted">{r.detail}</p> : d.locked ? <LockedRows n={2} /> : null}
+                <p className="mt-2 leading-snug font-bold wrap-anywhere">{r.title}</p>
+                {r.detail ? <p className="mt-2 leading-relaxed text-muted wrap-anywhere">{r.detail}</p> : d.locked ? <LockedRows n={2} /> : null}
               </li>
             ))}
           </ul>
@@ -97,7 +102,7 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
             <h3 className={h3}>{L.missing}</h3>
             <ul className="grid gap-1.5 pl-1">
               {d.missing.map((x) => (
-                <li key={x} className="flex gap-2 leading-snug">
+                <li key={x} className="flex gap-2 leading-snug wrap-anywhere">
                   <span className="mt-2 size-1.5 shrink-0 rounded-full bg-leaf" aria-hidden /> {x}
                 </li>
               ))}
@@ -110,7 +115,7 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
             <h3 className={h3}>{L.advice}</h3>
             <ol className="grid gap-2">
               {d.advice.map((x, i) => (
-                <li key={x} className="flex gap-3 rounded-2xl border border-sand bg-field p-3.5 leading-snug">
+                <li key={x} className="flex gap-3 rounded-2xl border border-sand bg-field p-3.5 leading-snug wrap-anywhere">
                   <span className="on-deep grid size-7 shrink-0 place-items-center rounded-full bg-deep text-sm font-bold">{i + 1}</span>
                   {x}
                 </li>
@@ -125,18 +130,23 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
               <Lock className="size-5 shrink-0" aria-hidden /> {L.lockedTitle}
             </p>
             <p className="mt-1.5 leading-snug">{L.lockedHint(locked)}</p>
-            <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-              <Zap className="size-5" aria-hidden /> {L.unlock} · {t("29 000 so'm")}
+            {/* Profildagi obuna tugmasi bilan bir xil tuzilish: belgi matn bilan bir qatorda oqadi, yozuv o'rtada, narx bo'linmaydi —
+                tor ekranda «29 000 so'm» butunligicha ikkinchi qatorga o'tadi (ilgari qatorlar chapga yopishib, tugma chetlariga tegib turardi) */}
+            <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep mt-4 flex min-h-13 w-full items-center justify-center rounded-2xl bg-deep px-3 py-2 text-center text-[1.05rem] leading-tight font-bold">
+              <span>
+                <Zap size={19} className="mr-2 inline-block align-[-0.18em]" aria-hidden />
+                {L.unlock} · <span className="whitespace-nowrap">{t("29 000 so'm")}</span>
+              </span>
             </a>
           </section>
         )}
 
         <div className="grid gap-2.5">
           <button type="button" onClick={() => onAsk(L.ask)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
-            <MessageCircleQuestion className="size-5" aria-hidden /> {L.ask}
+            <MessageCircleQuestion className="size-5 shrink-0" aria-hidden /> {L.ask}
           </button>
-          <button type="button" onClick={() => dispatch({ t: 'analysis', patch: { status: 'idle', data: undefined, name: undefined } })} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
-            <RotateCcw className="size-5" aria-hidden /> {L.another}
+          <button type="button" onClick={() => dispatch({ t: 'analysis', patch: { status: 'idle', data: undefined, name: undefined } })} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold">
+            <RotateCcw className="size-5 shrink-0" aria-hidden /> {L.another}
           </button>
         </div>
         <p className="text-sm leading-snug text-muted">{L.notice}</p>
@@ -175,8 +185,14 @@ export function AnalysisView({ ws, onAsk }: { ws: Workspace; onAsk(t: string): v
         <div className="grid gap-2">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} placeholder={L.pastePlaceholder} aria-label={L.pastePlaceholder} className="field w-full rounded-2xl p-4 text-base" />
           <button type="button" disabled={text.trim().length < 80} onClick={() => void analyze(dispatch, text, getLang())} className="on-deep inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold disabled:opacity-40">
-            <FileSearch className="size-5" aria-hidden /> {L.send}
+            <FileSearch className="size-5 shrink-0" aria-hidden /> {L.send}
           </button>
+          {/* Tugma nega bosilmayotgani aytiladi (tugma ostida: chiqqanda ham, yo'qolganda ham tugma joyidan siljimaydi) */}
+          {text.trim().length > 0 && text.trim().length < 80 && (
+            <p role="status" className="text-sm leading-snug text-muted">
+              {L.errors.short}
+            </p>
+          )}
         </div>
       ) : (
         <button type="button" onClick={() => setPasting(true)} className="glass inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">

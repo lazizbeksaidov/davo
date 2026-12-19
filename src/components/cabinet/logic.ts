@@ -40,6 +40,20 @@ export const tintOf = (area: string | null | undefined): string => (area && Obje
 export const initialOf = (name: string): string => ([...name.trim()][0] ?? '').toUpperCase();
 
 /**
+ * Advokat avatari uchun ikkitagacha bosh harf: ismning birinchi ikki so'zidan (reyestrda «Familiya Ism») — bitta harfda adashlar ko'p bo'lardi.
+ * So'z boshidagi belgilar (@username, «…», emoji) tashlanadi; harfi yo'q ismda birinchi belgining o'zi qoladi.
+ * Ro'yxat sahifasi ham, suhbatdagi «Advokatga ulanish» oynasi ham shuni ishlatadi: bitta advokat ikki joyda bir xil ko'rinadi
+ */
+export const initialsOf = (name: string): string => {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .map((word) => initialOf(word.replace(/^[^\p{L}\p{N}]+/u, '')))
+    .filter(Boolean);
+  return letters.slice(0, 2).join('') || initialOf(name);
+};
+
+/**
  * Ochiq ro'yxat javobi (GET /api/lawyers). null — yuklab bo'lmadi (tarmoq, server xatosi yoki tushunarsiz javob):
  * sahifa buni bo'sh ro'yxat («hali advokat yo'q») bilan adashtirmaydi. Yaroqsiz yozuvlar tashlab yuboriladi.
  */

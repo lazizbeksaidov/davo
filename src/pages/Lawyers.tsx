@@ -1,14 +1,13 @@
 // "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Telegramda yozadi.
 // Tasdiqlangan advokat shu sahifada kabinetini ko'radi: botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BriefcaseBusiness, Hourglass, MapPin, RefreshCw, Scale, Send, UserPlus, UsersRound, WifiOff } from 'lucide-react';
+import { BriefcaseBusiness, Hourglass, MapPin, RefreshCw, Scale, Send, ShieldCheck, UserPlus, UsersRound, WifiOff } from 'lucide-react';
 import { BOT_USERNAME, refreshAccount, requestLogin, useAccount } from '../account';
 import { loadDirectory } from '../components/cabinet/api';
 import { Cabinet, CabinetSkeleton } from '../components/cabinet/Cabinet';
-import { inTelegram, opensCabinet, tintOf, viewOf, type LawyersView } from '../components/cabinet/logic';
+import { initialsOf, inTelegram, opensCabinet, tintOf, viewOf, type LawyersView } from '../components/cabinet/logic';
 import { NeedForm } from '../components/cabinet/NeedForm';
 import { CABINET_TEXT, type CabinetText } from '../components/cabinet/text';
-import { RegistryMark } from '../components/cabinet/Verification';
 import { LAW_AREAS, type LawyerCard } from '../domain/lawyers';
 import { t } from '../i18n';
 import { useLang } from '../lang';
@@ -109,7 +108,8 @@ export function Lawyers() {
           <NeedForm filter={area} open={formOpen} onOpen={setFormOpen} />
 
           <h2 className="mt-1 px-1 text-sm font-semibold tracking-wider text-muted uppercase">{t("Ro'yxatdagi advokatlar")}</h2>
-          <div role="group" aria-label={t("Ro'yxatdagi advokatlar")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          {/* py: gorizontal suriladigan qator tepadan va pastdan qirqadi — klaviatura fokusi halqasi (6px) sig'ishi uchun joy; manfiy chet bilan sahifadagi oraliq avvalgidek */}
+          <div role="group" aria-label={t("Ro'yxatdagi advokatlar")} className="-mx-4 -mt-1.5 -mb-0.5 flex gap-2 overflow-x-auto px-4 py-1.5 [scrollbar-width:none]">
             <button type="button" aria-pressed={!area} onClick={() => setArea(undefined)} className={chip(!area)}>
               {t('Hammasi')}
             </button>
@@ -143,7 +143,10 @@ export function Lawyers() {
               {shown.map((l) => (
                 <li key={l.username} className={`${tintOf(l.area)} card p-3.5`}>
                   <div className="flex items-center gap-3">
-                    <span className="tint-badge grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold">{l.name.slice(0, 1).toUpperCase()}</span>
+                    {/* tint-text: bosh harflar — matn, shuning uchun rangi to'qroq (kabinetdagi yo'nalish belgisi bilan bir xil qoida, styles.css) */}
+                    <span aria-hidden className="tint-badge tint-text grid size-12 shrink-0 place-items-center rounded-full text-[1.02rem] leading-none font-bold tracking-tight">
+                      {initialsOf(l.name)}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <p className="leading-tight font-bold">
                         <span className="line-clamp-2 break-words">{l.name}</span>
@@ -158,11 +161,17 @@ export function Lawyers() {
                     </a>
                   </div>
                   {/* Reyestr belgisi va tuzilma kartochkaning to'liq enida: ism yonidagi tor ustunda belgi uch qatorga bo'linib, kartochka cho'zilib ketardi.
-                      Belgisiz advokat — eski tartibda qo'shilgan, hali tekshirilmagan */}
+                      Ro'yxatda belgi fonsiz, bitta sokin qator (kabinetdagi to'q belgi — Verification.tsx — o'zgarmagan): har kartochkada takrorlanadi, og'ir bo'lmasin.
+                      Tuzilma nomi belgi matni ostida, sig'masa oxiri qirqiladi. Belgisiz advokat — eski tartibda qo'shilgan, hali tekshirilmagan */}
                   {l.verified && (
-                    <div className="mt-2.5 border-t border-sand/70 pt-2.5">
-                      <RegistryMark label={T.mark} />
-                      {l.firm && <p className="mt-1 truncate text-[0.8rem] tracking-wide text-muted">{l.firm}</p>}
+                    <div className="mt-2.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5 border-t border-sand/70 pt-2.5">
+                      <ShieldCheck className="mt-[0.12em] size-4 text-leaf" aria-hidden />
+                      <p className="text-[0.88rem] leading-snug font-semibold text-balance text-leaf">{T.mark}</p>
+                      {l.firm && (
+                        <p className="col-start-2 truncate text-[0.8rem] leading-snug tracking-wide text-muted" title={l.firm}>
+                          {l.firm}
+                        </p>
+                      )}
                     </div>
                   )}
                 </li>

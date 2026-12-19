@@ -1,5 +1,7 @@
+// "Hujjatlar" bo'limi. Tartib: avval ishlaydigan narsalar (hujjatni tekshirish, tayyor ariza shablonlari),
+// hali ochilmagan vositalar esa eng pastda, sokin ko'rinishda — eng yaxshi joyni qulflangan kartochkalar egallamaydi.
 import { t } from '../i18n';
-import { ArrowRight, BriefcaseBusiness, ChevronRight, FileAudio, FilePenLine, FileSearch, FileText, House, Lock, PenLine, ShoppingBag, UsersRound, Wallet } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, ChevronRight, FileAudio, FilePenLine, FileSearch, FileText, House, Lock, PenLine, ShoppingBag, UsersRound, Wallet } from 'lucide-react';
 import { DOCUMENTS } from '../domain/documents';
 import type { Workspace } from '../store';
 import { useAccount } from '../account';
@@ -23,6 +25,8 @@ const LABS = [
 export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Workspace): void }) {
   const account = useAccount();
   const template = draft?.kind === 'document' ? DOCUMENTS[draft.id] : undefined;
+  /** Sinovdagi vositalar faqat adminga ochiq: boshqalarga «Tez orada» bo'limida qulf bilan ko'rinadi */
+  const locked = !account?.admin;
 
   return (
     <>
@@ -44,38 +48,29 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
           <img src={`/img/cat-${template.category}.webp`} alt="" className="w-[30%] max-w-28" />
         </button>
       )}
-      <button type="button" onClick={() => onOpen({ kind: 'analysis', id: 'analysis', values: {} })} className="card mb-4 flex w-full items-center gap-3.5 p-4 text-left transition hover:border-leaf">
-        <span className="tint-uy tint-badge grid size-14 shrink-0 place-items-center rounded-2xl">
-          <FileSearch size={28} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-lg leading-tight font-bold">
-            {t('Hujjatni tekshirish')}
-            <span className="on-gold inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-bold">
-              <Lock size={11} aria-hidden /> PRO
-            </span>
+
+      {/* PRO belgisi sarlavha ustida, tavsif esa kartochkaning to'liq enida: belgi sarlavha yonida turganda sarlavha ikki qatorga bo'linardi.
+          Ruscha sarlavha uzunroq — shuning uchun o'ng tomonda strelka sarlavha qatorida emas, belgi qatorida */}
+      <button type="button" onClick={() => onOpen({ kind: 'analysis', id: 'analysis', values: {} })} className="card block w-full p-4 text-left hover:border-leaf">
+        <span className="flex items-center gap-3">
+          <span className="tint-uy tint-badge grid size-12 shrink-0 place-items-center rounded-2xl">
+            <FileSearch size={26} aria-hidden />
           </span>
-          <span className="mt-0.5 block text-[0.92rem] leading-snug text-muted">{t('Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman')}</span>
-        </span>
-        <ChevronRight className="shrink-0 text-muted" size={20} aria-hidden />
-      </button>
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        {LABS.map(({ id, name, hint, icon: Icon, tint }) => (
-          <button key={id} type="button" onClick={() => onOpen({ kind: 'lab', id, values: {} })} className={`tint-${tint} tint-glow card relative flex flex-col items-start px-3 py-3 text-left`}>
-            <span className="tint-badge grid size-11 place-items-center rounded-xl">
-              <Icon size={22} aria-hidden />
-            </span>
-            <span className="mt-2 leading-tight font-bold">{t(name)}</span>
-            <span className="mt-1 text-[0.82rem] leading-snug text-muted">{t(hint)}</span>
-            {!account?.admin && (
-              <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-[0.7rem] font-bold">
-                <Lock size={11} aria-hidden /> {t('Tez orada')}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center justify-between gap-2">
+              <span className="on-gold inline-flex items-center gap-1 rounded-full bg-gold px-2 py-1 text-[0.8rem] leading-none font-bold tracking-wide">
+                {/* Qulf faqat obunasi yo'q odamga: obunachi va adminga to'liq tahlil ochiq (Hisoblash bo'limidagi qoida bilan bir xil) */}
+                {!account?.pro && !account?.admin && <Lock size={12} aria-hidden />} PRO
               </span>
-            )}
-          </button>
-        ))}
-      </div>
-      <h2 className="mb-2 font-display text-xl font-bold tracking-tight">{t('Yangi hujjat')}</h2>
+              <ArrowUpRight size={20} className="shrink-0 text-muted" aria-hidden />
+            </span>
+            <span className="mt-1 block text-lg leading-tight font-bold">{t('Hujjatni tekshirish')}</span>
+          </span>
+        </span>
+        <span className="mt-3 block text-[0.92rem] leading-snug text-muted">{t('Shartnoma yoki sud xatini yuklang — xavfli joylarini ko‘rsataman')}</span>
+      </button>
+
+      <h2 className="mt-6 mb-2 font-display text-xl font-bold tracking-tight">{t('Yangi hujjat')}</h2>
       <div className="card divide-y divide-sand px-3">
         {templates.map(({ id, title, category }) => {
           const Icon = labels[id]?.icon ?? FileText;
@@ -94,6 +89,26 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
             </button>
           );
         })}
+      </div>
+
+      {/* Hali ochilmagan vositalar: rangsiz belgi, qulf va uzuq chiziqli ramka — tayyor shablonlardan aniq ajralib turadi.
+          Bosilsa avvalgidek ochiladi: ichida vosita qachon chiqishi yozilgan. Adminga ular ishlaydi — oddiy ro'yxat bo'lib ko'rinadi */}
+      <h2 className="mt-6 mb-2 px-1 text-sm font-semibold tracking-wider text-muted uppercase">{locked ? t('Tez orada') : t('Sinovda')}</h2>
+      <div className={locked ? 'divide-y divide-sand rounded-3xl border border-dashed border-muted/40 bg-paper/40 px-3' : 'card divide-y divide-sand px-3'}>
+        {LABS.map(({ id, name, hint, icon: Icon, tint }) => (
+          <button key={id} type="button" onClick={() => onOpen({ kind: 'lab', id, values: {} })} className={`flex min-h-[64px] w-full items-center gap-3 py-2.5 text-left ${locked ? 'text-muted' : 'transition hover:text-leaf'}`}>
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${locked ? 'bg-sand' : `tint-${tint} tint-badge`}`}>
+              <Icon size={21} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[0.94rem] leading-tight font-semibold">{t(name)}</span>
+              <span className="mt-0.5 block text-[0.85rem] leading-snug text-muted">{t(hint)}</span>
+            </span>
+            {/* Qulf faqat rasm: ekran o'quvchi tugma nomida avvalgidek «Tez orada» so'zini eshitadi */}
+            {locked && <span className="sr-only">{t('Tez orada')}</span>}
+            {locked ? <Lock className="shrink-0" size={18} aria-hidden /> : <ChevronRight className="shrink-0 text-muted" size={19} aria-hidden />}
+          </button>
+        ))}
       </div>
     </>
   );

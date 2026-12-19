@@ -249,6 +249,16 @@ select:focus-visible {
 .field:focus {
   @apply border-leaf;
 }
+/* Namuna matni (placeholder): brauzerning standart 50% shaffofligi oq maydonda AA (4.5:1) dan o'tmaydi — ikkinchi darajali matn rangida */
+.field::placeholder {
+  color: var(--color-muted);
+}
+/* Ehtiyot chorasi: bo'sh sana maydoni ba'zi iOS Safari versiyalarida past chiqishi mumkin (ichida matn yo'q) — yonidagi maydonlar bilan
+   bir xil balandlikda tursin. Qiymat oddiy maydonning o'z balandligi (qator 1.75rem + ichki bo'shliq 1.5rem + chegara 4px):
+   Chrome'da tekshirildi — hech narsa o'zgarmaydi; iPhone'da tekshirilmagan */
+input[type='date'].field {
+  min-height: calc(3.25rem + 4px);
+}
 .field-filling {
   animation: fill-glow 1.1s ease-out;
 }
@@ -260,49 +270,8 @@ select:focus-visible {
   }
 }
 
-/* Bosh sahifa: sfera atrofidagi yumshoq nur va ingichka halqalar */
-.orb-stage {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 300px;
-  height: 300px;
-  max-width: 82vw;
-}
-@media (max-height: 830px), (max-width: 380px) {
-  .orb-stage {
-    width: 264px;
-    height: 264px;
-    zoom: 0.9;
-  }
-}
-@media (max-height: 720px) {
-  .orb-stage {
-    zoom: 0.76;
-  }
-}
-.orb-stage::before {
-  content: '';
-  position: absolute;
-  inset: -6%;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--color-leaf) 20%, transparent) 0%, color-mix(in srgb, var(--color-leaf) 8%, transparent) 45%, transparent 70%);
-}
-.orb-stage::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  --ring: color-mix(in srgb, var(--color-leaf) 22%, transparent);
-  background: radial-gradient(circle, transparent 0 110px, var(--ring) 110px 111px, transparent 111px 129px, color-mix(in srgb, var(--ring) 70%, transparent) 129px 130px, transparent 130px 148px, color-mix(in srgb, var(--ring) 40%, transparent) 148px 149px, transparent 149px);
-  pointer-events: none;
-}
-.orb-stage > * {
-  position: relative;
-  z-index: 1;
-}
-
 /* ---------- Davo sferasi (mikrofon) ----------
+   Bosh sahifadagi sahna (nur va halqalar) LiquidOrb.tsx dagi OrbStage ichida chiziladi: o'lchami bo'sh joyga qarab o'zgaradi.
    Faqat transform/opacity animatsiyalari: kompozitorda ishlaydi, React qayta chizmaydi.
    --mic (0..1) ovoz darajasi, useAgent tomonidan to'g'ridan-to'g'ri DOM'ga yoziladi. */
 .orb-wrap {
@@ -401,6 +370,11 @@ select:focus-visible {
   color: var(--tint, var(--color-leaf));
   background: color-mix(in srgb, var(--tint, var(--color-leaf)) 15%, var(--color-paper));
 }
+/* Rangli nishon ustidagi MATN uchun (belgi emas): mavzu rangi asosiy matn rangiga yaqinlashtiriladi — tusi saqlanadi,
+   kichik yozuv esa yorug' rejimda ham AA (4.5:1) dan o'tadi (sof mavzu rangi 3.3–4.5:1 berardi) */
+.tint-badge.tint-text {
+  color: color-mix(in srgb, var(--tint, var(--color-leaf)) 60%, var(--color-ink));
+}
 .tint-glow {
   background-image: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tint, var(--color-leaf)) 17%, transparent), transparent 62%);
 }
@@ -473,10 +447,11 @@ select:focus-visible {
   }
 }
 
-/* Hujjat — A4 qog'oz: ikkala rejimda ham oq qog'oz, qora matn */
+/* Hujjat — A4 qog'oz: ikkala rejimda ham oq qog'oz, qora matn.
+   Ekranda 16px: odam arizani topshirishdan oldin shu matnni o'qib tekshiradi; chop etishda avvalgi 15px qoladi (pastdagi @media print) */
 .paper {
   font-family: 'Times New Roman', Times, serif;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.55;
   color: #111;
   background: #fff;
@@ -518,6 +493,10 @@ select:focus-visible {
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
+  }
+  /* Qog'ozga chiqadigan ariza avvalgidek: ekrandagi kattalashtirish chop etishga ta'sir qilmaydi */
+  .paper {
+    font-size: 15px;
   }
 }
 

@@ -19,8 +19,10 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
   return (
     <AnimatePresence>
       {tier && (
-        <motion.div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-          <motion.div role="dialog" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur w-full max-w-md rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
+        // tg-top: oyna Telegram to'liq ekranidagi tepa panel ostidan boshlanadi
+        <motion.div className="tg-top fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+          {/* Kichik telefonda oyna ekrandan baland chiqsa, o'zining ichida suriladi: sarlavha va yopish tugmasi ekrandan tashqarida qolmaydi */}
+          <motion.div role="dialog" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
                 {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'guest' ? t('Mehmonlar uchun bepul vaqt tugadi') : tier === 'pro' ? t('Obunadagi 15 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
@@ -41,9 +43,9 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
                     onClose();
                     requestLogin(t('Kiring — yana 2 daqiqa jonli suhbat bepul.'));
                   }}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-lg font-bold text-white"
+                  className="on-deep mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 py-4 text-center text-lg leading-tight font-bold"
                 >
-                  <Send className="h-5 w-5" /> {t('Telegram orqali kirish')}
+                  <Send className="h-5 w-5 shrink-0" aria-hidden /> {t('Telegram orqali kirish')}
                 </button>
               </>
             )}
@@ -58,9 +60,10 @@ export function LimitSheet({ tier, onClose }: { tier?: Paywall; onClose(): void 
                   target="_blank"
                   rel="noreferrer"
                   onClick={interest}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-lg font-bold text-[#0b3d2e]"
+                  // Yozuv tor ekranda ikki qatorga tushadi: o'rtada, zich qatorlar bilan; belgi siqilmaydi
+                  className="on-gold mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold px-5 py-4 text-center text-lg leading-tight font-bold"
                 >
-                  <Send className="h-5 w-5" /> {t("Obunani Telegram'da yoqish")}
+                  <Send className="h-5 w-5 shrink-0" aria-hidden /> {t("Obunani Telegram'da yoqish")}
                 </a>
                 <p className="mt-3 text-sm text-muted">
                   {sent ? <><Check className="mr-1 inline h-4 w-4 text-leaf" />{t('Bot ochildi: u yerda karta raqami va keyingi qadam yozilgan.')} </> : null}

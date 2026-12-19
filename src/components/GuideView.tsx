@@ -4,6 +4,13 @@ import { loadGuide } from '../agent/guide';
 import { GUIDE_LABELS } from '../domain/guide';
 import { useStore, type Workspace } from '../store';
 
+// Bo'lim yorlig'i. Belgi tepaga tekislanadi: uzun (ruscha) yorliq ikki qatorga tushsa ham belgi birinchi qator yonida qoladi
+const LABEL = 'flex items-start gap-2 text-sm font-semibold uppercase tracking-wider';
+const LABEL_ICON = 'mt-0.5 size-4 shrink-0';
+// Qadam: raqam sarlavha bilan bir qatorda, izoh ostida butun kenglikda (raqam yonida tor ustun bo'lsa, 375px ekranda matn 2–3 so'zdan sinardi)
+const STEP = 'py-4 first:pt-0 last:pb-0';
+const STEP_NUM = 'grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums';
+
 export function GuideView({ ws }: { ws: Workspace }) {
   const [, dispatch] = useStore();
   const g = ws.guide;
@@ -13,14 +20,18 @@ export function GuideView({ ws }: { ws: Workspace }) {
   if (g.status === 'loading')
     return (
       <div aria-live="polite" aria-busy>
-        <p className="text-xl font-bold">{L.loading}…</p>
-        <p className="mt-1 text-muted">{L.loadingHint}</p>
-        <ol className="mt-5 grid gap-3">
+        <p className="text-xl leading-snug font-bold">{L.loading}…</p>
+        <p className="mt-1 leading-snug text-muted">{L.loadingHint}</p>
+        {/* Kutish chizmasi tayyor qadamlar bilan bir xil shaklda: javob kelganda sahifa sakramaydi */}
+        <ol className="mt-5 divide-y divide-sand" aria-hidden>
           {[78, 92, 64, 85].map((w, i) => (
-            <li key={i} className="flex animate-pulse items-start gap-3 rounded-2xl bg-sand/60 p-4" style={{ animationDelay: `${i * 160}ms` }}>
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-mint font-bold">{i + 1}</span>
-              <span className="mt-1 grid flex-1 gap-2">
-                <span className="h-4 rounded-full bg-sand" style={{ width: `${w}%` }} />
+            <li key={i} className={`${STEP} animate-pulse`} style={{ animationDelay: `${i * 160}ms` }}>
+              <span className="flex items-center gap-2.5">
+                <span className={`${STEP_NUM} bg-mint`}>{i + 1}</span>
+                <span className="h-4 rounded-full bg-sand" style={{ width: `${w - 30}%` }} />
+              </span>
+              <span className="mt-3 grid gap-2">
+                <span className="h-3 rounded-full bg-sand" style={{ width: `${w}%` }} />
                 <span className="h-3 rounded-full bg-sand" style={{ width: `${w - 22}%` }} />
               </span>
             </li>
@@ -32,11 +43,11 @@ export function GuideView({ ws }: { ws: Workspace }) {
   if (g.status === 'error' || !g.data)
     return (
       <div className="grid gap-4">
-        <p className="flex items-center gap-2 text-lg font-semibold text-coral">
-          <TriangleAlert className="size-5 shrink-0" aria-hidden /> {L.failed}
+        <p className="flex items-start gap-2 text-lg leading-snug font-semibold text-coral">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {L.failed}
         </p>
         <button type="button" onClick={() => loadGuide(dispatch, g.question, g.lang)} className="on-deep inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-deep px-5 font-bold">
-          <RotateCcw className="size-5" aria-hidden /> {L.retry}
+          <RotateCcw className="size-5 shrink-0" aria-hidden /> {L.retry}
         </button>
       </div>
     );
@@ -46,19 +57,20 @@ export function GuideView({ ws }: { ws: Workspace }) {
   // Qonun matniga havolalar: qidiruv manbalarida allaqachon bor manzil takrorlanmaydi
   const acts = (d.acts ?? []).filter((x) => !d.sources.some((s) => s.url === x.url));
   return (
-    <div className="grid gap-5 text-left">
-      <p className="text-lg leading-relaxed">{d.summary}</p>
+    // grid-cols-1 (minmax(0,1fr)): uzun so'z yoki havola ustunni oynadan kengaytirib yubormaydi
+    <div className="grid grid-cols-1 gap-6 text-left">
+      <p className="leading-relaxed wrap-anywhere md:text-lg">{d.summary}</p>
 
       <section>
-        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-leaf">{L.steps}</h3>
-        <ol className="grid gap-2.5">
+        <h3 className={`${LABEL} mb-3 text-leaf`}>{L.steps}</h3>
+        <ol className="divide-y divide-sand">
           {d.steps.map((s, i) => (
-            <li key={i} className="flex gap-3 rounded-2xl border border-sand bg-field p-4">
-              <span className="on-deep grid size-9 shrink-0 place-items-center rounded-full bg-deep font-bold">{i + 1}</span>
-              <div className="min-w-0">
-                <p className="text-lg leading-snug font-bold">{s.title}</p>
-                {s.detail && <p className="mt-1 leading-relaxed text-muted">{s.detail}</p>}
+            <li key={i} className={STEP}>
+              <div className="flex items-start gap-2.5">
+                <span className={`${STEP_NUM} on-deep bg-deep`}>{i + 1}</span>
+                <p className="min-w-0 flex-1 pt-0.5 text-[1.06rem] leading-snug font-bold wrap-anywhere">{s.title}</p>
               </div>
+              {s.detail && <p className="mt-2 text-[0.94rem] leading-[1.55] text-ink/85 wrap-anywhere">{s.detail}</p>}
             </li>
           ))}
         </ol>
@@ -66,35 +78,29 @@ export function GuideView({ ws }: { ws: Workspace }) {
 
       {d.documents.length > 0 && (
         <section>
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-leaf">
-            <FileText className="size-4" aria-hidden /> {L.documents}
+          <h3 className={`${LABEL} mb-2.5 text-leaf`}>
+            <FileText className={LABEL_ICON} aria-hidden /> {L.documents}
           </h3>
-          <ul className="grid gap-1.5 pl-1">
-            {d.documents.map((x) => (
-              <li key={x} className="flex gap-2 leading-snug">
-                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-leaf" aria-hidden /> {x}
-              </li>
-            ))}
-          </ul>
+          <Bullets items={d.documents} />
         </section>
       )}
 
       {(d.where || d.deadline) && (
         <section className="grid gap-2.5 sm:grid-cols-2">
           {d.where && (
-            <div className="rounded-2xl bg-mint/60 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-leaf">
-                <Landmark className="size-4" aria-hidden /> {L.where}
+            <div className="min-w-0 rounded-2xl bg-mint/60 p-4">
+              <p className={`${LABEL} text-leaf`}>
+                <Landmark className={LABEL_ICON} aria-hidden /> {L.where}
               </p>
-              <p className="mt-1 font-semibold leading-snug">{d.where}</p>
+              <p className="mt-1.5 leading-snug font-semibold wrap-anywhere">{d.where}</p>
             </div>
           )}
           {d.deadline && (
-            <div className="rounded-2xl bg-gold-soft p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider">
-                <CalendarClock className="size-4" aria-hidden /> {L.deadline}
+            <div className="min-w-0 rounded-2xl bg-gold-soft p-4">
+              <p className={LABEL}>
+                <CalendarClock className={LABEL_ICON} aria-hidden /> {L.deadline}
               </p>
-              <p className="mt-1 font-semibold leading-snug">{d.deadline}</p>
+              <p className="mt-1.5 leading-snug font-semibold wrap-anywhere">{d.deadline}</p>
             </div>
           )}
         </section>
@@ -102,21 +108,15 @@ export function GuideView({ ws }: { ws: Workspace }) {
 
       {d.basis.length > 0 && (
         <section>
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-leaf">
-            <Scale className="size-4" aria-hidden /> {L.basis}
+          <h3 className={`${LABEL} mb-2.5 text-leaf`}>
+            <Scale className={LABEL_ICON} aria-hidden /> {L.basis}
           </h3>
-          <ul className="grid gap-1.5 pl-1 text-[0.97rem]">
-            {d.basis.map((x) => (
-              <li key={x} className="flex gap-2 leading-snug">
-                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-leaf" aria-hidden /> {x}
-              </li>
-            ))}
-          </ul>
+          <Bullets items={d.basis} className="text-[0.97rem]" />
         </section>
       )}
 
       {d.conclusion && (
-        <p className="on-deep rounded-2xl bg-deep p-4 text-lg leading-snug font-semibold">
+        <p className="on-deep rounded-2xl bg-deep p-4 text-lg leading-snug font-semibold wrap-anywhere">
           {L.conclusion}: {d.conclusion}
         </p>
       )}
@@ -124,34 +124,51 @@ export function GuideView({ ws }: { ws: Workspace }) {
       <section className="rounded-2xl border border-sand p-4">
         {official && (
           <>
-            <p className="flex items-center gap-2 font-semibold text-leaf">
-              <ShieldCheck className="size-5 shrink-0" aria-hidden /> {L.checked}
+            <p className="flex items-start gap-2 leading-snug font-semibold text-leaf">
+              <ShieldCheck className="mt-0.5 size-5 shrink-0" aria-hidden /> {L.checked}
             </p>
             <SourceLinks items={d.sources} />
           </>
         )}
         {acts.length > 0 && (
           <>
-            <p className={`flex items-center gap-2 font-semibold ${official ? 'mt-3' : ''}`}>
-              <BookOpenText className="size-5 shrink-0 text-leaf" aria-hidden /> {L.acts}
+            <p className={`flex items-start gap-2 leading-snug font-semibold ${official ? 'mt-3 border-t border-sand pt-3' : ''}`}>
+              <BookOpenText className="mt-0.5 size-5 shrink-0 text-leaf" aria-hidden /> {L.acts}
             </p>
             <SourceLinks items={acts} />
           </>
         )}
-        <p className={`${official || acts.length ? 'mt-2 ' : ''}text-sm leading-snug text-muted`}>{L.notice}</p>
+        <p className={`${official || acts.length ? 'mt-2 border-t border-sand pt-3 ' : ''}text-sm leading-snug text-muted`}>{L.notice}</p>
       </section>
     </div>
   );
 }
 
+function Bullets({ items, className = '' }: { items: string[]; className?: string }) {
+  return (
+    <ul className={`grid gap-2 ${className}`}>
+      {items.map((x) => (
+        <li key={x} className="flex gap-2.5 leading-snug wrap-anywhere">
+          <span className="mt-[0.5em] size-1.5 shrink-0 rounded-full bg-leaf" aria-hidden />
+          <span className="min-w-0">{x}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SourceLinks({ items }: { items: { title: string; url: string }[] }) {
   return (
-    <ul className="mt-2 grid gap-1">
+    <ul className="mt-1 grid">
       {items.map((s) => (
-        <li key={s.url}>
-          <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-2 font-semibold underline decoration-sand underline-offset-4 hover:decoration-leaf">
-            <ExternalLink className="size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 leading-snug">{s.title}</span>
+        <li key={s.url} className="min-w-0">
+          {/* Butun qator bosiladi (kamida 44px): faqat matnning o'zi emas. Nom bir necha qatorga tushsa, belgi birinchi qator yonida qoladi */}
+          <a href={s.url} target="_blank" rel="noreferrer" className="group flex min-h-11 items-center py-1.5 font-semibold">
+            <span className="flex min-w-0 items-start gap-2">
+              {/* mx-0.5: belgi yuqoridagi yorliq belgisi (size-5) bilan bir ustunda, matnlar bir chiziqda boshlanadi */}
+              <ExternalLink className="mx-0.5 mt-[0.2em] size-4 shrink-0 text-leaf" aria-hidden />
+              <span className="min-w-0 leading-snug underline decoration-leaf/40 underline-offset-4 wrap-anywhere group-hover:decoration-leaf">{s.title}</span>
+            </span>
           </a>
         </li>
       ))}

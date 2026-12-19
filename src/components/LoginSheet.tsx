@@ -141,12 +141,13 @@ export function LoginSheet({ open, reason, onClose }: { open: boolean; reason?: 
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+        // tg-top: oyna Telegram to'liq ekranidagi tepa panel ostidan boshlanadi (yopish tugmasi uning ortida qolmaydi)
+        <motion.div className="tg-top fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
             role="dialog"
             aria-label={t('Kirish')}
             // Kichik telefonda oyna ekrandan baland bo'lib ketsa, o'zining ichida suriladi (tugma ekrandan tashqarida qolmaydi)
-            className="glass glass-blur max-h-dvh w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]"
+            className="glass glass-blur max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]"
             initial={{ y: 60 }}
             animate={{ y: 0 }}
             exit={{ y: 60 }}

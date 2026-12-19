@@ -13,6 +13,15 @@ import { api, track } from '../analytics';
 const BLANK = '________';
 /** Yuklab olish boshlangach fayl manzili shuncha vaqtdan keyin bekor qilinadi (darhol emas: iOS Safari saqlashni odam tasdiqlagach boshlaydi) */
 const REVOKE_AFTER_MS = 60_000;
+/**
+ * Yuborish natijasi (yuborildi, botni ishga tushiring, xato) tugmalar ostida chiqadi va pastki yozish paneli ortida qolib ketishi mumkin:
+ * xabar paydo bo'lganda ko'rinadigan joyga suriladi. Funksiya komponentdan tashqarida — har qayta chizishda emas, xabar chiqqanda bir marta ishlaydi
+ */
+const reveal = (el: HTMLElement | null) => {
+  el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+/** Xabar yozish panelidan balandroqda to'xtashi uchun pastdan qoldiriladigan joy (scrollIntoView shuni hisobga oladi) */
+const NOTE = 'scroll-mb-44 rounded-2xl px-4 py-3';
 
 /** Telegram ichidagi holat matnlari: u yerda asosiy tugma faylni chatga yuboradi */
 const TG_TEXT: Record<Lang, { again: string; sent: string; failed: string; many: string }> = {
@@ -99,10 +108,12 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
   const sendLabel = tgState === 'sending' ? t('Yuborilmoqda…') : tgState === 'sent' ? t('Yuborildi ✓') : inTelegram && failed ? T.again : t("Telegram'ga yuborish");
 
   return (
-    <div className="grid gap-5">
-      {/* Avval qog'oz ko'rinishi; to'ldirish — pastda */}
-      <div className="flex items-center gap-3 rounded-2xl bg-sand/50 px-4 py-3 print:hidden">
-        <p className="flex-1 text-base leading-snug font-semibold">{missing.length ? t(`Yana ${missing.length} ta ma'lumot kerak`) : t("Barcha ma'lumotlar to'ldirildi")}</p>
+    // grid-cols-1 (minmax(0,1fr)): keng qator yoki uzun yorliq ustunni oynadan kengaytirib yubormaydi (320px ekranda hujjatning o'ng cheti kesilardi)
+    <div className="grid grid-cols-1 gap-5">
+      {/* Avval qog'oz ko'rinishi; to'ldirish — pastda.
+          Tor ekranda yozuv bir qatorda, tugma uning ostida: yonma-yon turganda yozuv uch qatorga siqilardi; keng ekranda avvalgidek bir qator */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-sand/50 px-4 py-3 print:hidden">
+        <p className="min-w-[10rem] flex-1 text-base leading-snug font-semibold text-balance">{missing.length ? t(`Yana ${missing.length} ta ma'lumot kerak`) : t("Barcha ma'lumotlar to'ldirildi")}</p>
         {missing.length > 0 && (
           <button type="button" onClick={() => fillRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="on-deep inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-deep px-4 text-[0.95rem] font-bold">
             {t("To'ldirish")} <ArrowDown className="h-4 w-4" aria-hidden />
@@ -118,7 +129,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
             </div>
           ))}
         </div>
-        {missing.length > 0 && <p className="mt-4 text-center text-[13px] font-bold uppercase tracking-[0.3em] text-[#b23c27] print:hidden">{t("Qoralama — to'ldirilmagan")}</p>}
+        {missing.length > 0 && <p className="mt-4 text-center text-[14px] font-bold uppercase tracking-[0.3em] text-[#b23c27] print:hidden">{t("Qoralama — to'ldirilmagan")}</p>}
         <h3 className="mt-8 text-center font-bold tracking-wide">{body.title}</h3>
         {body.subtitle && <p className="text-center">{body.subtitle}</p>}
         <div className="mt-5 space-y-3 text-left sm:text-justify">
@@ -173,7 +184,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
           </button>
         )}
         {open && (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {doc.fields.map((f) => (
               <Field key={f.key} f={f} value={values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
             ))}
@@ -223,14 +234,15 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
       </div>
       {/* Telegram ichida fayl chatga tushadi, ilova esa chatni yopib turadi: qayerdan topishi aytiladi */}
       {inTelegram && tgState === 'sent' && (
-        <p role="status" className="rounded-2xl bg-mint px-4 py-3 text-lg">
+        <p role="status" ref={reveal} className={`${NOTE} bg-mint text-lg`}>
           {T.sent}
         </p>
       )}
       {tgState === 'need_start' && (
-        <p className="rounded-2xl bg-gold-soft px-4 py-3 text-lg">
+        <p role="status" ref={reveal} className={`${NOTE} bg-gold-soft text-lg`}>
           {t('Bot sizga yoza olishi uchun avval uni ishga tushiring:')}{' '}
-          <a className="font-bold underline" href={`https://t.me/${BOT_USERNAME}?start=doc`} target="_blank" rel="noreferrer">
+          {/* py va manfiy chet: havolaning bosiladigan joyi 44px dan baland, matn qatori esa joyidan siljimaydi */}
+          <a className="-my-1.5 inline-block py-1.5 font-bold underline" href={`https://t.me/${BOT_USERNAME}?start=doc`} target="_blank" rel="noreferrer">
             @{BOT_USERNAME} → Start
           </a>
           {t(', keyin tugmani qayta bosing.')}
@@ -238,7 +250,7 @@ export function DocumentView({ ws, onChange, onAsk, onVoice }: { ws: Workspace; 
       )}
       {/* Telegram ichida «yuklab oling» deb bo'lmaydi (u yerda yuklanmaydi): sababi aytiladi, asosiy tugma esa qayta yuboradi */}
       {failed && (
-        <p role="alert" className="rounded-2xl bg-coral/10 px-4 py-3 text-coral">
+        <p role="alert" ref={reveal} className={`${NOTE} bg-coral/10 text-coral`}>
           {inTelegram ? (tgState === 'many' ? T.many : T.failed) : t("Yuborib bo'lmadi. Hozircha Word faylni yuklab oling.")}
         </p>
       )}

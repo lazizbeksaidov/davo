@@ -206,7 +206,7 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
               <EyeOff className="size-3.5" aria-hidden /> {T.cab.hiddenPill}
             </span>
           ) : (
-            <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-mint px-2.5 text-xs leading-none font-bold text-ink">
+            <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-mint px-2.5 text-[0.85rem] leading-none font-bold text-ink">
               <BadgeCheck className="size-3.5 text-leaf" aria-hidden /> {T.cab.listed}
             </span>
           )}

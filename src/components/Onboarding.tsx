@@ -125,7 +125,8 @@ function Choice({ active, onSelect, code, role, lang }: {
       <span className="min-w-0 flex-1">
         {'hint' in label ? (
           <>
-            <span className="block text-[19px] leading-tight font-extrabold tracking-tight">{label.title}</span>
+            {/* 360px dan tor ekranda sarlavha biroz kichrayadi: ruscha «Предприниматель» o'ngdagi doirachaga kirib ketmaydi */}
+            <span className="block text-[clamp(16.5px,5.3vw,19px)] leading-tight font-extrabold tracking-tight">{label.title}</span>
             <span className={`mt-1 block text-[15px] leading-snug text-balance ${active ? 'opacity-90' : 'text-muted'}`}>{label.hint}</span>
           </>
         ) : (
@@ -238,7 +239,8 @@ export function Onboarding({ initialRole, onDone }: { initialRole?: Role; onDone
                 </div>
                 <p className="mt-5 text-[14px] leading-[1.5] text-balance text-muted">
                   {T.consent}{' '}
-                  <a href="/shartlar" target="_blank" rel="noreferrer" className="font-semibold text-leaf underline underline-offset-2">
+                  {/* py va manfiy chet: havolaning bosiladigan joyi 44px dan baland, matn qatorlari esa joyidan siljimaydi */}
+                  <a href="/shartlar" target="_blank" rel="noreferrer" className="-my-3 inline-block py-3 font-semibold text-leaf underline underline-offset-2">
                     {TERMS_LINK[lang]}
                   </a>
                 </p>

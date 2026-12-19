@@ -8,7 +8,8 @@ import type { CabinetLead } from '../../server/leads';
 import { contactLink, noteText, tintOf, type LeadNote } from './logic';
 import type { CabinetText } from './text';
 
-const pill = 'inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs leading-none font-bold';
+// Holat belgisi yo'nalish belgisi bilan bir xil balandlikda (qator tekis turadi), yozuvi 14px dan kichik emas
+const pill = 'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[0.85rem] leading-none font-bold';
 
 export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hint, note, onTake }: {
   lead: CabinetLead;
@@ -36,7 +37,8 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hi
   return (
     <li className="card min-w-0 p-4">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className={`${tintOf(lead.area)} tint-badge inline-flex min-h-8 max-w-full items-center rounded-full px-3 py-1 text-[0.85rem] leading-tight font-bold`}>{area}</span>
+        {/* tint-text: yo'nalish nomi — matn, shuning uchun rangi to'qroq (styles.css): och rangli nishonda ham bemalol o'qiladi */}
+        <span className={`${tintOf(lead.area)} tint-badge tint-text inline-flex min-h-8 max-w-full items-center rounded-full px-3 py-1 text-[0.85rem] leading-tight font-bold`}>{area}</span>
         {lead.state === 'new' && (
           <span className={`${pill} bg-leaf text-cream`}>
             <span aria-hidden className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" /> {T.state.new}
@@ -99,7 +101,7 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hi
               <CircleCheck className="mt-0.5 size-[1.1rem] shrink-0 text-leaf" aria-hidden /> {T.accepted}
             </p>
           )}
-          <p className="text-xs font-bold tracking-wider text-leaf uppercase">{T.client}</p>
+          <p className="text-[0.85rem] font-bold tracking-wider text-leaf uppercase">{T.client}</p>
           {lead.client ? (
             <>
               <p className="mt-1 flex items-start gap-2 text-lg leading-tight font-bold">

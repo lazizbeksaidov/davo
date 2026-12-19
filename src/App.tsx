@@ -8,11 +8,11 @@ import { useAgent } from './agent/useAgent';
 import { BottomNav, type Tab } from './components/BottomNav';
 import { Calculators } from './pages/Calculators';
 import { Documents } from './pages/Documents';
-import { Profile } from './pages/Profile';
+import { Profile, PROFILE_TEXT } from './pages/Profile';
 import { Chat } from './components/Chat';
 import { Dock } from './components/Dock';
 import { LimitSheet } from './components/LimitSheet';
-import { LiquidOrb, clock, statusHint, statusLabel } from './components/LiquidOrb';
+import { LiquidOrb, OrbStage, clock, statusHint, statusLabel } from './components/LiquidOrb';
 import { WorkspacePanel } from './components/Workspace';
 import type { Workspace } from './store';
 import { toggleTheme, useTheme } from './theme';
@@ -21,7 +21,15 @@ import { Onboarding } from './components/Onboarding';
 import { getRole, isOnboarded, saveRole } from './role';
 import { setMiniAppBack } from './miniapp';
 import { Lawyers } from './pages/Lawyers';
+import { initialOf } from './components/cabinet/logic';
 import { t } from './i18n';
+
+// Bosh sahifa bir ekranga sig'ishi kerak, shuning uchun past ekranda zichlashadi va bo'shagan joy sferaga qoladi:
+// 760px dan pastda oraliqlar torayadi, 660px dan pastda "Masalan:" yorlig'i ham tushib qoladi. Telegram ichida chegaralar 110px
+// yuqori (870 va 770): uning tepa va pastki panellari shuncha joy oladi, ekran balandligi esa o'zgarmaydi.
+// ROW_H — yozish maydoni va ikki tugma qatorining balandligi (bir xil: almashganda ekran siljimaydi).
+const ROW_H = 'min-h-[3rem] [@media(min-height:760px)]:min-h-[3.6rem] [.in-telegram_&]:[@media(max-height:869px)]:min-h-[3rem]';
+const SIDE_BTN = `glass glass-blur inline-flex items-center justify-center gap-1.5 rounded-2xl px-2.5 text-[17px] leading-tight font-bold ${ROW_H}`;
 
 function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -74,11 +82,14 @@ export default function App() {
     track(ws.kind === 'service' ? 'service_open' : 'tool_open', ws.id);
     dispatch({ t: 'open', ws });
   };
-  const submitDraft = () => {
-    if (!draft.trim()) return;
-    send(draft);
+  // Yozilgan savol ham, bosilgan namuna ham shu bitta yo'ldan ketadi: chegaralar, kirish taklifi va statistika bir xil
+  const ask = (text: string) => {
+    send(text);
     setDraft('');
     setTyping(false);
+  };
+  const submitDraft = () => {
+    if (draft.trim()) ask(draft);
   };
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -135,7 +146,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Telefonda vosita ochilganda ekran tepasiga qaytamiz (natija ko'rinsin); javob esa pastdagi tasmada turadi
+  // Telefonda vosita ochilganda ekran tepasiga qaytamiz (natija ko'rinsin); javob pastdagi tasmada bir necha soniya ko'rinib, o'zi yo'qoladi
   const chatRef = useRef<HTMLElement>(null);
   const wsKey = state.workspace ? `${state.workspace.kind}:${state.workspace.id}` : '';
   useEffect(() => {
@@ -147,7 +158,8 @@ export default function App() {
   const plainBtn = 'grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:bg-sand/70';
 
   return (
-    <div className="grain flex min-h-dvh flex-col">
+    // Ovoz paytida pastki menyu ko'rinmaydi va bosilmaydi, lekin joyi saqlanadi: sfera bosilganda ekran sakramaydi
+    <div className={`grain flex min-h-dvh flex-col ${voiceActive ? '[&>nav]:invisible' : ''}`}>
       <div className="aurora" aria-hidden>
         <span className="a1" />
         <span className="a2" />
@@ -183,8 +195,9 @@ export default function App() {
             {theme === 'dark' ? <Sun className="h-[22px] w-[22px]" /> : <Moon className="h-[22px] w-[22px]" />}
           </button>
           {account ? (
-            <button type="button" onClick={signOut} title={`${account.name} — chiqish`} aria-label={t('Hisob')} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold on-deep">
-              {account.name.slice(0, 1).toUpperCase()}
+            <button type="button" onClick={signOut} title={`${account.name} — ${PROFILE_TEXT[lang].logout}`} aria-label={t('Hisob')} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-deep-2 to-deep font-bold on-deep">
+              {/* Bosh harf butun belgi bo'yicha olinadi (Profildagi kabi): emoji bilan boshlangan ism yarmidan kesilib, buzuq belgi chiqmaydi */}
+              {initialOf(account.name)}
               {account.pro && <span className="absolute -bottom-1 -right-1 rounded-full bg-gold px-1 py-0.5 text-[9px] font-bold leading-none on-gold">PRO</span>}
             </button>
           ) : (
@@ -206,27 +219,55 @@ export default function App() {
 
       {!session && showHome && (
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center px-5 pb-1 text-center">
-          <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-[clamp(4px,calc(12dvh-80px),40px)] font-display text-[clamp(2rem,10.7vw,2.6rem)] font-bold leading-[1.08] tracking-tight">
+          {/* Sarlavha ekran eniga ham, balandligiga ham qaraydi: past ekranda biroz kichrayib, sferaga joy beradi */}
+          <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-[clamp(4px,calc(12dvh-80px),40px)] font-display text-[clamp(2rem,min(10.7vw,5.4dvh),2.6rem)] font-bold leading-[1.08] tracking-tight">
             {T.head1}
             <br />
             <span className="text-leaf">{T.head2}</span>
           </motion.h1>
 
-          <div className="orb-stage my-auto">
+          <OrbStage>
             <LiquidOrb status={state.status} live={!!state.live} onClick={toggleVoice} />
-          </div>
+          </OrbStage>
 
-          <div aria-live="polite" className="mt-1 min-h-[4rem]">
+          {/* Ovoz paytida blok balandligi qotiriladi: uzun izohning ikkinchi qatori pastdagi (shu payt ko'rinmaydigan) namunalar o'rniga tushadi, sfera qimirlamaydi */}
+          <div aria-live="polite" className={`mt-1 ${voiceActive && !state.error ? 'h-[3.75rem]' : 'min-h-[3.75rem]'}`}>
             <p className="text-2xl font-bold tracking-tight">{state.status === 'idle' ? T.tap : statusLabel(state.status)}</p>
             {/* Qolgan vaqt faqat obunachiga ko'rinadi (u o'z daqiqalarini boshqaradi); bepul suhbatda sanoq yo'q — tugagach taklif chiqadi */}
             <p className={`mt-1 text-base ${showClock && state.live && state.live.left <= 20 ? 'font-bold text-coral' : 'text-muted'}`}>
               {state.live ? `${showClock ? `${clock(state.live.left)} ${T.left} · ` : ''}${statusHint(state.status, true)}` : state.status === 'idle' ? T.free : statusHint(state.status)}
             </p>
           </div>
-          {state.error && <p className="mb-3 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
+          {state.error && <p className="mt-1.5 rounded-2xl bg-coral/10 px-4 py-2 text-coral">{state.error}</p>}
+
+          {/* Namuna savollar: bitta qator, sig'masa yon tomonga suriladi. Qator ustundan keng — ekran chetidan chetigacha (w-screen),
+              keng ekranda esa sig'adi va o'rtada turadi. Faqat tinch holatda bosiladi; ovoz paytida ko'rinmaydi, lekin joyi saqlanadi — ekran sakramaydi */}
+          <div role="group" aria-label={T.eg} className={`mt-2 w-screen max-w-[54rem] shrink-0 ${voiceActive ? 'invisible' : ''}`}>
+            {/* Xato matni chiqqanda joy tor: yorliq vaqtincha tushib qoladi, namunalarning o'zi qoladi */}
+            {!state.error && (
+              <p aria-hidden className="mb-1 hidden px-5 text-left text-[14px] leading-4 font-semibold text-muted [@media(min-height:660px)_and_(max-width:639px)]:block [.in-telegram_&]:[@media(max-height:769px)]:hidden">
+                {T.eg}
+              </p>
+            )}
+            {/* py/-my: fokus halqasi qirqilmasin. Chetdagi bo'shliq ichki qatorda: oxirgi tugma ham ekran chetiga yopishmaydi */}
+            <div className="-my-2 flex scroll-px-5 overflow-x-auto overscroll-x-contain py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="mx-auto flex w-max shrink-0 items-center gap-2 px-5">
+                {/* Keng ekranda yorliq qatorning o'zida: balandlik olmaydi */}
+                <span aria-hidden className="hidden text-[15px] font-semibold text-muted sm:inline">
+                  {T.eg}
+                </span>
+                {T.examples.map((q) => (
+                  // onMouseDown: yozish maydoni ochiq bo'lsa fokus yo'qolib, qator o'rnidan siljib ketmasin
+                  <button key={q} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => ask(q)} className="press inline-flex min-h-[46px] shrink-0 items-center rounded-full border border-leaf/25 bg-mint/70 px-4 text-[16px] font-semibold whitespace-nowrap hover:border-leaf focus-visible:!rounded-full">
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
           {typing ? (
-            <div className="mt-2 flex w-full items-center gap-2 rounded-2xl border-2 border-leaf bg-field py-1.5 pl-4 pr-1.5">
+            <div className={`mt-2 flex w-full items-center gap-2 rounded-2xl border-2 border-leaf bg-field py-0.5 pl-4 pr-1 ${ROW_H}`}>
               <input
                 autoFocus
                 value={draft}
@@ -235,24 +276,25 @@ export default function App() {
                 onBlur={() => !draft.trim() && setTyping(false)}
                 placeholder={T.placeholder}
                 aria-label={T.placeholder}
-                className="h-12 min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted"
+                className="h-10 min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted"
               />
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label={t('Yuborish')} className="on-deep grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={submitDraft} disabled={!draft.trim()} aria-label={t('Yuborish')} className="on-deep grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-deep disabled:opacity-35">
                 <SendHorizonal className="h-5 w-5" />
               </button>
             </div>
           ) : (
-            <div className="mt-2 grid w-full grid-cols-2 gap-2.5">
-              <button type="button" onClick={() => setTyping(true)} className="glass glass-blur inline-flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl px-2 text-[1.02rem] leading-tight font-semibold">
-                <Keyboard className="h-5 w-5 shrink-0" aria-hidden /> {T.write}
+            // Ikkala tugma teng og'irlikda: sig'sa teng yarimdan, sig'masa uzun yozuvli tugma so'zi bir qatorga sig'guncha kengayadi (matn 16px dan kichraymaydi)
+            <div className="mt-2 grid w-full grid-cols-[minmax(min-content,1fr)_minmax(calc(50%-0.25rem),max-content)] gap-2">
+              <button type="button" onClick={() => setTyping(true)} className={SIDE_BTN}>
+                <Keyboard className="size-5 shrink-0 text-leaf" aria-hidden /> {T.write}
               </button>
-              <button type="button" onClick={() => open({ kind: 'analysis', id: 'analysis', values: {} })} className="glass glass-blur inline-flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl px-2 text-[1.02rem] leading-tight font-semibold">
-                <FileSearch className="h-5 w-5 shrink-0 text-(--color-t-uy)" aria-hidden /> {T.check}
+              <button type="button" onClick={() => open({ kind: 'analysis', id: 'analysis', values: {} })} className={SIDE_BTN}>
+                <FileSearch className="size-5 shrink-0 text-(--color-t-uy)" aria-hidden /> {T.check}
               </button>
             </div>
           )}
 
-          <p className="pt-3 text-center text-[14px] leading-5 text-balance text-muted">{T.disclaimer}</p>
+          <p className="pt-1 text-center text-[14px] leading-5 text-balance text-muted [@media(min-height:760px)]:pt-3 [.in-telegram_&]:[@media(max-height:869px)]:pt-1">{T.disclaimer}</p>
         </main>
       )}
 
@@ -285,10 +327,10 @@ export default function App() {
         </main>
       )}
 
-      {!session && !voiceActive && <BottomNav active={tab} onSelect={selectTab} />}
+      {!session && <BottomNav active={tab} onSelect={selectTab} />}
 
       {/* Suhbat ochilgach mikrofon va yozish maydoni pastda turadi */}
-      {session && <Dock status={state.status} live={state.live?.left} showClock={showClock} reply={mobileReply} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
+      {session && <Dock status={state.status} live={state.live?.left} showClock={showClock} reply={mobileReply} replyId={lastMsg?.id} chat={chatRef} onReplyTap={() => chatRef.current?.scrollIntoView({ behavior: 'smooth' })} onMic={toggleVoice} onSend={(t) => send(t)} />}
 
       {intro && (
         <Onboarding

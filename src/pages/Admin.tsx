@@ -259,7 +259,9 @@ export default function Admin() {
       {stats && !stats.enabled && <p className="mb-4 rounded-2xl bg-gold-soft px-4 py-3">{T.noDb}</p>}
 
       {r && (
-        <div className={`grid gap-4 transition-opacity ${loading ? 'opacity-80' : ''}`}>
+        // grid-cols-1 (minmax(0,1fr)): ichidagi keng jadval ustunni kengaytirmaydi — telefonda «Jadval ko'rinishi» ochilganda
+        // barcha kartalar ekrandan chiqib ketmaydi, jadval o'z kartasi ichida suriladi (pastdagi ikki ustunli bloklarda ham shu)
+        <div className={`grid grid-cols-1 gap-4 transition-opacity ${loading ? 'opacity-80' : ''}`}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile label={T.kpi.telegram} value={fmt(r.users.telegram)} note={`${T.todayPlus(fmt(r.users.today))} · ${T.sources(fmt(r.users.bot), fmt(r.users.miniapp), fmt(r.users.site))}`} />
             <StatTile label={T.kpi.browsers} value={fmt(r.users.browsers)} note={T.todayPlus(fmt(r.users.browsersToday))} spark={rows.map((d) => d.fresh)} />
@@ -273,7 +275,7 @@ export default function Admin() {
             <DailyColumns rows={rows} labels={T.chart} fmt={fmt} />
           </section>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section className="card overflow-x-auto p-5">
               <h2 className="mb-2 text-lg font-bold">{T.activity.title}</h2>
               <table className="w-full text-left text-[0.95rem]">
@@ -303,7 +305,7 @@ export default function Admin() {
             </section>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Facts
               title={T.lawyers.title}
               rows={[

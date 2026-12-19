@@ -23,6 +23,8 @@ export interface PaymentRow {
 }
 
 const hidden = (s: string) => (s ? `${[...s][0]}•••` : '—');
+// Ustunlar orasida joy: telefonda yonma-yon kataklar («@login» va «Bot», holat va vaqt) bir-biriga yopishib qolardi
+const TABLE = 'w-full text-left text-[0.95rem] [&_td:not(:last-child)]:pr-4 [&_th:not(:last-child)]:pr-4';
 
 export function UsersTable({ rows, total, text, present, when, fmt }: { rows: AccountRow[]; total: number; text: AdminText['users']; present: boolean; when: (t: number) => string; fmt: (n: number) => string }) {
   return (
@@ -31,7 +33,7 @@ export function UsersTable({ rows, total, text, present, when, fmt }: { rows: Ac
         {text.title} <span className="font-medium text-muted">· {fmt(total)}</span>
       </h2>
       {rows.length ? (
-        <table className="w-full min-w-[600px] text-left text-[0.95rem]">
+        <table className={`${TABLE} min-w-[600px]`}>
           <thead className="text-sm text-muted">
             <tr>
               <th className="py-1.5 font-medium">{text.name}</th>
@@ -47,8 +49,8 @@ export function UsersTable({ rows, total, text, present, when, fmt }: { rows: Ac
               <tr key={a.id} className="border-t border-sand/70">
                 <td className="py-2 font-semibold">
                   {present ? hidden(a.name) : a.name || '—'}
-                  {a.plan === 'pro' && <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-xs text-[#0b3d2e]">PRO</span>}
-                  {a.wantsPro && a.plan !== 'pro' && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs">{text.wantsPro}</span>}
+                  {a.plan === 'pro' && <span className="on-gold ml-2 rounded-full bg-gold px-2 py-0.5 text-xs whitespace-nowrap">PRO</span>}
+                  {a.wantsPro && a.plan !== 'pro' && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs whitespace-nowrap">{text.wantsPro}</span>}
                 </td>
                 <td>
                   {present ? (
@@ -84,7 +86,7 @@ export function PaymentsTable({ rows, text, present, when, fmt }: { rows: Paymen
         {text.title} <span className="font-medium text-muted">· {fmt(rows.length)}</span>
       </h2>
       {rows.length ? (
-        <table className="w-full min-w-[520px] text-left text-[0.95rem]">
+        <table className={`${TABLE} min-w-[520px]`}>
           <thead className="text-sm text-muted">
             <tr>
               <th className="py-1.5 font-medium">{text.id}</th>

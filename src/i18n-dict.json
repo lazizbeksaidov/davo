@@ -811,6 +811,10 @@
   "Время голосового чата",
   "Live chat time"
  ],
+ "Jonli suhbatda qolgan vaqt": [
+  "Оставшееся время живого разговора",
+  "Time left in the live conversation"
+ ],
  "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring.": [
   "Слишком много запросов. Повторите попытку через несколько минут.",
   "Too many requests. Please try again in a few minutes."

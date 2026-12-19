@@ -15,7 +15,8 @@ export type Tab = (typeof tabs)[number]['id'];
 export function BottomNav({ active, onSelect }: { active: Tab; onSelect(tab: Tab): void }) {
   const T = UI[useLang()];
   return (
-    <nav aria-label="Asosiy menyu" className="sticky bottom-0 z-30 mx-auto w-full max-w-md safe-bottom px-3 pt-2">
+    // Nomsiz: sahifadagi yagona navigatsiya — ekran o'quvchi uni o'z tilida «navigatsiya» deb o'qiydi (o'zbekcha nom rus va ingliz tilida ham o'zbekcha o'qilardi)
+    <nav className="sticky bottom-0 z-30 mx-auto w-full max-w-md safe-bottom px-3 pt-2">
       <div className="glass glass-blur grid grid-cols-5 rounded-[2rem] p-1.5">
         {tabs.map(({ id, icon: Icon, label }) => (
           <button

@@ -34,10 +34,12 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
       </button>
       <div className="mt-3 grid grid-cols-2 gap-3">
         {tools.map(({ id, title, category }) => (
-          <button key={id} type="button" onClick={() => open(id)} className={`tint-${category} tint-glow card relative flex flex-col items-start px-3 py-2.5 text-left hover:border-(--tint)`}>
+          // Tor plitkada eng uzun so'z (ruscha «задолженности») matn joyiga sig'ishi uchun: chet bo'shlig'i biroz kichik (px-2.5),
+          // nom esa 383px dan tor ekranda ozgina kichrayadi (16px dan past tushmaydi) — so'z chetdagi bo'shliqqa chiqib qolmaydi
+          <button key={id} type="button" onClick={() => open(id)} className={`tint-${category} tint-glow card relative flex flex-col items-start px-2.5 py-2.5 text-left hover:border-(--tint)`}>
             {id === 'tatil' && !account?.pro && !account?.admin ? (
-              <span className="on-gold absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-bold">
-                <Lock size={11} aria-hidden /> PRO
+              <span className="on-gold absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-gold px-1.5 py-1 text-[0.78rem] leading-none font-bold">
+                <Lock size={12} aria-hidden /> PRO
               </span>
             ) : (
               <ArrowUpRight aria-hidden size={20} className="absolute top-3 right-3 text-muted" />
@@ -51,7 +53,7 @@ export function Calculators({ onOpen }: { onOpen(ws: Workspace): void }) {
                 </span>
               )}
             </span>
-            <span className="mt-2 font-bold tracking-tight">{t(tiles[id]?.label ?? title)}</span>
+            <span className="mt-2 text-[clamp(0.9rem,4.7vw,1rem)] font-bold tracking-tight">{t(tiles[id]?.label ?? title)}</span>
             <span className="mt-1 text-[0.82rem] leading-snug text-muted">{tiles[id]?.hint && t(tiles[id].hint)}</span>
           </button>
         ))}

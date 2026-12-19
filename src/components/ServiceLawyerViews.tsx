@@ -3,13 +3,13 @@ import { LAW_AREAS, lawyerAreaOf, type LawyerCard } from '../domain/lawyers';
 import { getLang } from '../lang';
 import { t } from '../i18n';
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Landmark, Scale, Send } from 'lucide-react';
+import { Check, Copy, ExternalLink, Landmark, Scale, Send, ShieldCheck } from 'lucide-react';
 import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
 import { api, track } from '../analytics';
 import { copyText } from '../clipboard';
+import { initialsOf } from './cabinet/logic';
 import { CABINET_TEXT } from './cabinet/text';
-import { RegistryMark } from './cabinet/Verification';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -19,7 +19,7 @@ export function ServiceView({ ws }: { ws: Workspace }) {
       <div className="flex items-start gap-4 rounded-3xl bg-mint p-5">
         <Landmark className="mt-1 h-8 w-8 shrink-0 text-ink" />
         <div>
-          <p className="text-base text-ink/70">{t(s.org)}</p>
+          <p className="text-base text-muted">{t(s.org)}</p>
           <p className="text-lg">{t(s.when)}</p>
         </div>
       </div>
@@ -31,8 +31,10 @@ export function ServiceView({ ws }: { ws: Workspace }) {
           </li>
         ))}
       </ol>
-      <a href={s.url} onClick={() => track('service_open', s.id + '_link')} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl bg-deep px-6 py-5 text-xl font-bold text-white transition hover:bg-deep-2">
-        {s.url.replace(/^https:\/\//, '').replace(/\/$/, '')} — {t('saytni ochish')} <ExternalLink className="h-5 w-5" />
+      {/* Telefonda yozuv ikki qatorga tushadi: o'rtada, zich qatorlar bilan, belgi siqilmaydi. Matn va chetlar telefonda biroz kichik —
+          eng uzun manzil (ecosys.mehnat.uz) 320px ekranda ham bo'linmasdan sig'adi; keng ekranda avvalgi o'lcham */}
+      <a href={s.url} onClick={() => track('service_open', s.id + '_link')} target="_blank" rel="noreferrer" className="on-deep inline-flex items-center justify-center gap-2 rounded-2xl bg-deep px-3 py-4 text-center text-lg leading-tight font-bold wrap-anywhere transition hover:bg-deep-2 sm:px-6 sm:py-5 sm:text-xl">
+        {s.url.replace(/^https:\/\//, '').replace(/\/$/, '')} — {t('saytni ochish')} <ExternalLink className="h-5 w-5 shrink-0" aria-hidden />
       </a>
       <p className="text-center text-sm text-muted">{t('Rasmiy davlat sayti yangi oynada ochiladi.')}</p>
     </div>
@@ -68,7 +70,8 @@ export function LawyerView({ ws }: { ws: Workspace }) {
         <button
           type="button"
           onClick={() => copyText(summary).then(setCopied)}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 font-semibold"
+          // To'q yashil blok ustida odatiy (to'q) fokus halqasi ko'rinmaydi — shu tugmada halqa matn rangida (oq)
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 font-semibold focus-visible:!outline-current"
         >
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? t('Nusxalandi') : t('Nusxalash')}
         </button>
@@ -77,17 +80,27 @@ export function LawyerView({ ws }: { ws: Workspace }) {
         <div className="grid gap-2.5">
           <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{want ? t('Shu yo‘nalishdagi advokatlar') : t("Ro'yxatdagi advokatlar")}</p>
           {matched.map((l) => (
-            <a key={l.username} href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" onClick={() => track('lawyer_request', ws.id)} className="card flex items-center gap-3 p-3.5">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-mint font-bold text-leaf">{l.name.slice(0, 1).toUpperCase()}</span>
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 leading-tight font-bold break-words">{l.name}</span>
-                <span className="block text-[0.9rem] text-muted">
-                  {LAW_AREAS[l.area]?.[getLang()] ?? l.area} · {t(l.region)}
+            // Kartochka Advokatlar ro'yxatidagi bilan bir xil tuzilishda: bitta advokat ikki joyda ikki xil ko'rinmaydi
+            <a key={l.username} href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" onClick={() => track('lawyer_request', ws.id)} className="card block p-3.5">
+              <span className="flex items-center gap-3">
+                <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-mint text-[0.95rem] leading-none font-bold tracking-tight text-leaf">
+                  {initialsOf(l.name)}
                 </span>
-                {/* Belgi faqat aniq `true` bo'lsa: ro'yxat sahifasidagi bilan bir xil yozuv */}
-                {l.verified === true && <RegistryMark label={CABINET_TEXT[getLang()].mark} className="mt-1 bg-mint text-leaf" />}
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 leading-tight font-bold break-words">{l.name}</span>
+                  <span className="block text-[0.9rem] leading-snug text-muted">
+                    {LAW_AREAS[l.area]?.[getLang()] ?? l.area} · {t(l.region)}
+                  </span>
+                </span>
+                <Send className="size-5 shrink-0 text-leaf" aria-hidden />
               </span>
-              <Send className="size-5 shrink-0 text-leaf" aria-hidden />
+              {/* Reyestr belgisi kartochkaning to'liq enida, bitta sokin qator (ro'yxat sahifasidagi kabi): ism yonidagi tor ustunda
+                  u uch qatorga bo'linib, kartochka cho'zilib ketardi. Belgi faqat aniq `true` bo'lsa chiqadi */}
+              {l.verified === true && (
+                <span className="mt-2.5 flex items-start gap-1.5 border-t border-sand/70 pt-2.5 text-[0.88rem] leading-snug font-semibold text-balance text-leaf">
+                  <ShieldCheck className="mt-[0.12em] size-4 shrink-0" aria-hidden /> {CABINET_TEXT[getLang()].mark}
+                </span>
+              )}
             </a>
           ))}
           <p className="text-sm leading-snug text-muted">{t("Xulosani nusxalab, advokatga Telegram orqali yuboring. Davo advokatlar uchun kafolat bermaydi.")}</p>
@@ -98,8 +111,14 @@ export function LawyerView({ ws }: { ws: Workspace }) {
           <Send className="size-5 shrink-0" aria-hidden /> {t("Advokat kerak — so'rov qoldirish")}
         </a>
       )}
-      <a href={SERVICES.huquqiy_portal.url} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-ink px-6 py-4 text-lg font-bold">
-        {t('Bepul davlat huquqiy yordami')} <ExternalLink className="h-5 w-5" />
+      {/* Belgi matn oxirida, oxirgi so'zga bog'langan (uzilmaydigan bo'shliq) va matn bilan birga oqadi: ruscha yozuv telefonda
+          to'rt qator o'rniga ikki qatorga sig'adi; yozuv o'rtada, zich qatorlar bilan */}
+      <a href={SERVICES.huquqiy_portal.url} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center rounded-2xl border-2 border-ink px-4 py-3 text-center text-lg leading-tight font-bold">
+        <span>
+          {t('Bepul davlat huquqiy yordami')}
+          {'\u00a0'}
+          <ExternalLink className="inline-block h-5 w-5 align-[-0.18em]" aria-hidden />
+        </span>
       </a>
     </div>
   );

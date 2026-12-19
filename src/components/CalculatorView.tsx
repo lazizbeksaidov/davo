@@ -22,8 +22,13 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
         </span>
         <p className="text-xl font-bold">{t('Bu kalkulyator Davo PRO tarifida')}</p>
         <p className="max-w-xs leading-snug text-muted">{t("Ta'til puli, bo'shaganda kompensatsiya va necha kun ta'til tegishli ekanini amaldagi Mehnat kodeksi bo'yicha hisoblaydi.")}</p>
-        <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-deep px-5 text-lg font-bold">
-          <Zap className="size-5 shrink-0" aria-hidden /> {t('Obunani yoqish')} · <span className="whitespace-nowrap">29 000 {t("so'm")}</span>
+        {/* Profildagi va hujjat tahlilidagi obuna tugmasi bilan bir xil tuzilish: belgi matn bilan bir qatorda oqadi, yozuv o'rtada,
+            narx bo'linmaydi (ilgari telefonda yozuv ikki qatorga siqilib, tugmaning tepa va pastki chetiga tegib turardi) */}
+        <a href={`https://t.me/${BOT_USERNAME}?start=sub`} target="_blank" rel="noreferrer" className="on-deep flex min-h-14 w-full items-center justify-center rounded-2xl bg-deep px-3 py-2 text-center text-lg leading-tight font-bold">
+          <span>
+            <Zap size={20} className="mr-2 inline-block align-[-0.18em]" aria-hidden />
+            {t('Obunani yoqish')} · <span className="whitespace-nowrap">29 000 {t("so'm")}</span>
+          </span>
         </a>
         <p className="text-sm text-muted">{t("3 ta do'stni taklif qilsangiz — 50% chegirma. Botda: /taklif")}</p>
       </div>
@@ -31,10 +36,19 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
   const r = calc.compute(ws.values);
   const result = 'missing' in r ? null : (r as CalcResult);
   const fields = calc.fields.filter((f) => !f.showIf || f.showIf(ws.values));
+  const headline = result ? t(result.headline) : '';
+  // Natija raqami bir qatorda tursin: shrift o'lchami matn eniga qarab karta kengligidan (cqw) olinadi.
+  // Aks holda 360px ekranda "2 000 000 so'm" dayoq "so'm" keyingi qatorga tushardi, 10 xonali son esa kartadan chiqib kesilardi.
+  // Taxminiy en: raqam ≈ 0,64em, qolgan belgilar (bo'shliq, kichik "so'm") ≈ 0,33em — sarlavha shriftida o'lchangan, ~7% zaxira bilan.
+  // cqw'ni tushunmaydigan eski brauzer bu qiymatni tashlab yuboradi va sinfdagi o'lcham qoladi
+  const digits = headline.replace(/\D/g, '').length;
+  const headlineEm = Math.max(digits * 0.64 + (headline.length - digits) * 0.33, 1);
+  const headlineSize = `clamp(1.25rem, ${(100 / headlineEm).toFixed(1)}cqw, var(--hl-max))`;
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2">
+    // grid-cols-1 (minmax(0,1fr)): uzun yorliq yoki manba nomi ustunni oynadan kengaytirib yubormaydi (hujjat oynasidagi kabi)
+    <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {fields.map((f) => (
           <Field key={f.key} f={f} value={ws.values[f.key]} filling={ws.filling === f.key} onChange={(v) => onChange(f.key, v)} />
         ))}
@@ -43,21 +57,25 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
       <AnimatePresence mode="wait">
         {result ? (
           <motion.div key={result.headline} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="glass-dark overflow-hidden rounded-3xl text-white">
-            <div className="p-5 md:p-7">
+            <div className="@container p-5 md:p-7">
               <p className="text-base text-white/75">{t(result.headlineLabel)}</p>
-              <p className="mt-1 font-display text-[2.1rem] font-bold leading-tight tracking-tight text-shine sm:text-5xl md:text-6xl"><CountUp text={t(result.headline)} /></p>
+              <p className="mt-1 font-display text-[2.1rem] font-bold leading-tight tracking-tight text-shine [--hl-max:2.1rem] sm:text-5xl sm:[--hl-max:3rem] md:text-6xl md:[--hl-max:3.75rem]" style={{ fontSize: headlineSize }}>
+                <CountUp text={headline} />
+              </p>
               <dl className="mt-5 grid gap-2 sm:grid-cols-2">
                 {result.lines.map((l) => (
-                  <div key={l.label} className="rounded-2xl bg-white/8 px-4 py-2.5">
-                    <dt className="text-sm text-white/65">{t(l.label)}</dt>
-                    <dd className="text-lg font-semibold">{t(l.value)}</dd>
+                  <div key={l.label} className="min-w-0 rounded-2xl bg-white/8 px-4 py-2.5">
+                    {/* 80%: tungi rejimdagi ochroq yashil fonda ham AA kontrast (65% yetmasdi) */}
+                    <dt className="text-sm text-white/80">{t(l.label)}</dt>
+                    <dd className="text-lg font-semibold wrap-anywhere">{t(l.value)}</dd>
                   </div>
                 ))}
               </dl>
             </div>
             {result.nextDocument && DOCUMENTS[result.nextDocument] && (
-              <button type="button" onClick={() => onAsk(t('Ha, ariza tayyorlab bering'))} className="flex w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-lg font-bold text-[#0b3d2e] transition hover:brightness-105">
-                <FileText className="h-5 w-5" /> {t('Arizani tayyorlash')}
+              // Ruscha yozuv telefonda ikki qatorga tushadi: o'rtada, zich qatorlar bilan; min-h — bir qatorli tugma balandligi avvalgidek qoladi
+              <button type="button" onClick={() => onAsk(t('Ha, ariza tayyorlab bering'))} className="on-gold flex min-h-[3.75rem] w-full items-center justify-center gap-2 bg-gold px-6 py-4 text-center text-lg leading-tight font-bold transition hover:brightness-105">
+                <FileText className="h-5 w-5 shrink-0" aria-hidden /> {t('Arizani tayyorlash')}
               </button>
             )}
           </motion.div>
@@ -77,8 +95,10 @@ export function CalculatorView({ ws, onChange, onAsk }: { ws: Workspace; onChang
           ))}
           <div className="flex flex-wrap gap-2 pt-1">
             {result.sources.map((s) => (
-              <a key={s.title} href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1.5 text-sm font-medium text-ink hover:bg-mint/70">
-                <BookOpen className="h-4 w-4" /> {t(s.title)}
+              // Manba nomlari uzun, telefonda 2–4 qatorga tushadi: to'liq yumaloq "tabletka"da matn burchakdan chiqib ketardi, shuning uchun burchagi yumshoq blok
+              <a key={s.title} href={s.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start gap-2 rounded-2xl bg-mint px-3.5 py-2.5 text-sm leading-snug font-medium text-ink hover:bg-mint/70">
+                <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-leaf" aria-hidden />
+                <span className="min-w-0 wrap-anywhere">{t(s.title)}</span>
               </a>
             ))}
           </div>
