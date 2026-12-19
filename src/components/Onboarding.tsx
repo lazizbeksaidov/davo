@@ -96,7 +96,7 @@ function VoiceMark() {
   return (
     <div aria-hidden className="mb-6 flex items-center justify-center gap-4">
       <div className="flex items-center gap-[3px]">{wave}</div>
-      <img src="/img/logo.webp" alt="" className="size-[clamp(68px,10dvh,88px)] rounded-[28%] shadow-xl shadow-deep/15" />
+      <img src="/img/logo.webp" alt="" className="size-[clamp(68px,10dvh,88px)] drop-shadow-xl" />
       <div className="flex -scale-x-100 items-center gap-[3px]">{wave}</div>
     </div>
   );
