@@ -1,14 +1,15 @@
 // Fuqaro so'rovi: muammo qisqacha yoziladi → so'rov navbat bilan mos advokatlarga boradi, birinchi qabul qilgani yozadi.
 // Ism va Telegram manzili faqat qabul qilgan advokatga ochiladi; pasport va JShShIR raqamlari brauzerdan chiqmasdan yashiriladi.
+// Natija ekrani bor gapni aytadi: so'rov yuborilmagan bo'lsa (ochiq so'rov bor) — «yuborildi» demaydi va yozilgan matnni o'chirmaydi.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Hourglass, LoaderCircle, MessageSquareText, Send, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, Check, Hourglass, Info, LoaderCircle, MessageSquareText, Send, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { BOT_USERNAME, requestLogin, useAccount } from '../../account';
 import { LAW_AREAS, LAW_REGIONS } from '../../domain/lawyers';
 import { t } from '../../i18n';
 import { useLang } from '../../lang';
 import { sendNeed } from './api';
-import { LEAD_BATCH, NEED_TEXT_MAX, needReady, parseDraft, type NeedDraft, type NeedOutcome } from './logic';
+import { clearsDraft, LEAD_BATCH, NEED_TEXT_MAX, needReady, parseDraft, type NeedDraft, type NeedOutcome } from './logic';
 import { CABINET_TEXT } from './text';
 
 // Qoralama shu oyna yopilguncha saqlanadi: kirish oynasi ochilsa yoki bo'lim almashsa ham yozilgan matn yo'qolmaydi
@@ -58,6 +59,8 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
   const field = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const alive = useRef(true);
+  /** Natija ekranidan formaga qaytilmoqda: forma chizilgach fokus uning sarlavhasiga o'tadi */
+  const returning = useRef(false);
   /** Kirish kutilmoqda: undefined — yo'q; aks holda yaroqsiz chiqqan sessiya (umuman kirilmagan bo'lsa null) */
   const waiting = useRef<string | null | undefined>(undefined);
 
@@ -93,6 +96,8 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     }
     setResult(out);
     setPhase('done');
+    // Ochiq so'rov bor — yangisi yuborilmadi: yozilgan matn o'chirilmaydi, foydalanuvchi unga qaytishi mumkin
+    if (!clearsDraft(out)) return;
     setPick(undefined);
     setRegion('');
     setText('');
@@ -130,10 +135,15 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     } else cta.current?.focus({ preventScroll: true });
   }, [open, calm]);
   useEffect(() => {
-    if (phase !== 'done') return;
-    // Uzun forma o'rniga qisqa natija chiqadi: sahifa pastda qolib ketmasin — natija ko'rinadigan joyga keladi
-    reveal(root.current, calm);
-    okButton.current?.focus({ preventScroll: true });
+    if (phase === 'done') {
+      // Uzun forma o'rniga qisqa natija chiqadi: sahifa pastda qolib ketmasin — natija ko'rinadigan joyga keladi
+      reveal(root.current, calm);
+      okButton.current?.focus({ preventScroll: true });
+    } else if (phase === 'idle' && returning.current) {
+      returning.current = false;
+      reveal(root.current, calm);
+      heading.current?.focus({ preventScroll: true });
+    }
   }, [phase, calm]);
 
   const close = () => {
@@ -142,6 +152,12 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     setResult(null);
     setProblem(null);
     onOpen(false);
+  };
+  /** «Ochiq so'rov bor» ekranidan formaga qaytish: yozilgan matn joyida turibdi */
+  const backToForm = () => {
+    returning.current = true;
+    setPhase('idle');
+    setResult(null);
   };
   const edit = () => problem && setProblem(null);
 
@@ -182,15 +198,27 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
         </motion.div>
       ) : done ? (
         <motion.div key="done" {...enter} className="card grid place-items-center gap-2 px-5 py-7 text-center">
-          <span aria-hidden className={`grid size-16 place-items-center rounded-full ${done.kind === 'sent' ? 'bg-mint text-leaf' : 'tint-qarz tint-badge'}`}>
-            {done.kind === 'sent' ? <Check className="size-8" strokeWidth={2.6} /> : <Hourglass className="size-8" />}
+          {/* Uch xil natija uch xil ko'rinadi: yuborildi — yashil belgi; hali hech kimga yetmadi — qum soati; yangisi yuborilmadi — sariq «i» */}
+          <span aria-hidden className={`grid size-16 place-items-center rounded-full ${done.kind === 'sent' ? 'bg-mint text-leaf' : done.kind === 'again' ? 'bg-gold-soft' : 'tint-qarz tint-badge'}`}>
+            {done.kind === 'sent' ? <Check className="size-8" strokeWidth={2.6} /> : done.kind === 'again' ? <Info className="size-8" /> : <Hourglass className="size-8" />}
           </span>
           <h2 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance">{doneTitle}</h2>
           <p className="max-w-xs leading-snug">{doneText}</p>
           <p className="max-w-xs text-[0.9rem] leading-snug text-muted">{T.need.where(BOT_USERNAME)}</p>
-          <button ref={okButton} type="button" onClick={close} className="glass mt-2 inline-flex min-h-12 items-center justify-center rounded-full px-7 font-bold">
-            {T.need.done}
-          </button>
+          {/* So'rovni qabul qiladigan advokatning guvohnomasini hech kim tekshirmagan: bu kelishuvdan oldin, shu yerda aytiladi */}
+          <p className="mt-1 flex max-w-xs items-start gap-2 rounded-2xl bg-gold-soft px-3.5 py-3 text-left text-[0.9rem] leading-snug">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {T.need.verify}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            {done.kind === 'again' && (
+              <button type="button" onClick={backToForm} className="on-deep inline-flex min-h-12 items-center justify-center rounded-full bg-deep px-6 text-center leading-tight font-bold">
+                {T.need.backToText}
+              </button>
+            )}
+            <button ref={okButton} type="button" onClick={close} className="glass inline-flex min-h-12 items-center justify-center rounded-full px-7 font-bold">
+              {T.need.done}
+            </button>
+          </div>
         </motion.div>
       ) : (
         <motion.form key="form" {...enter} onSubmit={submit} noValidate aria-labelledby="need-title" className="card grid grid-cols-1 gap-4 p-4">

@@ -1,8 +1,8 @@
-// Fuqaro so'rovlari: advokat tanlash (sof funksiya), ma'lumot qatlami va to'liq oqim — xotiradagi baza va soxta Telegram bilan.
+// Fuqaro so'rovlari: ma'lumot qatlami va to'liq oqim — xotiradagi baza va soxta Telegram bilan.
+// Advokat tanlash (sof funksiya pickLawyers) va so'rov matni niqobi — tests/server-logic.test.ts da.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from './helpers/fake-db';
 import type { LawyerDoc } from '../src/server/lawyers';
-import type { LeadWant } from '../src/server/leads';
 
 const h = vi.hoisted(() => ({
   db: null as any,
@@ -34,20 +34,22 @@ const L = await import('../src/server/leads');
 const F = await import('../src/server/lead-flow');
 
 /**
- * helpers/fake-db faqat `==`, `<`, `>` ni biladi; kabinet so'rovi `array-contains` ishlatadi — u shu yerda qo'shiladi.
- * Bazada murakkab indeks yo'q: ikki shartli so'rov haqiqiy bazada ishlamaydi, shuning uchun bu yerda ham xato beradi.
+ * helpers/fake-db tartibni (`orderBy`) va `array-contains` ni bilmaydi; kabinet va kutib turgan so'rovlar ularni ishlatadi — shu yerda qo'shiladi.
+ * Bazada murakkab indeks yo'q: ikki shartli yoki shartdan boshqa maydon bo'yicha tartiblangan so'rov haqiqiy bazada ishlamaydi — bu yerda ham xato beradi.
  */
 function leadsDb() {
   const base = fakeDb();
-  const query = (col: string, filter?: [string, string, unknown], max = Infinity): any => ({
-    where: (field: string, op: string, value: unknown) => {
-      if (filter) throw new Error('murakkab indeks kerak');
-      return query(col, [field, op, value], max);
-    },
-    limit: (n: number) => query(col, filter, n),
+  const noIndex = (): never => {
+    throw new Error('murakkab indeks kerak');
+  };
+  const ops: Record<string, (v: any, want: any) => boolean> = { '==': (v, want) => v === want, '>': (v, want) => v > want, 'array-contains': (v, want) => Array.isArray(v) && v.includes(want) };
+  const query = (col: string, filter?: [string, string, unknown], max = Infinity, order?: [string, number]): any => ({
+    where: (field: string, op: string, value: unknown) => (filter ? noIndex() : query(col, [field, op, value], max, order)),
+    orderBy: (field: string, dir = 'asc') => (filter && filter[0] !== field ? noIndex() : query(col, filter, max, [field, dir === 'desc' ? -1 : 1])),
+    limit: (n: number) => query(col, filter, n, order),
     get: async () => {
-      const hit = (d: Record<string, any>) => !filter || (filter[1] === '==' ? d[filter[0]] === filter[2] : filter[1] === 'array-contains' && Array.isArray(d[filter[0]]) && d[filter[0]].includes(filter[2]));
-      const docs = [...base.docs].filter(([p, d]) => p.startsWith(`${col}/`) && p.split('/').length === 2 && hit(d)).slice(0, max);
+      const found = [...base.docs].filter(([p, d]) => p.startsWith(`${col}/`) && p.split('/').length === 2 && (!filter || ops[filter[1]](d[filter[0]], filter[2])));
+      const docs = (order ? found.sort(([, a], [, b]) => (a[order[0]] - b[order[0]]) * order[1]) : found).slice(0, max);
       return { empty: !docs.length, size: docs.length, docs: docs.map(([, d]) => ({ data: () => ({ ...d }) })) };
     },
   });
@@ -68,6 +70,12 @@ const leadCount = () => [...h.db.docs.keys()].filter((p: string) => p.startsWith
 const to = (chatId: number) => h.sent.filter((m) => m.body.chat_id === chatId).map((m) => m.body);
 /** Matn ko'rinishi, so'rov ID'sisiz: tasodifiy ID ichida izlanayotgan raqamlar uchrab qolishi mumkin */
 const flat = (value: unknown, leadId: string) => JSON.stringify(value).replaceAll(leadId, '');
+/** Poyga: ro'yxat o'qilgandan keyin, tranzaksiyadan oldin boshqa so'rov ulguradi — `change` kolleksiya so'rovi javob bergach bajariladi */
+const afterQuery = (change: () => Promise<unknown>) => {
+  const { collection } = h.db;
+  const wrap = (q: any): any => ({ where: (...a: unknown[]) => wrap(q.where(...a)), orderBy: (...a: unknown[]) => wrap(q.orderBy(...a)), limit: (n: number) => wrap(q.limit(n)), get: () => q.get().then(async (snap: unknown) => (await change(), snap)) });
+  h.db.collection = (name: string) => wrap(collection(name));
+};
 
 beforeEach(() => {
   h.db = leadsDb();
@@ -83,76 +91,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-});
-
-describe("pickLawyers: so'rov kimlarga boradi", () => {
-  const pick = (list: LawyerDoc[], want: Partial<LeadWant> = {}, n?: number, rnd: () => number = () => 0.5) => ids(L.pickLawyers(list, { area: null, region: null, exclude: [], ...want }, n, rnd));
-  /** Oldindan ma'lum "tasodif": har chaqiruvda navbatdagi qiymat */
-  const dice = (...values: number[]) => {
-    let i = 0;
-    return () => values[i++ % values.length];
-  };
-
-  it('faqat tasdiqlangan advokatlar', () => {
-    const list = [lawyer(1, { status: 'pending' }), lawyer(2, { status: 'rejected' }), lawyer(3, { status: 'draft' }), lawyer(4)];
-    expect(pick(list, { area: 'mehnat' })).toEqual([4]);
-  });
-
-  it("yo'nalish bo'yicha tanlanadi; kam bo'lsa boshqa yo'nalishdan to'ldirilmaydi", () => {
-    const list = [lawyer(1, { area: 'oila' }), lawyer(2), lawyer(3, { area: 'oila' }), lawyer(4), lawyer(5, { area: 'uy' })];
-    expect(pick(list, { area: 'mehnat' })).toEqual([2, 4]);
-  });
-
-  it("yo'nalishda advokat umuman bo'lmasa yoki yo'nalish noma'lum bo'lsa — qolganlar", () => {
-    const list = [lawyer(1, { area: 'oila' }), lawyer(2), lawyer(3, { area: 'uy' }), lawyer(4, { area: 'jinoyat', status: 'pending' })];
-    expect(pick(list, { area: 'jinoyat' })).toEqual([1, 2, 3]); // jinoyat bo'yicha yagona advokat hali tasdiqlanmagan
-    expect(pick(list, { area: null })).toEqual([1, 2, 3]);
-  });
-
-  it("yo'nalishdagi hamma advokat so'rovni olib bo'lgan bo'lsa — boshqa yo'nalishdagilarga o'tadi", () => {
-    const list = [lawyer(1), lawyer(2), lawyer(3, { area: 'oila' })];
-    expect(pick(list, { area: 'mehnat', exclude: [1] })).toEqual([2]);
-    expect(pick(list, { area: 'mehnat', exclude: [1, 2] })).toEqual([3]);
-    expect(pick(list, { area: 'mehnat', exclude: [1, 2, 3] })).toEqual([]);
-  });
-
-  it('avval shu hududdagilar — boshqa hududdagi uzoqroq kutgan bo‘lsa ham', () => {
-    const list = [lawyer(1), lawyer(2, { region: 'Buxoro', lastLeadAt: 900 }), lawyer(3, { region: 'Buxoro', lastLeadAt: 100 }), lawyer(4, { lastLeadAt: 50 })];
-    expect(pick(list, { region: 'Buxoro' })).toEqual([3, 2, 1]);
-    expect(pick(list, { region: 'Buxoro' }, 2)).toEqual([3, 2]);
-    expect(pick(list, { region: null })).toEqual([1, 4, 3]); // hudud tanlanmagan — faqat navbat
-  });
-
-  it("navbat: hech so'rov olmagan eng oldinda, keyin eng uzoq kutgan", () => {
-    const list = [lawyer(1, { lastLeadAt: 300 }), lawyer(2), lawyer(3, { lastLeadAt: 100 }), lawyer(4, { lastLeadAt: 200 })];
-    expect(pick(list)).toEqual([2, 3, 4]);
-    expect(pick(list, { exclude: [2, 3] })).toEqual([4, 1]); // yuborilganlar qayta tanlanmaydi
-  });
-
-  it('teng bo‘lganda tartibni rnd hal qiladi; rnd navbat va hududdan ustun emas', () => {
-    const same = [lawyer(1), lawyer(2), lawyer(3)];
-    expect(pick(same, {}, 3, dice(0.9, 0.1, 0.5))).toEqual([2, 3, 1]);
-    expect(pick(same, {}, 2, dice(0.2, 0.9, 0.1))).toEqual([3, 1]);
-    expect(pick([lawyer(1, { lastLeadAt: 100 }), lawyer(2, { lastLeadAt: 200 })], {}, 3, dice(0.99, 0.01))).toEqual([1, 2]);
-    expect(pick([lawyer(1), lawyer(2, { region: 'Buxoro' })], { region: 'Buxoro' }, 3, dice(0.01, 0.99))).toEqual([2, 1]);
-  });
-
-  it("soni: odatda 3 ta; kam bo'lsa — borini; 0 yoki manfiy — hech kim", () => {
-    const list = [1, 2, 3, 4, 5].map((id) => lawyer(id, { lastLeadAt: id }));
-    expect(pick(list)).toEqual([1, 2, 3]);
-    expect(pick(list, {}, 10)).toEqual([1, 2, 3, 4, 5]);
-    expect(pick(list.slice(0, 2))).toEqual([1, 2]);
-    expect(pick(list, {}, 0)).toEqual([]);
-    expect(pick(list, {}, -2)).toEqual([]);
-    expect(pick([], { area: 'mehnat' })).toEqual([]);
-  });
-
-  it("kirish ro'yxati o'zgarmaydi", () => {
-    const list = [lawyer(1, { lastLeadAt: 5 }), lawyer(2)];
-    const before = JSON.stringify(list);
-    expect(pick(list)).toEqual([2, 1]);
-    expect(JSON.stringify(list)).toBe(before);
-  });
 });
 
 describe("so'rov yaratish (createLead)", () => {
@@ -205,13 +143,16 @@ describe("so'rov yaratish (createLead)", () => {
 
   it("sutkasiga bitta ochiq so'rov: qayta bosish yangisini yaratmaydi", async () => {
     await addLawyers(lawyer(1), lawyer(2));
+    expect(await L.openLeadOf(5001)).toBeUndefined();
     const first = await L.createLead(ask());
     vi.setSystemTime(T0 + 23 * HOUR);
+    expect([await L.openLeadOf(5001), await L.openLeadOf(5002), await L.openLeadOf(NaN)]).toEqual([first.lead, undefined, undefined]); // bot tavsif so'rashdan oldin shuni tekshiradi
     const again = await L.createLead(ask({ area: 'oila', text: 'Boshqa savol' }));
     expect(again).toMatchObject({ fresh: false, lawyers: [], lead: { id: first.lead.id, area: 'mehnat' } });
     expect(leadCount()).toBe(1);
     expect(doc('lawyers/1')).toMatchObject({ leadsSent: 1, lastLeadAt: T0 });
     vi.setSystemTime(T0 + 25 * HOUR);
+    expect(await L.openLeadOf(5001)).toBeUndefined(); // sutka o'tdi
     const next = await L.createLead(ask());
     expect(next.fresh).toBe(true);
     expect(next.lead.id).not.toBe(first.lead.id);
@@ -222,6 +163,7 @@ describe("so'rov yaratish (createLead)", () => {
     await addLawyers(lawyer(1));
     const first = await L.createLead(ask());
     expect((await L.takeLead(first.lead.id, 1)).result).toBe('ok');
+    expect(await L.openLeadOf(5001)).toBeUndefined();
     expect((await L.createLead(ask())).fresh).toBe(true);
     await h.db.doc('lawyerRequests/5003').set({ tgId: 5003, name: 'Eski', username: null, area: null, at: T0 - HOUR }); // leadId yo'q
     expect((await L.createLead(ask({ tgId: 5003 }))).fresh).toBe(true);
@@ -240,9 +182,11 @@ describe("so'rov yaratish (createLead)", () => {
     h.db = null;
     expect(await L.createLead(ask())).toMatchObject({ fresh: true, lawyers: [], lead: { tgId: 5001, rounds: 0, sentTo: [], status: 'open' } });
     expect(await L.getLead('abcdefghij')).toBeUndefined();
+    expect(await L.openLeadOf(5001)).toBeUndefined();
     expect(await L.dispatchLead('abcdefghij')).toBeNull();
     expect(await L.cabinetOf(1)).toBeNull();
     expect(await L.takeLead('abcdefghij', 1)).toEqual({ result: 'not_lawyer' });
+    expect(await L.claimWaiting(1)).toEqual([]);
   });
 });
 
@@ -281,6 +225,16 @@ describe('navbatdagi advokatlarga yuborish (dispatchLead)', () => {
     expect(stored).toMatchObject({ rounds: 2 });
     expect(new Set(stored.sentTo).size).toBe(6);
     expect(stored.sentTo).toHaveLength(6);
+  });
+
+  it("shu orada yangi advokatga taklif qilingan so'rov unga ikkinchi marta yuborilmaydi", async () => {
+    await addLawyers(lawyer(1), lawyer(2), lawyer(3), lawyer(4), lawyer(5));
+    const { lead } = await L.createLead(ask());
+    // Navbatdagi ikki advokat: admin tugmani bosgan paytda birinchisi so'rovni boshqa yo'l bilan olib ulgurdi (claimWaiting)
+    const [late, other] = [1, 2, 3, 4, 5].filter((id) => !lead.sentTo.includes(id));
+    afterQuery(() => h.db.doc(`leads/${lead.id}`).set({ sentTo: [...lead.sentTo, late] }, { merge: true }));
+    expect(ids((await L.dispatchLead(lead.id))!.lawyers)).toEqual([other]);
+    expect([doc(`leads/${lead.id}`).sentTo, doc(`lawyers/${late}`).leadsSent]).toEqual([[...lead.sentTo, late, other], undefined]);
   });
 });
 
@@ -331,6 +285,7 @@ describe('qabul qilish (takeLead) va kabinet', () => {
     await L.takeLead(a.id, 1);
     await L.takeLead(b.id, 2);
     await h.db.doc('leads/begonaaaaa').set({ ...c, id: 'begonaaaaa', sentTo: [2] }); // 1-advokatga yuborilmagan
+    await h.db.doc('lawyers/2').set({ leadsSent: 4 }, { merge: true });
 
     const cab = (await L.cabinetOf(1))!;
     expect(cab.profile).toEqual({ name: 'Advokat 1', username: 'adv_1', area: 'mehnat', region: 'Toshkent shahri' });
@@ -346,14 +301,15 @@ describe('qabul qilish (takeLead) va kabinet', () => {
     expect(await L.cabinetOf(404)).toBeNull();
   });
 
-  it("kabinetda eng ko'pi 40 ta so'rov ko'rinadi", async () => {
-    await addLawyers(lawyer(1));
+  it("kabinet eng ko'pi 40 ta so'rovni o'qiydi; jami sonlar advokat hujjatidagi hisoblagichdan", async () => {
+    await addLawyers(lawyer(1, { leadsSent: 45, leadsTaken: 7 }), lawyer(2));
     const base = L.draftLead(ask(), T0);
-    for (let i = 0; i < 45; i++) await h.db.doc(`leads/seed${String(i).padStart(6, '0')}`).set({ ...base, id: `seed${String(i).padStart(6, '0')}`, createdAt: T0 + i, sentTo: [1], rounds: 1 });
+    for (let i = 0; i < 45; i++) await h.db.doc(`leads/seed${String(i).padStart(6, '0')}`).set({ ...base, id: `seed${String(i).padStart(6, '0')}`, createdAt: T0 + i, sentTo: [1, 2], rounds: 1 });
     const cab = (await L.cabinetOf(1))!;
-    expect(cab.stats).toEqual({ received: 45, taken: 0, open: 45 });
+    expect(cab.stats).toEqual({ received: 45, taken: 7, open: 40 }); // jami — hisoblagichdan; ochiqlari — o'qilgan 40 ta ichida
     expect(cab.leads).toHaveLength(40);
-    expect(cab.leads[0].createdAt).toBe(T0 + 44);
+    expect(cab.leads[0].createdAt).toBe(T0 + 39);
+    expect((await L.cabinetOf(2))!.stats).toEqual({ received: 40, taken: 0, open: 40 }); // hisoblagichi yo'q (eski) yozuv: o'qilganlar sanaladi
   });
 });
 
@@ -363,8 +319,10 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
   const secrets = ['Nodira', 'Karimova', 'nodira_k', '5001'];
   const setup = async (extra: Record<string, unknown> = {}) => {
     await addLawyers(lawyer(1), lawyer(2), lawyer(3), lawyer(4, { area: 'oila' }));
-    await h.db.doc('accounts/1').set({ lang: 'ru' });
-    await h.db.doc('accounts/2').set({ lang: 'en' });
+    // Xabar tili — advokatning o'zi tanlagani (langPick). `lang` da Telegram ilovasi tili qolgan bo'lishi mumkin: faqat u yozilgan 3-advokat o'zbekcha oladi
+    await h.db.doc('accounts/1').set({ langPick: 'ru', lang: 'ru' });
+    await h.db.doc('accounts/2').set({ langPick: 'en', lang: 'ru' });
+    await h.db.doc('accounts/3').set({ lang: 'ru' });
     return F.submitLead(ask({ text: "Oylik & ta'til puli berilmadi", region: 'Toshkent shahri', ...extra }));
   };
 
@@ -434,6 +392,7 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
 
     const [client] = to(5001);
     expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat 1<\/b> \(@adv_1\) has accepted your request\.\nLabour · Toshkent shahri/);
+    expect(client.text.endsWith("\n\n⚠️ Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.")).toBe(true); // uz va ru — keyingi ikki sinovda
     expect(client.reply_markup.inline_keyboard).toEqual([[{ text: '✍️ Message the lawyer', url: 'https://t.me/adv_1' }]]);
     const [mine] = to(1);
     expect(mine.text).toMatch(/Запрос ваш[\s\S]*Клиент: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a> \(@nodira_k\)[\s\S]*«Oylik &amp; ta'til puli berilmadi»[\s\S]*Клиент получил ваше имя/);
@@ -459,11 +418,12 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     expect(mine.text).toMatch(/So'rov sizniki[\s\S]*Mijoz: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a>\n[\s\S]*Mijozga xabarimiz yetmadi/);
     expect(mine.reply_markup).toBeUndefined();
     expect(to(ADMIN)[0].text).toContain('⚠️ Mijozga xabar yetmadi.');
+    expect(to(5001)[0].text.endsWith("\n\n⚠️ Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.")).toBe(true);
   });
 
   it("admin «yana yuborish»ni bosadi: faqat yangi advokatlarga boradi", async () => {
     await addLawyers(lawyer(5), lawyer(6));
-    const { lead } = await setup();
+    const { lead } = await setup({ lang: 'ru' });
     h.sent.length = 0;
     h.blocked.add([1, 2, 3, 5, 6].find((id) => !lead.sentTo.includes(id))!);
     const more = (await F.resendLead(lead.id))!;
@@ -479,7 +439,61 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     expect((await F.resendLead(lead.id))!.sent).toBe(1); // yo'nalish tugadi — boshqa yo'nalishdagi advokatga
     expect((await F.resendLead(lead.id))!.sent).toBe(0);
     await F.acceptLead(lead.id, added[0]);
+    expect(to(5001)[0].text.endsWith('\n\n⚠️ Davo не проверяет адвокатское удостоверение: попросите показать его до того, как договоритесь, и не переводите деньги заранее.')).toBe(true);
     expect(await F.resendLead(lead.id)).toBeNull();
     expect(await F.resendLead('zzzzzzzzzz')).toBeNull();
+  });
+});
+
+describe("kutib turgan so'rovlar yangi advokatga (offerWaiting)", () => {
+  const key = (n: number) => `waiting${String(n).padStart(3, '0')}`;
+  const seed = (n: number, minutesAgo: number, extra: Record<string, unknown> = {}) => h.db.doc(`leads/${key(n)}`).set({ ...L.draftLead(ask({ tgId: 6000 + n }), T0 - minutesAgo * 60_000), id: key(n), rounds: 1, ...extra });
+  const offered = () => to(7).map((m) => m.reply_markup.inline_keyboard[0][0].callback_data.slice(5));
+  // Yangi advokat (7, rus tilini tanlagan) va unga mos 4 ta so'rov (yangisidan eskisiga: 4, 3, 2, 1). Bazada ulardan oldin 45 ta olti kunlik, hech kim qabul qilmagan (to'lgan) so'rov turadi: ular yangilarini to'sib qo'ymasligi kerak
+  beforeEach(async () => {
+    await addLawyers(lawyer(7), lawyer(8, { status: 'pending' }));
+    await h.db.doc('accounts/7').set({ langPick: 'ru', lang: 'en' });
+    await Promise.all([...Array.from({ length: 45 }, (_, i) => seed(100 + i, 6 * 24 * 60 + i, { sentTo: [1, 2, 3] })), seed(1, 300), seed(2, 200, { area: null }), seed(3, 100, { sentTo: [1, 2] }), seed(4, 50, { sentTo: [1] })]);
+  });
+
+  it("o'z yo'nalishidagi, hali 3 ta advokatga yetmagan eng yangi 3 ta so'rov — odatdagi taklif bilan; bir so'rov bir marta", async () => {
+    vi.setSystemTime(T0 + 2 * 24 * HOUR); // ikki kun o'tdi: to'lgan 45 ta so'rov 7 kundan eskirdi — endi so'nggi 7 kunda 40 tadan kam so'rov bor
+    // Taklif qilinmaydiganlari: boshqa yo'nalish, 3 ta advokatga yetgan, qabul qilingan, advokatning o'z so'rovi, unga yuborilgan, 7 kundan eski
+    await Promise.all([seed(5, 10, { area: 'oila' }), seed(6, 9, { sentTo: [1, 2, 3] }), seed(7, 8, { status: 'taken', takenBy: 1, sentTo: [1] }), seed(8, 7, { tgId: 7 }), seed(9, 6, { sentTo: [7] }), seed(10, 5.5 * 24 * 60)]);
+    const others = () => JSON.stringify([5, 6, 7, 8, 9, 10].map((n) => doc(`leads/${key(n)}`)));
+    const before = others();
+    expect(await F.offerWaiting(7)).toBe(3);
+    expect(offered()).toEqual([key(4), key(3), key(2)]);
+    for (const m of to(7)) {
+      expect(m.text).toMatch(/Новый запрос от клиента[\s\S]*Ikki oydan beri oylik berishmayapti/); // advokat tanlagan tilda
+      expect(m.reply_markup.inline_keyboard[1][0].web_app.url).toContain('open=cabinet');
+      for (const s of ['Nodira', 'Karimova', 'nodira_k', '600']) expect(JSON.stringify(m)).not.toContain(s); // mijoz kimligisiz
+    }
+    expect(h.sent).toHaveLength(3); // boshqa hech kimga yozilmaydi
+    expect(doc(`leads/${key(3)}`)).toMatchObject({ sentTo: [1, 2, 7], status: 'open', rounds: 1 });
+    expect(doc('lawyers/7')).toMatchObject({ leadsSent: 3, lastLeadAt: T0 + 2 * 24 * HOUR });
+    expect(await F.offerWaiting(7)).toBe(1); // qolgan bittasi; taklif qilinganlar qaytarilmaydi
+    expect(offered()).toEqual([key(4), key(3), key(2), key(1)]);
+    expect([await F.offerWaiting(7), others()]).toEqual([0, before]);
+    expect((await L.takeLead(key(4), 7)).result).toBe('ok'); // taklif qilingan so'rovni endi qabul qila oladi
+  });
+
+  it("xato chiqarmaydi; yetib bormagan taklif ham kabinetda qoladi; shu orada qabul qilingan so'rov o'tkazib yuboriladi", async () => {
+    expect([await F.offerWaiting(8), await F.offerWaiting(404), await F.offerWaiting(NaN)]).toEqual([0, 0, 0]); // ro'yxatda emas
+    h.down = true;
+    expect([await F.offerWaiting(7), h.sent]).toEqual([0, []]); // baza javob bermadi
+    h.down = false;
+    afterQuery(() => h.db.doc(`leads/${key(4)}`).set({ status: 'taken', takenBy: 1, takenAt: T0 }, { merge: true }));
+    h.blocked.add(7);
+    expect(await F.offerWaiting(7)).toBe(0); // advokat botni to'xtatib qo'ygan: xabar yetmadi...
+    expect((await L.cabinetOf(7))!.leads.map((l) => l.id)).toEqual([key(3), key(2)]); // ...lekin so'rovlar kabinetida
+    expect([doc(`leads/${key(4)}`).sentTo, doc('lawyers/7').leadsSent]).toEqual([[1], 2]); // boshqa advokat ulgurgan so'rov biriktirilmadi
+  });
+
+  it("ikki marta bir vaqtda chaqirilsa ham har bir so'rov bir marta taklif qilinadi", async () => {
+    const [a, b] = await Promise.all([F.offerWaiting(7), F.offerWaiting(7)]);
+    expect(a + b).toBe(3);
+    expect([...offered()].sort()).toEqual([key(2), key(3), key(4)]);
+    expect([doc(`leads/${key(4)}`).sentTo, doc('lawyers/7').leadsSent]).toEqual([[1, 7], 3]);
   });
 });

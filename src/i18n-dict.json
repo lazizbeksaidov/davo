@@ -871,9 +871,9 @@
   "Войти",
   "Log in"
  ],
- "Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi; botdagi suhbat bir sutkadan keyin o'chiriladi.": [
-  "Входя на сайт, вы даете согласие на сохранение вашего имени и username в Telegram сервисом Davo. Текст ваших вопросов на сайте не сохраняется; чат в боте удаляется через сутки.",
-  "By logging in, you agree to allow Davo to save your name and Telegram username. The text of your questions on the site is not saved; the chat in the bot is deleted after 24 hours."
+ "Kirish orqali ismingiz va Telegram username'ingiz Davoda saqlanishiga rozilik bildirasiz. Saytdagi savollaringiz matni saqlanmaydi (advokatga so'rov bundan mustasno); botdagi suhbat bir sutkadan keyin o'chiriladi.": [
+  "Входя на сайт, вы даёте согласие на то, что Davo сохранит ваше имя и username в Telegram. Текст ваших вопросов на сайте не сохраняется (кроме запроса адвокату); чат в боте удаляется через сутки.",
+  "By signing in, you agree that Davo stores your name and Telegram username. The text of your questions on the site is not stored (except a request for a lawyer); the bot chat is deleted after 24 hours."
  ],
  "Kompensatsiya": [
   "Компенсация",
@@ -895,9 +895,9 @@
   "Данные заполнены",
   "Data filled in"
  ],
- "Ma'lumotlaringiz reklama uchun sotilmaydi va uchinchi shaxslarga berilmaydi, qonunda ko'rsatilgan hollar bundan mustasno.": [
-  "Ваши данные не продаются для рекламы и не передаются третьим лицам, кроме случаев, предусмотренных законом.",
-  "Your data is not sold for advertising and is not given to third parties, except where the law requires it."
+ "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.": [
+  "Ваши данные не продаются для рекламы. Третьим лицам они передаются только в случаях, названных в этом разделе (сервисы искусственного интеллекта и запрос адвокату), и в случаях, предусмотренных законом.",
+  "Your data is not sold for advertising. It is given to third parties only in the cases named in this section (AI services and a request for a lawyer) and where the law requires it."
  ],
  "Ma'lumotlarni to'ldiring": [
   "Заполните данные",
@@ -1787,12 +1787,28 @@
   "Адвокаты в каталоге",
   "Listed lawyers"
  ],
- "Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.": [
-  "По этому направлению в каталоге пока нет адвокатов. Оставьте запрос — когда появится подходящий адвокат, сообщим в боте.",
-  "There are no lawyers listed in this area yet. Leave a request — we will tell you in the bot when a suitable lawyer appears."
+ "Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — advokat qabul qilsa, bot sizga xabar beradi.": [
+  "По этому направлению в каталоге пока нет адвокатов. Оставьте запрос — если адвокат его примет, бот вам сообщит.",
+  "There are no lawyers listed in this area yet. Leave a request — if a lawyer accepts it, the bot will tell you."
  ],
  "Advokatlar ro'yxatiga qo'shilgan advokatga # oylik Davo PRO bepul beriladi. Ro'yxatga advokat o'zi qo'shiladi: Davo uning advokatlik guvohnomasini tekshirmaydi — kelishishdan oldin guvohnomani o'zingiz so'rang. Ro'yxatdagi advokatlar mustaqil: Davo ularning xizmati uchun javob bermaydi va ular nomidan kafolat bermaydi.": [
   "Адвокату, добавленному в каталог, бесплатно даётся Davo PRO на # мес. Адвокат добавляется в каталог сам: Davo не проверяет его адвокатское удостоверение — попросите показать его до договорённости. Адвокаты из каталога независимы: Davo не отвечает за их услуги и не даёт гарантий от их имени.",
   "A lawyer who joins the list gets Davo PRO free for # month. Lawyers add themselves to the list: Davo does not check their licence — ask to see it before you agree on anything. The lawyers in the list are independent: Davo is not responsible for their services and gives no guarantee on their behalf."
+ ],
+ "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.": [
+  "Если вы оставляете запрос адвокату, текст запроса сохраняется; номера документов, номера телефонов и username в нём скрываются перед сохранением.",
+  "If you leave a request for a lawyer, the text of the request is stored; document numbers, phone numbers and usernames in it are masked before it is stored."
+ ],
+ "Advokatga so'rovingiz matni ismingizsiz ro'yxatdagi # tagacha advokatga yuboriladi; hech kim javob bermasa, boshqa advokatlarga ham yuborilishi mumkin.": [
+  "Текст вашего запроса адвокату отправляется без вашего имени не более чем # адвокатам из каталога; если никто не ответит, его могут получить и другие адвокаты.",
+  "The text of your request for a lawyer is sent without your name to up to # listed lawyers; if nobody answers, it may be sent to other lawyers as well."
+ ],
+ "Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.": [
+  "Ваше имя, username и ID в Telegram видны только адвокату, который принял запрос, и администраторам Davo.",
+  "Your name, Telegram username and Telegram ID are shown only to the lawyer who accepts the request and to Davo's administrators."
+ ],
+ "Tekshirilmoqda…": [
+  "Проверяем…",
+  "Checking…"
  ]
 }

@@ -15,6 +15,7 @@ import type { Lang } from '../domain/lang.js';
 import { researchGuide } from './guide.js';
 import { maskPII } from './pii.js';
 import { APP_URL, MINI_APP_URL, tg, tgDownload } from './telegram.js';
+import { botLang } from './bot-lang.js';
 
 const STATE_TTL_MS = 24 * 3_600_000; // suhbat konteksti bir sutkadan keyin unutiladi
 const KEEP_TURNS = 8;
@@ -205,7 +206,8 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   // Tanib bo'lmagan ovoz ham hisobga kiradi: aks holda shovqin yuborib tanish xizmatini cheksiz ishlatish mumkin edi
   if (!(await takeQuota(tgId, 'voice', pro))) return void (await tg('sendMessage', { chat_id: chatId, text: limitText('voice', pro), reply_markup: limitKeyboard }));
   const bytes = await tgDownload(voice.file_id);
-  const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg') : { error: 'download' };
+  // Til ko'rsatmasi — foydalanuvchi botda tanlagan til (tanlamagan bo'lsa o'zbekcha); nutq boshqa tilda bo'lsa ham xizmat uni o'zi taniydi
+  const heard = bytes ? await transcribe(bytes, voice.mime_type || 'audio/ogg', botLang(tgId)) : { error: 'download' };
   if ('error' in heard || !heard.text) {
     recordEvent('stt_fail', { detail: 'bot' }).catch(() => {});
     return void (await tg('sendMessage', { chat_id: chatId, text: "Ovozni tanib bo'lmadi. Yana bir bor, sokinroq joyda ayting yoki yozib yuboring." }));

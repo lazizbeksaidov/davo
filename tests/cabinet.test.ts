@@ -4,17 +4,22 @@ import { describe, expect, it } from 'vitest';
 import { asLawyerState } from '../src/account';
 import { LANGS } from '../src/domain/lang';
 import { LAW_REGIONS } from '../src/domain/lawyers';
+import { TERMS_SECTIONS } from '../src/domain/terms';
 import {
   ago,
   applyTake,
   asCabinet,
+  asDirectory,
   asLead,
   cabinetOutcome,
   cleanText,
+  clearsDraft,
   contactLink,
+  IDLE_MS,
   inTelegram,
   initialOf,
   LEAD_BATCH,
+  LEAD_TAKE_DAILY,
   NEED_TEXT_MAX,
   needBody,
   needOutcome,
@@ -22,12 +27,15 @@ import {
   noteText,
   opensCabinet,
   parseDraft,
+  REFRESH_MS,
+  refreshDue,
+  reloadsAfterTake,
   takeOutcome,
   tintOf,
   viewOf,
 } from '../src/components/cabinet/logic';
 import { CABINET_TEXT } from '../src/components/cabinet/text';
-import { LEAD_BATCH as SERVER_BATCH, LEAD_TEXT_MAX, type Cabinet } from '../src/server/leads';
+import { LEAD_BATCH as SERVER_BATCH, LEAD_TAKE_DAILY as SERVER_TAKE_DAILY, LEAD_TEXT_MAX, type Cabinet } from '../src/server/leads';
 
 const lead = (over: Record<string, unknown> = {}) => ({ id: 'abc123defg', area: 'oila', region: 'Samarqand', text: 'Aliment undirish kerak', createdAt: 1_000, state: 'new', ...over });
 const client = { name: 'Ali Valiyev', username: 'ali_v', tgId: 77001 };
@@ -67,6 +75,29 @@ describe('sahifa: kabinet qachon ochiladi', () => {
     expect(initialOf('  alisher')).toBe('A');
     expect(initialOf('😀 Ali')).toBe('😀'); // ikki bo'lakli belgi yarmidan kesilmaydi
     expect(initialOf('')).toBe('');
+  });
+});
+
+describe("ochiq ro'yxat: server javobi", () => {
+  const card = { name: 'Advokat Karimov', username: 'karimov_adv', area: 'oila', region: 'Toshkent shahri' };
+
+  it("yuklab bo'lmagan ro'yxat bo'sh ro'yxat bilan adashtirilmaydi", () => {
+    expect(asDirectory(200, { lawyers: [] })).toEqual([]); // haqiqatan bo'sh: «ro'yxat to'ldirilmoqda»
+    expect(asDirectory(200, { lawyers: [card] })).toEqual([card]);
+    // Tarmoq uzildi, cheklov, server yoki baza xatosi, tushunarsiz javob — hammasi «yuklab bo'lmadi»
+    for (const [status, body] of [[0, null], [429, { error: 'x' }], [500, null], [503, { error: 'unavailable' }], [200, null], [200, {}], [200, { lawyers: 'x' }], [200, '<html>']] as const) expect(asDirectory(status, body)).toBeNull();
+  });
+
+  it("yaroqsiz yozuv tashlanadi, ortiqcha maydon sahifaga o'tmaydi", () => {
+    const got = asDirectory(200, { lawyers: [card, null, 'x', { ...card, username: 'a b' }, { ...card, username: 'evil/../x' }, { ...card, username: '@Vali_2001', tgId: 77001, lastLeadAt: 5 }] });
+    expect(got).toEqual([card, { ...card, username: 'Vali_2001' }]);
+    // Ismi bo'sh advokat ro'yxatdan tushib qolmaydi: o'rniga username ko'rinadi
+    expect(asDirectory(200, { lawyers: [{ ...card, name: '  ' }] })).toEqual([{ ...card, name: '@karimov_adv' }]);
+  });
+
+  it('xato matni uch tilda, topshiriqdagidek', () => {
+    expect(CABINET_TEXT.uz.list.failedTitle).toBe("Ro'yxatni yuklab bo'lmadi");
+    for (const l of LANGS) for (const text of Object.values(CABINET_TEXT[l].list)) expect(text.length).toBeGreaterThan(5);
   });
 });
 
@@ -135,15 +166,39 @@ describe("fuqaro so'rovi: server javobi", () => {
     for (const [status, body] of [[0, null], [500, null], [503, { error: 'unavailable' }], [200, null], [200, { ok: false }], [200, 'ok'], [415, { error: 'type' }]] as const) expect(needOutcome(status, body)).toEqual({ kind: 'error' });
   });
 
+  it("ochiq so'rov bor degan javobda yozilgan matn o'chirilmaydi: forma faqat so'rov qabul qilinganda tozalanadi", () => {
+    expect(clearsDraft(needOutcome(200, { ok: true, sent: 2, again: false }))).toBe(true);
+    expect(clearsDraft(needOutcome(200, { ok: true, sent: 0, again: false }))).toBe(true);
+    expect(clearsDraft(needOutcome(200, { ok: true, sent: 0, again: true }))).toBe(false); // yangisi yuborilmadi
+    for (const [status, body] of [[401, null], [429, null], [0, null], [503, { error: 'unavailable' }]] as const) expect(clearsDraft(needOutcome(status, body))).toBe(false);
+  });
+
   it("matnlar: nechta advokatga ketgani aytiladi", () => {
     expect(CABINET_TEXT.uz.need.sent(3)).toBe("So'rovingiz 3 ta advokatga yuborildi. Birinchi qabul qilgan advokat sizga Telegram orqali yozadi.");
-    expect(CABINET_TEXT.uz.need.queued).toBe("So'rovingiz qabul qilindi. Mos advokat topilishi bilan xabar beramiz.");
-    expect(CABINET_TEXT.uz.need.again).toBe("So'rovingiz bizda bor. Advokat qabul qilishi bilan xabar beramiz.");
-    expect(CABINET_TEXT.uz.need.privacy).toBe("Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang.");
+    // Matndagi kontaktlar serverda yashiriladi (leads.ts, draftLead): fuqaro buni yozishdan oldin biladi — uch tilda ham
+    expect(CABINET_TEXT.uz.need.privacy).toBe("Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang. Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi — advokat sizga Telegramda yozadi.");
+    for (const l of LANGS) expect(CABINET_TEXT[l].need.privacy).toMatch(/@username.*(yashiriladi|скрываются|is hidden)/);
     expect(CABINET_TEXT.ru.need.sent(1)).toContain('1 адвокату');
     expect(CABINET_TEXT.ru.need.sent(3)).toContain('3 адвокатам');
     expect(CABINET_TEXT.en.need.sent(1)).toContain('1 lawyer.');
     expect(CABINET_TEXT.en.need.sent(2)).toContain('2 lawyers.');
+  });
+
+  it("matnlar: yuborilmagan so'rov «yuborildi» deb ko'rsatilmaydi, bajarilmaydigan va'da berilmaydi", () => {
+    const uz = CABINET_TEXT.uz.need;
+    expect(uz.againTitle).toBe("Sizda ochiq so'rov bor");
+    expect(uz.again).toBe("Bugun yuborgan so'rovingiz hali ochiq — yangisi yuborilmadi. Advokat qabul qilsa, bot sizga xabar beradi.");
+    expect(uz.queued).toBe("So'rovingiz bizga yetib keldi, lekin hozircha hech bir advokatga yetib bormadi. Advokat qabul qilsa, bot sizga xabar beradi.");
+    expect(uz.verify).toBe("Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.");
+    for (const l of LANGS) {
+      const T = CABINET_TEXT[l].need;
+      // «Takror» holati «yuborildi» sarlavhasi bilan chiqmaydi va natijalar bir-biridan farq qiladi
+      expect(new Set([T.sentTitle, T.queuedTitle, T.againTitle]).size).toBe(3);
+      // «Mos advokat topilishi bilan xabar beramiz» kabi va'da qolmagan: bot faqat advokat qabul qilganda xabar beradi
+      expect(`${T.queued} ${T.again}`).not.toMatch(/topil|найд|as soon as|is found/i);
+      expect(T.verify.length).toBeGreaterThan(40);
+      expect(T.backToText.length).toBeGreaterThan(5);
+    }
   });
 });
 
@@ -199,6 +254,12 @@ describe("kabinet: so'rovni qabul qilish", () => {
     for (const [status, body] of [[0, null], [500, null], [503, { error: 'unavailable' }], [200, {}], [400, { error: 'action' }]] as const) expect(takeOutcome(status, body)).toEqual({ kind: 'error' });
   });
 
+  it("kunlik chegara «tez-tez bosildi» bilan adashtirilmaydi: ikkalasi 429, farqi javob tanasida", () => {
+    expect(takeOutcome(429, { result: 'limit' })).toEqual({ kind: 'limit' });
+    expect(takeOutcome(429, { error: "Juda ko'p so'rov yuborildi. Bir necha daqiqadan keyin qayta urinib ko'ring." })).toEqual({ kind: 'busy' });
+    expect(takeOutcome(429, { result: 'boshqa' })).toEqual({ kind: 'busy' });
+  });
+
   it("«ok» kelib, so'rovning o'zi kelmasa ham xato deb ko'rsatilmaydi", () => {
     expect(takeOutcome(200, { result: 'ok' })).toEqual({ kind: 'ok', lead: null });
     expect(takeOutcome(200, { result: 'ok', lead: lead({ state: 'new', client }) })).toEqual({ kind: 'ok', lead: null }); // kontakt faqat «mine» holatida olinadi
@@ -233,14 +294,69 @@ describe("kabinet: so'rovni qabul qilish", () => {
     expect(gone.leads.map((l) => l.id)).toEqual(['a', 'c']);
     expect(gone.stats.open).toBe(1);
     const cab = base();
-    for (const kind of ['not_yours', 'not_lawyer', 'auth', 'busy', 'error'] as const) expect(applyTake(cab, 'a', { kind })).toBe(cab);
+    // Kunlik chegarada ham: so'rov ro'yxatda yangi bo'lib qoladi, sonlar o'zgarmaydi
+    for (const kind of ['not_yours', 'not_lawyer', 'limit', 'auth', 'busy', 'error'] as const) expect(applyTake(cab, 'a', { kind })).toBe(cab);
+    expect(cab.leads[0]).toMatchObject({ id: 'a', state: 'new' });
     expect(applyTake(cab, 'yoq', { kind: 'taken' })).toBe(cab);
     expect(applyTake(cabinet([lead({ id: 'a' })], { received: 1, taken: 0, open: 0 }), 'a', { kind: 'taken' }).stats.open).toBe(0); // manfiy bo'lib ketmaydi
   });
 
+  it("ro'yxat faqat serverda biror narsa o'zgargan bo'lishi mumkin bo'lganda qayta o'qiladi", () => {
+    // Qabul qilingandan keyin — doim (sonlar va mijoz kontakti serverdagi holat bilan tenglashadi); javob kelmay qolganda ham
+    for (const kind of ['ok', 'taken', 'gone', 'not_yours', 'error'] as const) expect(reloadsAfterTake(kind)).toBe(true);
+    // Kunlik chegara va «tez-tez bosildi»: server so'rovga tegmagan — har bosishda o'nlab hujjat bekorga o'qilmaydi
+    for (const kind of ['limit', 'busy'] as const) expect(reloadsAfterTake(kind)).toBe(false);
+  });
+
   it('har natijaning uch tilda matni bor', () => {
-    for (const l of LANGS) for (const kind of ['ok', 'taken', 'gone', 'not_yours', 'busy', 'error'] as const) expect(noteText(kind, CABINET_TEXT[l].cab).length).toBeGreaterThan(5);
+    for (const l of LANGS) for (const kind of ['ok', 'taken', 'gone', 'not_yours', 'limit', 'busy', 'error'] as const) expect(noteText(kind, CABINET_TEXT[l].cab).length).toBeGreaterThan(5);
     expect(noteText('taken', CABINET_TEXT.uz.cab)).toBe("Boshqa advokat qabul qilib bo'ldi");
+  });
+
+  it('kunlik chegara matni: son serverdagi sozlamadan olinadi', () => {
+    expect(LEAD_TAKE_DAILY).toBe(SERVER_TAKE_DAILY);
+    expect(LEAD_TAKE_DAILY).toBe(5);
+    expect(noteText('limit', CABINET_TEXT.uz.cab)).toBe("Bugun 5 ta so'rov qabul qildingiz — bu kunlik chegara. Qolganini ertaga qabul qilasiz.");
+    for (const l of LANGS) expect(noteText('limit', CABINET_TEXT[l].cab)).toContain(String(LEAD_TAKE_DAILY));
+    // Son o'zgarsa ham ruscha va inglizcha kelishik to'g'ri chiqadi
+    const ru = CABINET_TEXT.ru.cab.takeLimit;
+    expect([1, 2, 5, 11, 21, 22].map((n) => ru(n).split(' — ')[0])).toEqual(['Сегодня вы приняли 1 запрос', 'Сегодня вы приняли 2 запроса', 'Сегодня вы приняли 5 запросов', 'Сегодня вы приняли 11 запросов', 'Сегодня вы приняли 21 запрос', 'Сегодня вы приняли 22 запроса']);
+    expect(CABINET_TEXT.en.cab.takeLimit(1)).toContain('1 request today');
+    expect(CABINET_TEXT.en.cab.takeLimit(5)).toContain('5 requests today');
+  });
+});
+
+describe('kabinet: avtomatik yangilanish', () => {
+  const now = Date.UTC(2026, 11, 19, 12);
+  const clock = (over: Partial<Parameters<typeof refreshDue>[0]> = {}) => ({ now, lastTry: now - REFRESH_MS, lastActive: now - 1000, visible: true, ...over });
+
+  it("2 daqiqada bir marta va faqat sahifa ko'rinib turganda", () => {
+    expect(REFRESH_MS).toBe(120_000);
+    expect(refreshDue(clock())).toBe(true);
+    expect(refreshDue(clock({ lastTry: now - REFRESH_MS + 1 }))).toBe(false); // hali erta
+    expect(refreshDue(clock({ lastTry: now - 30_000 }))).toBe(false); // avvalgi 30 soniyalik oraliq endi yetarli emas
+    expect(refreshDue(clock({ visible: false }))).toBe(false);
+    expect(refreshDue(clock({ visible: false, lastTry: 0 }))).toBe(false); // orqa fonda — hech qachon
+  });
+
+  it("10 daqiqa ekranga tegilmasa to'xtaydi, keyingi harakatdan keyin davom etadi", () => {
+    expect(IDLE_MS).toBe(600_000);
+    expect(refreshDue(clock({ lastActive: now - IDLE_MS + 1 }))).toBe(true);
+    expect(refreshDue(clock({ lastActive: now - IDLE_MS }))).toBe(false);
+    expect(refreshDue(clock({ lastActive: now - 5 * IDLE_MS, lastTry: 0 }))).toBe(false); // ro'yxat qancha eski bo'lmasin
+    expect(refreshDue(clock({ lastActive: now, lastTry: now - 5 * IDLE_MS }))).toBe(true); // ekranga tegildi
+  });
+
+  it("ochiq qoldirilgan kabinet bazani band qilmaydi: bir soatda 4 ta yangilanish (avval 120 ta edi)", () => {
+    // Kabinet ochildi (bu ham harakat) va unga boshqa tegilmadi; sahifa har 15 soniyada vaqtni tekshiradi
+    let lastTry = 0;
+    const loads: number[] = [];
+    for (let t = 15_000; t <= 3_600_000; t += 15_000) {
+      if (!refreshDue({ now: t, lastTry, lastActive: 0, visible: true })) continue;
+      loads.push(t / 1000);
+      lastTry = t;
+    }
+    expect(loads).toEqual([120, 240, 360, 480]);
   });
 });
 
@@ -308,6 +424,19 @@ describe('matnlar: uch til', () => {
       expect(CABINET_TEXT[l].need.heroSub(LEAD_BATCH)).toContain(String(LEAD_BATCH));
       expect(CABINET_TEXT[l].cab.how(LEAD_BATCH).join(' ')).toContain(String(LEAD_BATCH));
     }
+  });
+
+  it("foydalanish shartlari so'rov oqimiga mos: kimga, nimasiz va nechta advokatga borishi yozilgan", () => {
+    const stored = TERMS_SECTIONS.find((s) => s.title.startsWith('5.'))!.items.join('\n');
+    const shared = TERMS_SECTIONS.find((s) => s.title.startsWith('6.'))!.items.join('\n');
+    expect(stored).toContain("Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi");
+    expect(stored).toContain("hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi");
+    // Son matnga qo'lda yozilgan: serverdagi sozlama o'zgarsa, shu sinov eslatadi
+    expect(shared).toContain(`ismingizsiz ro'yxatdagi ${SERVER_BATCH} tagacha advokatga yuboriladi`);
+    expect(shared).toContain("Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.");
+    // «Uchinchi shaxslarga berilmaydi» degan gap shu holatni nomlab aytadi
+    expect(shared).toContain("(sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi");
+    expect(shared).not.toContain('sotilmaydi va uchinchi shaxslarga berilmaydi');
   });
 
   it('asosiy yozuvlar topshiriqdagidek', () => {

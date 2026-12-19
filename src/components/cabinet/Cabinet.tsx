@@ -1,7 +1,9 @@
 // Advokat kabineti (faqat tasdiqlangan advokatga ochiladi): profil, uchta son va kelgan so'rovlar.
-// So'rovlar har 30 soniyada o'zi yangilanadi — «birinchi qabul qilgan oladi», shuning uchun eskirgan ro'yxat advokatga zarar.
+// Ro'yxat 2 daqiqada bir marta o'zi yangilanadi — faqat sahifa ko'rinib turganda va advokat ekranga tegib turganda:
+// har yangilanish bazadan o'nlab hujjat o'qiydi, bepul rejadagi kunlik o'qishlar tugasa esa bot ham to'xtaydi.
+// Yangi so'rovni bot baribir o'zi yuboradi, shuning uchun tez-tez yangilash shart emas.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BadgeCheck, CheckCheck, ChevronDown, Clock, Inbox, Lock, RefreshCw, Send, WifiOff, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BellRing, CheckCheck, ChevronDown, Clock, Inbox, Lock, RefreshCw, Send, WifiOff, type LucideIcon } from 'lucide-react';
 import { requestLogin } from '../../account';
 import { LAW_AREAS } from '../../domain/lawyers';
 import { t } from '../../i18n';
@@ -9,10 +11,13 @@ import { useLang } from '../../lang';
 import type { Cabinet as CabinetData } from '../../server/leads';
 import { loadCabinet, takeLead } from './api';
 import { LeadCard } from './LeadCard';
-import { ago, applyTake, initialOf, LEAD_BATCH, noteText, type LeadNote } from './logic';
+import { ago, applyTake, IDLE_MS, initialOf, LEAD_BATCH, noteText, refreshDue, reloadsAfterTake, type LeadNote } from './logic';
 import { CABINET_TEXT, type CabinetText } from './text';
 
-const REFRESH_MS = 30_000;
+/** Yangilash vaqti kelgan-kelmagani shuncha vaqtda bir tekshiriladi (faqat ikki vaqtni solishtirish — tarmoq so'rovi emas) */
+const CHECK_MS = 15_000;
+/** Uzoq tanaffusdan keyingi birinchi harakatdan so'ng ro'yxat shuncha kutib yangilanadi: o'sha harakat «Qabul qilaman» bo'lsa, ortiqcha so'rov ketmaydi */
+const WAKE_MS = 800;
 
 export function Cabinet({ session, onDenied }: { session: string; onDenied(): void }) {
   const lang = useLang();
@@ -28,6 +33,8 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
   const seq = useRef(0);
   const inFlight = useRef(0);
   const lastTry = useRef(0);
+  /** Advokat ekranga oxirgi marta tekkan vaqt (bosish, surish, klaviatura); kabinetni ochishning o'zi ham harakat */
+  const lastActive = useRef(Date.now());
   const takingNow = useRef(false);
   /** Sessiya eskirgan: qayta kirilmaguncha avtomatik so'rov yuborilmaydi */
   const paused = useRef(false);
@@ -75,17 +82,33 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
     void load(false);
   }, [load]);
 
-  // Sahifa ko'rinib turganda 30 soniyada bir marta; orqa fondan qaytganda ham darhol (vaqti kelgan bo'lsa)
+  // Avtomatik yangilanish: sahifa ko'rinib turganda 2 daqiqada bir marta (orqa fondan qaytganda — vaqti kelgan bo'lsa darhol).
+  // 10 daqiqa ekranga tegilmasa to'xtaydi va keyingi harakatda davom etadi; «Yangilash» tugmasi har doim ishlaydi.
   useEffect(() => {
     const tick = () => {
-      if (document.visibilityState !== 'visible' || paused.current || takingNow.current || inFlight.current) return;
-      if (Date.now() - lastTry.current >= REFRESH_MS - 1000) void load(false);
+      if (paused.current || takingNow.current || inFlight.current) return;
+      if (refreshDue({ now: Date.now(), lastTry: lastTry.current, lastActive: lastActive.current, visible: document.visibilityState === 'visible' })) void load(false);
     };
-    const id = setInterval(tick, REFRESH_MS);
+    let wake: ReturnType<typeof setTimeout> | undefined;
+    const active = () => {
+      const now = Date.now();
+      const wasIdle = now - lastActive.current >= IDLE_MS;
+      lastActive.current = now;
+      if (!wasIdle) return;
+      clearTimeout(wake);
+      wake = setTimeout(tick, WAKE_MS);
+    };
+    const id = setInterval(tick, CHECK_MS);
     document.addEventListener('visibilitychange', tick);
+    // capture: surish hodisasi yuqoriga ko'tarilmaydi; passive: tinglovchi surishni sekinlashtirmaydi
+    const opts = { capture: true, passive: true } as const;
+    const kinds = ['pointerdown', 'keydown', 'scroll'] as const;
+    for (const kind of kinds) document.addEventListener(kind, active, opts);
     return () => {
       clearInterval(id);
+      clearTimeout(wake);
       document.removeEventListener('visibilitychange', tick);
+      for (const kind of kinds) document.removeEventListener(kind, active, opts);
     };
   }, [load]);
 
@@ -107,7 +130,7 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
     }
     setCab((old) => (old ? applyTake(old, id, out) : old));
     setNote({ id, kind: out.kind });
-    void load(false); // sonlar va mijoz kontakti serverdagi holat bilan tenglashadi
+    if (reloadsAfterTake(out.kind)) void load(false); // sonlar va mijoz kontakti serverdagi holat bilan tenglashadi
   };
 
   if (phase === 'loading') return <CabinetSkeleton label={T.cab.loading} />;
@@ -182,6 +205,10 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
           {p.username && <span className="min-w-0 text-[0.85rem] opacity-85 wrap-anywhere">@{p.username}</span>}
           {loadedAt > 0 && <span className="ml-auto text-[0.85rem] opacity-85 tabular-nums">{T.cab.updated(new Date(loadedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))}</span>}
         </div>
+        {/* Ro'yxat kamdan-kam yangilanadi: advokat yangi so'rovni o'tkazib yubormasligini bilsin */}
+        <p className="mt-2 flex items-start gap-1.5 text-[0.85rem] leading-snug opacity-85">
+          <BellRing className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {T.cab.pushNote}
+        </p>
       </section>
 
       <ul aria-label={T.cab.statsLabel} className="grid grid-cols-3 gap-2.5">

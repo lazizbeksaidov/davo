@@ -2,7 +2,7 @@
 // Server javobi shu yerda tekshirib olinadi: maydon yetishmasa sahifa buzilmaydi, mijoz kontakti esa faqat
 // advokat o'zi qabul qilgan so'rovda qoladi (server adashib yuborsa ham boshqa holatda ko'rsatilmaydi).
 import type { Lang } from '../../domain/lang';
-import { LAW_AREAS, LAW_REGIONS } from '../../domain/lawyers';
+import { LAW_AREAS, LAW_REGIONS, type LawyerCard } from '../../domain/lawyers';
 import { maskPII } from '../../domain/pii';
 import type { Cabinet, CabinetLead } from '../../server/leads';
 import type { CabinetText } from './text';
@@ -11,6 +11,8 @@ import type { CabinetText } from './text';
 export const NEED_TEXT_MAX = 700;
 /** Bitta so'rov bir martada nechta advokatga boradi — serverdagi LEAD_BATCH bilan bir xil */
 export const LEAD_BATCH = 3;
+/** Advokat bir kunda (Toshkent kuni) nechta so'rov qabul qila oladi — serverdagi LEAD_TAKE_DAILY bilan bir xil */
+export const LEAD_TAKE_DAILY = 5;
 
 const USERNAME = /^[A-Za-z0-9_]{4,32}$/;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
@@ -36,6 +38,22 @@ export const tintOf = (area: string | null | undefined): string => (area && Obje
 
 /** Ismning bosh harfi (avatar uchun). Emoji yoki boshqa ikki bo'lakli belgi yarmidan kesilmaydi */
 export const initialOf = (name: string): string => ([...name.trim()][0] ?? '').toUpperCase();
+
+/**
+ * Ochiq ro'yxat javobi (GET /api/lawyers). null — yuklab bo'lmadi (tarmoq, server xatosi yoki tushunarsiz javob):
+ * sahifa buni bo'sh ro'yxat («hali advokat yo'q») bilan adashtirmaydi. Yaroqsiz yozuvlar tashlab yuboriladi.
+ */
+export function asDirectory(status: number, body: unknown): LawyerCard[] | null {
+  const list = status === 200 ? obj(body).lawyers : null;
+  if (!Array.isArray(list)) return null;
+  return list.flatMap((v) => {
+    const o = obj(v);
+    const username = str(o.username, 40).replace(/^@/, '');
+    // Username — «Telegramda yozish» havolasi: ruxsat etilgan belgilardan iborat bo'lmasa kartochka ko'rsatilmaydi
+    if (!USERNAME.test(username)) return [];
+    return [{ name: str(o.name, 80) || `@${username}`, username, area: str(o.area, 40), region: str(o.region, 60) }];
+  });
+}
 
 // ---------- Fuqaro so'rovi ----------
 
@@ -99,7 +117,7 @@ export function parseDraft(raw: string | null | undefined): NeedDraft {
   return out;
 }
 
-/** sent — advokatlarga yuborildi; queued — qabul qilindi, mos advokat hali yo'q; again — shu sutkada so'rov bor */
+/** sent — advokatlarga yuborildi; queued — qabul qilindi, lekin hali hech bir advokatga yetib bormadi; again — ochiq so'rovi bor, yangisi yuborilmadi */
 export type NeedOutcome = { kind: 'sent'; sent: number } | { kind: 'queued' } | { kind: 'again' } | { kind: 'auth' } | { kind: 'busy' } | { kind: 'error' };
 
 export function needOutcome(status: number, body: unknown): NeedOutcome {
@@ -111,6 +129,9 @@ export function needOutcome(status: number, body: unknown): NeedOutcome {
   const sent = typeof b.sent === 'number' && b.sent >= 1 ? Math.floor(b.sent) : 0;
   return sent ? { kind: 'sent', sent } : { kind: 'queued' };
 }
+
+/** Natijadan keyin forma tozalanadimi. «again» — ochiq so'rov bor, yangisi yuborilmadi: yozilgan matn joyida qoladi (xatoda ham) */
+export const clearsDraft = (out: NeedOutcome): boolean => out.kind === 'sent' || out.kind === 'queued';
 
 // ---------- Kabinet ----------
 
@@ -173,8 +194,11 @@ export function cabinetOutcome(status: number, body: unknown): CabinetOutcome {
   return cabinet ? { kind: 'ok', cabinet } : { kind: 'error' };
 }
 
-/** `lead: null` — server qabul qilganini aytdi, lekin so'rovning o'zini qaytarmadi: kontakt keyingi yangilanishda keladi */
-export type TakeOutcome = { kind: 'ok'; lead: CabinetLead | null } | { kind: 'taken' | 'gone' | 'not_yours' | 'not_lawyer' | 'auth' | 'busy' | 'error' };
+/**
+ * `lead: null` — server qabul qilganini aytdi, lekin so'rovning o'zini qaytarmadi: kontakt keyingi yangilanishda keladi.
+ * limit — advokat bugun LEAD_TAKE_DAILY ta so'rov qabul qilib bo'lgan; busy — juda tez-tez bosildi (so'rovlar cheklovi).
+ */
+export type TakeOutcome = { kind: 'ok'; lead: CabinetLead | null } | { kind: 'taken' | 'gone' | 'not_yours' | 'not_lawyer' | 'limit' | 'auth' | 'busy' | 'error' };
 
 export function takeOutcome(status: number, body: unknown): TakeOutcome {
   const b = obj(body);
@@ -186,13 +210,16 @@ export function takeOutcome(status: number, body: unknown): TakeOutcome {
   if (status === 404 || b.result === 'gone') return { kind: 'gone' };
   if (status === 403) return { kind: b.result === 'not_lawyer' ? 'not_lawyer' : 'not_yours' };
   if (status === 401) return { kind: 'auth' };
+  // Kunlik chegara ham 429 bilan keladi, lekin javobida `result: 'limit'` bor: «birozdan keyin urinib ko'ring» bilan adashtirilmaydi
+  if (b.result === 'limit') return { kind: 'limit' };
   if (status === 429) return { kind: 'busy' };
   return { kind: 'error' };
 }
 
 /**
  * Qabul qilish natijasini ekrandagi kabinetga qo'llaydi: so'rov va sonlar shu zahoti o'zgaradi
- * (serverdagi aniq holatni keyingi yangilanish olib keladi). Boshqa natijalarda kabinet o'zgarmaydi.
+ * (serverdagi aniq holatni keyingi yangilanish olib keladi). Boshqa natijalarda kabinet o'zgarmaydi —
+ * kunlik chegarada ham: so'rov ro'yxatda yangi bo'lib qoladi, ertaga qabul qilish mumkin.
  */
 export function applyTake(cab: Cabinet, id: string, out: TakeOutcome): Cabinet {
   const before = cab.leads.find((l) => l.id === id);
@@ -211,11 +238,26 @@ export function applyTake(cab: Cabinet, id: string, out: TakeOutcome): Cabinet {
   return { ...cab, stats, leads: cab.leads.map((l) => (l.id === id ? next : l)) };
 }
 
+/** Qabul qilishga urinishdan keyin ro'yxat serverdan qayta o'qiladimi. Kunlik chegara va «tez-tez bosildi» javobida serverda hech narsa o'zgarmagan — bekorga o'qilmaydi */
+export const reloadsAfterTake = (kind: TakeOutcome['kind']): boolean => kind !== 'limit' && kind !== 'busy';
+
 /** «Qabul qilaman» bosilgandan keyin so'rov ostida chiqadigan xabar turi (kirish va ruxsat xatolari butun kabinetga tegishli — ular bu yerda yo'q) */
 export type LeadNote = Exclude<TakeOutcome['kind'], 'auth' | 'not_lawyer'>;
 
 export const noteText = (kind: LeadNote, T: CabinetText['cab']): string =>
-  ({ ok: T.accepted, taken: T.lostRace, gone: T.gone, not_yours: T.notYours, busy: T.takeBusy, error: T.takeFailed })[kind];
+  ({ ok: T.accepted, taken: T.lostRace, gone: T.gone, not_yours: T.notYours, limit: T.takeLimit(LEAD_TAKE_DAILY), busy: T.takeBusy, error: T.takeFailed })[kind];
+
+/**
+ * Ochiq kabinet ro'yxatni shuncha vaqtda bir marta o'zi yangilaydi. Har yangilanish bazadan o'nlab hujjat o'qiydi
+ * (bepul reja — kuniga 50 ming o'qish, u tugasa bot ham to'xtaydi); yangi so'rovni esa bot baribir o'zi yuboradi.
+ */
+export const REFRESH_MS = 120_000;
+/** Shuncha vaqt ekranga tegilmasa (bosish, surish, klaviatura) avtomatik yangilanish to'xtaydi: unutilgan ochiq sahifa bazani band qilmaydi */
+export const IDLE_MS = 600_000;
+
+/** Avtomatik yangilash vaqti keldimi: sahifa ko'rinib turibdi, foydalanuvchi yaqinda ekranga tekkan va oxirgi urinishdan beri yetarli vaqt o'tgan */
+export const refreshDue = (c: { now: number; lastTry: number; lastActive: number; visible: boolean }): boolean =>
+  c.visible && c.now - c.lastActive < IDLE_MS && c.now - c.lastTry >= REFRESH_MS;
 
 /**
  * Advokat mijozga yozadigan havola: username bo'lsa — t.me, bo'lmasa Telegram'ning ichki havolasi (ID orqali).

@@ -1,6 +1,6 @@
 // Kabinetdagi bitta so'rov. Yangi so'rovda mijoz kim ekani ko'rinmaydi: ism va Telegram havolasi faqat
 // advokat «Qabul qilaman»ni bosib, so'rovni birinchi bo'lib olganidan keyin chiqadi.
-import { Check, CircleCheck, LoaderCircle, MapPin, Send, UserCheck, UserRound } from 'lucide-react';
+import { CalendarClock, Check, CircleCheck, LoaderCircle, MapPin, Send, UserCheck, UserRound } from 'lucide-react';
 import type { Lang } from '../../domain/lang';
 import { LAW_AREAS } from '../../domain/lawyers';
 import { t } from '../../i18n';
@@ -65,6 +65,12 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, hint, note,
       )}
 
       {failed && <p className="mt-3 rounded-2xl bg-coral/10 px-3.5 py-2.5 leading-snug text-coral">{noteText(note, T)}</p>}
+      {/* Kunlik chegara — xato emas, qoida: so'rov yangi bo'lib qoladi, sababi shu kartaning o'zida aytiladi */}
+      {note === 'limit' && lead.state === 'new' && (
+        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-gold-soft px-3.5 py-2.5 leading-snug">
+          <CalendarClock className="mt-0.5 size-[1.1rem] shrink-0" aria-hidden /> {noteText(note, T)}
+        </p>
+      )}
 
       {lead.state === 'new' && (
         <>

@@ -1,6 +1,7 @@
-// Advokatlar ro'yxati: advokat botda ro'yxatdan o'tadi → admin tasdiqlaydi → ilovadagi "Advokat topish"da ko'rinadi.
+// Advokatlar ro'yxati: advokat botda ro'yxatdan o'tadi → ismi oddiy bo'lsa darhol ro'yxatda (aks holda admin tasdiqlaydi) →
+// ilovadagi "Advokat topish"da ko'rinadi.
 import { LAW_AREAS, LAW_REGIONS, type LawyerCard } from '../domain/lawyers.js';
-import { extendUntil } from './billing.js';
+import { SUB_DAYS, extendUntil } from './billing.js';
 import { getDb } from './store.js';
 
 export type LawyerStatus = 'draft' | 'pending' | 'approved' | 'rejected';
@@ -11,18 +12,50 @@ export interface LawyerDoc extends LawyerCard {
   /** Ariza yuborilgan vaqt: admin tugmasi aynan shu arizaga tegishli ekanini tekshirish uchun */
   submittedAt?: number;
   decidedAt?: number;
-  /** Mijoz so'rovlari navbati (./leads.ts): oxirgi so'rov yuborilgan vaqt — eng uzoq kutgan advokat keyingi so'rovni oladi */
+  /**
+   * Mijoz so'rovlari navbati (./leads.ts): oxirgi so'rov yuborilgan vaqt — eng uzoq kutgan advokat keyingi so'rovni oladi.
+   * Ro'yxatga qo'shilganda ham shu vaqt qo'yiladi: yangi advokat navbatning oxiridan boshlaydi.
+   */
   lastLeadAt?: number;
   /** Shu advokatga yuborilgan va u qabul qilgan so'rovlar soni */
   leadsSent?: number;
   leadsTaken?: number;
+  /** Kunlik qabul chegarasi (./leads.ts, LEAD_TAKE_DAILY): Toshkent vaqti bilan kun va shu kuni qabul qilingan so'rovlar soni */
+  takenDay?: string;
+  takenCount?: number;
 }
 
 const DAY_MS = 86_400_000;
 /** Rad etilgan ariza shuncha vaqtdan keyin qayta topshiriladi (adminlarni arizalar bilan ko'mib tashlab bo'lmasin) */
 export const REAPPLY_MS = DAY_MS;
+/** Ro'yxatga qo'shilgan advokatga sovg'a qilinadigan PRO muddati */
+const GIFT_MS = SUB_DAYS * DAY_MS;
 
 const clean = (s: string, max: number) => s.replace(/[<>]/g, '').trim().slice(0, max);
+
+// Ro'yxatga admin tasdig'isiz faqat oddiy ismli odam qo'shiladi: ism ilovada hamma fuqaroga ko'rinadi, shuning uchun
+// «Davo admin», «Tasdiqlangan advokat ✅», havola yoki telefon yozilgan ismni avval admin ko'radi.
+const NAME_RE = /^\p{L}[\p{L} '’‘`.-]{2,59}$/u;
+/** Havola belgilari: http, www va domen oxiri (aziz.UZ, t.me) */
+const NAME_LINK = /https?|www\.|\.(?:uz|com|ru|net|org|me|info|biz|io)(?!\p{L})/iu;
+/** «so'z.so'z» (advokat.law): nuqtadan keyin kichik harf. Bosh harfli davomi — ism: «Sh.Karimov», «A.A.Karimov» havola emas */
+const NAME_DOMAIN = /\p{L}{2,}\.\p{Ll}/u;
+/** Davo nomidan gapirayotgandek yoki tekshiruvdan o'tgandek ko'rsatadigan so'zlar (lotin va kirill yozuvida) */
+const NAME_BAN = /davo|admin|tasdiq|verified|rasmiy|official|проверен|подтвержд|официал|даво|админ|тасди|расмий/i;
+/** Bezakli «shrift» harflari (ᴀᴅᴍɪɴ kabi): taqiqlangan so'zni shular bilan yozib o'tib bo'lmasin */
+const NAME_ODD = /(?![A-Za-z\u00C0-\u024F\u0259\u1E00-\u1EFF\u0400-\u04FF])[\p{Script=Latin}\p{Script=Cyrillic}]/u;
+const NAME_SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u];
+
+/**
+ * Sof funksiya: ism oddiymi — 3–60 belgi, faqat harflar (istalgan yozuvda), probel, apostrof, chiziqcha va nuqta; raqam, @, havola,
+ * emoji va belgilarsiz; taqiqlangan so'zlarsiz. Bitta so'zda yozuvlar aralash bo'lsa ham oddiy emas («Dаvo» — kirill «а» bilan).
+ */
+export function plainName(name: unknown): boolean {
+  // NFKC: to'liq enli va «matematik» harflar (Ｄａｖｏ, 𝐃𝐚𝐯𝐨) oddiy harfga aylanadi — taqiqlangan so'z ular ortiga yashirinmaydi
+  const n = typeof name === 'string' ? name.normalize('NFKC') : '';
+  if (!NAME_RE.test(n) || NAME_LINK.test(n) || NAME_DOMAIN.test(n) || NAME_BAN.test(n) || NAME_ODD.test(n)) return false;
+  return n.split(/[^\p{L}]+/u).every((word) => NAME_SCRIPTS.filter((re) => re.test(word)).length < 2);
+}
 
 /** Advokatning hozirgi holati (ro'yxatda yo'q bo'lsa — undefined) */
 export async function lawyerStatus(tgId: number): Promise<LawyerStatus | undefined> {
@@ -78,23 +111,46 @@ export interface JoinResult {
 }
 
 /**
- * Hudud tanlandi — ro'yxatga qo'shilish. Birinchi marta topshirgan advokat darhol ro'yxatda: admin tasdig'i kutilmaydi va
- * 1 oylik PRO shu zahoti beriladi (advokatlar ko'p — har birini qo'lda tasdiqlash to'siq bo'lib qolmasin).
- * Admin avval rad etgan yoki ro'yxatdan chiqargan advokatning qayta arizasi esa tekshiruvda qoladi: u o'zi qaytib qo'shila olmaydi.
+ * Kutayotgan arizani admin tasdig'isiz ro'yxatga qo'shadi — faqat unga hech qachon admin qaror chiqarmagan va ism oddiy bo'lsa.
+ * `null` — bu yo'l bilan qo'shib bo'lmaydi yoki tasdiqlashda xato chiqdi (ariza kutayotgan holatda qoladi, admin tugma bilan tasdiqlaydi).
+ * `auto: false` — shu orada boshqa bosish yoki admin ulgurgan: holat allaqachon o'zgargan, ikkinchi marta xabar berilmaydi.
+ */
+async function autoApprove(doc: LawyerDoc): Promise<JoinResult | null> {
+  if (doc.status !== 'pending' || doc.decidedAt !== undefined || !plainName(doc.name)) return null;
+  try {
+    const ok = await decideLawyer(doc.tgId, 'ok', doc.submittedAt);
+    if (!ok) return null;
+    return ok.changed ? { doc: ok.doc, notify: true, auto: true, gifted: ok.gifted } : { doc: ok.doc, notify: false, auto: false, gifted: false };
+  } catch (e) {
+    console.error('lawyer auto-approve', String(e).slice(0, 160));
+    return null;
+  }
+}
+
+/**
+ * Hudud tanlandi — ro'yxatga qo'shilish. Arizasiga admin hech qachon qaror chiqarmagan advokat darhol ro'yxatda: tasdiq kutilmaydi va
+ * 1 oylik PRO shu zahoti beriladi (advokatlar ko'p — har birini qo'lda tasdiqlash to'siq bo'lib qolmasin). Avvalgi tartibda yuborilib,
+ * kutib qolgan ariza ham shunday qo'shiladi (tugma qayta bosilganda). Tekshiruvda qoladiganlari: ismi oddiy bo'lmagan ariza (`plainName`)
+ * hamda admin avval rad etgan yoki ro'yxatdan chiqargan advokatning qayta arizasi — u o'zi qaytib qo'shila olmaydi.
  */
 export async function joinLawyer(tgId: number, regionIndex: number): Promise<JoinResult | null> {
   const r = await submitLawyer(tgId, regionIndex);
   if (!r) return null;
-  const manual: JoinResult = { ...r, auto: false, gifted: false };
-  // Tugma qayta bosilgan yoki bu arizaga avval admin qaror chiqargan: holat o'zgarmaydi
-  if (!r.notify || r.doc.decidedAt !== undefined) return manual;
+  return (await autoApprove(r.doc)) ?? { ...r, auto: false, gifted: false };
+}
+
+/**
+ * Arizasi kutib qolgan advokat qaytib keldi (/advokat, /kabinet): unga admin hech qachon qaror chiqarmagan va ismi oddiy bo'lsa,
+ * hoziroq ro'yxatga qo'shiladi — joinLawyer bilan bir xil (`auto: true`). Qolgan hamma holatda — null: hech narsa o'zgarmaydi. Xato chiqarmaydi.
+ */
+export async function finishPendingJoin(tgId: number): Promise<JoinResult | null> {
   try {
-    const ok = await decideLawyer(tgId, 'ok', r.doc.submittedAt);
-    return ok?.changed ? { doc: ok.doc, notify: true, auto: true, gifted: ok.gifted } : manual;
+    const doc = await getLawyer(tgId);
+    const r = doc ? await autoApprove(doc) : null;
+    return r?.auto ? r : null;
   } catch (e) {
-    // Tasdiqlab bo'lmadi: ariza kutayotgan holatda qoladi, admin uni tugma bilan tasdiqlaydi
-    console.error('lawyer auto-approve', String(e).slice(0, 160));
-    return manual;
+    console.error('lawyer finish join', String(e).slice(0, 160));
+    return null;
   }
 }
 
@@ -110,6 +166,8 @@ export interface LawyerDecision {
   changed: boolean;
   /** Shu tasdiqda 1 oylik PRO berildi (har bir hisobga bir marta) */
   gifted: boolean;
+  /** Shu qarorda (ro'yxatdan chiqarish) sovg'a PRO qaytarib olindi: advokatga buni aytish uchun */
+  giftRevoked?: boolean;
   /** Tugma eski arizaga tegishli: shundan beri ariza qayta yuborilgan */
   stale?: boolean;
 }
@@ -129,13 +187,24 @@ export async function decideLawyer(tgId: number, action: LawyerAction, stamp?: n
     const allowed = action === 'off' ? cur.status === 'approved' : action === 're' ? cur.status === 'rejected' : cur.status === 'pending';
     if (!allowed) return { doc: cur, changed: false, gifted: false };
     const approve = action === 'ok' || action === 're';
-    const next: LawyerDoc = { ...cur, status: approve ? 'approved' : 'rejected', decidedAt: Date.now() };
+    const now = Date.now();
+    // Yangi tasdiqlangan advokat navbatning oxiriga turadi: `lastLeadAt` bo'lmasa u kutib turganlardan oldin so'rov olardi
+    const next: LawyerDoc = { ...cur, status: approve ? 'approved' : 'rejected', decidedAt: now, ...(approve ? { lastLeadAt: now } : {}) };
     tx.set(ref, next);
+    const acc = accSnap.data() as { proUntil?: number; lawyerGift?: boolean; lawyerGiftAt?: number; lawyerGiftRevoked?: boolean } | undefined;
     // Ro'yxatga qo'shilgan advokatga 1 oylik PRO sovg'a (bir marta)
-    const acc = accSnap.data() as { proUntil?: number; lawyerGift?: boolean } | undefined;
     const gifted = approve && !acc?.lawyerGift;
-    if (gifted) tx.set(accRef, { plan: 'pro', proUntil: extendUntil(acc?.proUntil, Date.now()), lawyerGift: true }, { merge: true });
-    return { doc: next, changed: true, gifted };
+    if (gifted) tx.set(accRef, { plan: 'pro', proUntil: extendUntil(acc?.proUntil, now), lawyerGift: true, lawyerGiftAt: now }, { merge: true });
+    // Sovg'a advokatlik uchun berilgan: admin ro'yxatdan chiqarsa, PRO muddati 30 kunga qisqaradi (hozirdan ortga emas — hech narsa
+    // qolmasa, hisob shu zahoti oddiy bo'ladi). Sovg'a oyi allaqachon o'tib bo'lgan bo'lsa tegilmaydi: qolgan kunlar pulga olingan.
+    const giftAt = acc?.lawyerGiftAt ?? cur.decidedAt ?? now;
+    const giftRevoked = action === 'off' && !!acc?.lawyerGift && !acc.lawyerGiftRevoked && now - giftAt < GIFT_MS;
+    if (giftRevoked) tx.set(accRef, { proUntil: Math.max(now, (acc?.proUntil || 0) - GIFT_MS), lawyerGiftRevoked: true }, { merge: true });
+    // Qaytarib olingan sovg'a admin advokatni qayta tasdiqlaganda qaytadi. `gifted` false qoladi: sovg'a ikkinchi marta e'lon qilinmaydi
+    if (approve && acc?.lawyerGiftRevoked) {
+      tx.set(accRef, { plan: 'pro', proUntil: extendUntil(acc.proUntil, now), lawyerGiftAt: now, lawyerGiftRevoked: false }, { merge: true });
+    }
+    return { doc: next, changed: true, gifted, ...(giftRevoked ? { giftRevoked } : {}) };
   });
 }
 

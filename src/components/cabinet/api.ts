@@ -2,7 +2,8 @@
 // Javobni tushunish ./logic.ts dagi sof funksiyalarda: shu yerda faqat so'rov yuboriladi.
 import { api } from '../../analytics';
 import type { Lang } from '../../domain/lang';
-import { cabinetOutcome, needBody, needOutcome, takeOutcome, type CabinetOutcome, type NeedDraft, type NeedOutcome, type TakeOutcome } from './logic';
+import type { LawyerCard } from '../../domain/lawyers';
+import { asDirectory, cabinetOutcome, needBody, needOutcome, takeOutcome, type CabinetOutcome, type NeedDraft, type NeedOutcome, type TakeOutcome } from './logic';
 
 /** Javob shuncha vaqtda kelmasa tarmoq xatosi deb olinadi: tugma abadiy aylanib turmaydi, «qayta urinish» chiqadi */
 const TIMEOUT_MS = 20_000;
@@ -23,6 +24,17 @@ async function call(path: string, session: string, body?: unknown): Promise<{ st
     return { status: res.status, body: await res.json().catch(() => null) };
   } catch {
     return { status: 0, body: null };
+  }
+}
+
+/** Ochiq advokatlar ro'yxati (sessiya shart emas). null — yuklab bo'lmadi: sahifa bo'sh ro'yxat o'rniga xato va «Qayta urinish»ni ko'rsatadi */
+export async function loadDirectory(): Promise<LawyerCard[] | null> {
+  try {
+    // `cache: 'no-store'` qo'yilmaydi: ro'yxat hammaga bir xil, server uni CDN'da bir daqiqa saqlaydi (har ochilishda baza o'qilmaydi)
+    const res = await api('/api/lawyers', { signal: deadline() });
+    return asDirectory(res.status, await res.json().catch(() => null));
+  } catch {
+    return null;
   }
 }
 

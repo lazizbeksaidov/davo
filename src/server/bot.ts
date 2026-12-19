@@ -1,19 +1,18 @@
 // Telegram bot mantiqi. Bot — kirish eshigi va to'lov kanali:
 //   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
-//   advokat: /advokat (ro'yxatga qo'shilish), /kabinet; fuqaroning advokat so'rovi va uning tugmalari — ./bot-leads.ts
+//   advokat: /advokat (ro'yxatga qo'shilish), /kabinet — ./bot-lawyers.ts; fuqaroning advokat so'rovi va uning tugmalari — ./bot-leads.ts
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot), /stat (jonli statistika)
 import { SUB_DAYS, SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, setPendingFile, type Payment, type PendingFile } from './billing.js';
 import { adminReport, statsText } from './admin-stats.js';
 import { BOT_LIMITS, chatText, chatVoice, resetChat } from './bot-chat.js';
 import { chatDocument } from './bot-docs.js';
-import { askLead, cabinetKeyboard, dropLeadDraft, onLeadCallback, onLeadText, showCabinet, type LeadFrom } from './bot-leads.js';
-import { adminLawyers, decideLawyer, getLawyer, joinLawyer, lawyerStatus, startLawyer, type LawyerAction, type LawyerDoc } from './lawyers.js';
+import { askLead, dropLeadDraft, onLeadCallback, onLeadText, onLeadVoice, reaskLead, type LeadFrom } from './bot-leads.js';
+import { askLawyerArea, beginLawyer, onLawyerCallback, showCabinet, showLawyerCard, showLawyers } from './bot-lawyers.js';
 import { REF_NEEDED, REF_PRICE, addReferral, hasDiscount, markStarted, parseRef, priceFor, refLink } from './referral.js';
-import { LAW_AREAS, LAW_REGIONS } from '../domain/lawyers.js';
-import { countAccounts, getDb, incrementWindow, markLawyerLead, recordEvent, setAccountRole, toshkentDay, upsertAccount } from './store.js';
+import { countAccounts, getDb, incrementWindow, recordEvent, setAccountRole, toshkentDay, upsertAccount } from './store.js';
 import { APP_URL, BUILD_TAG, MINI_APP_URL, tg, tgDownload } from './telegram.js';
-import { asLang, type Lang } from '../domain/lang.js';
-import { LANG_ASK, LANG_CB_RE, LANG_DONE, botLang, langRow, pickLang, primeLang } from './bot-lang.js';
+import type { Lang } from '../domain/lang.js';
+import { LANG_ASK, LANG_CB_RE, LANG_DONE, botLang, langFor, langRow, pickLang, primeLang } from './bot-lang.js';
 
 interface TgUser {
   id: number;
@@ -47,7 +46,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const fullName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || `ID ${u.id}`;
 /** Admin xabarlarida ism bosiladigan havola bo'ladi: admin profilni ochib, odamga o'zi yoza oladi */
 const mention = (tgId: number, name: string) => `<a href="tg://user?id=${tgId}">${esc(name)}</a>`;
-/** Advokat so'rovining egasi (./bot-leads.ts kutadigan ko'rinishda) */
+/** Advokat so'rovining egasi yoki ro'yxatga qo'shilayotgan advokat (./bot-leads.ts va ./bot-lawyers.ts kutadigan ko'rinishda) */
 const leadFrom = (u: TgUser): LeadFrom => ({ tgId: u.id, name: fullName(u), username: u.username ?? null });
 
 const mainKeyboard = { inline_keyboard: [[{ text: '🎙 Davoni ochish', web_app: { url: MINI_APP_URL } }], [{ text: '⭐ Obuna', callback_data: 'sub' }, { text: '👤 Hisobim', callback_data: 'me' }]] };
@@ -136,72 +135,6 @@ const REF: Record<Lang, { button: string; invite: (link: string, n: number, half
     reached: (half) => `🎉 ${REF_NEEDED} friends joined! Davo PRO is now ${half} for you (50% off).`,
   },
 };
-
-// ---------- advokatlar ro'yxati ----------
-
-const LAWFLOW: Record<Lang, { needUsername: string; area: string; region: string; sent: string; again: string; listed: string; pending: string; wait: string; approved: (gift: boolean) => string; rejected: string; delisted: string }> = {
-  uz: {
-    needUsername: "Ro'yxatga qo'shilish uchun Telegram username kerak (mijozlar sizga shu orqali yozadi). Sozlamalar → Username, keyin /advokat ni qayta yuboring.",
-    area: "Asosiy yo'nalishingizni tanlang. Ismingiz va Telegram username'ingiz ilovadagi «Advokat topish» bo'limida ko'rinadi.",
-    region: 'Qaysi hududda ishlaysiz?',
-    sent: "Arizangiz qabul qilindi ✅ Tekshirilgach ro'yxatda ko'rinasiz — shu yerga xabar beramiz.",
-    again: "Qaytadan boshlang: /advokat",
-    listed: "Siz allaqachon Davo advokatlar ro'yxatidasiz ✅",
-    pending: "Arizangiz ko'rib chiqilmoqda. Natijasini shu yerga yozamiz.",
-    wait: "Arizangiz tasdiqlanmagan. Bir sutkadan keyin qayta topshirishingiz mumkin: /advokat",
-    approved: (gift) => "Siz Davo advokatlar ro'yxatiga qo'shildingiz ✅ Mijozlar sizga Telegram orqali yozadi. Mijozlarning so'rovlari shu botga va kabinetingizga keladi." + (gift ? "\n\n🎁 Sizga 1 oylik Davo PRO sovg'a qilindi." : ''),
-    rejected: "Arizangiz hozircha tasdiqlanmadi. Bir sutkadan keyin qayta topshirishingiz mumkin. Savol bo'lsa: /murojaat",
-    delisted: "Siz Davo advokatlar ro'yxatidan chiqarildingiz. Savol bo'lsa: /murojaat",
-  },
-  ru: {
-    needUsername: 'Чтобы попасть в список, нужен username в Telegram (клиенты пишут вам через него). Настройки → Имя пользователя, затем отправьте /advokat ещё раз.',
-    area: 'Выберите основное направление. Ваше имя и username будут видны в разделе «Найти адвоката».',
-    region: 'В каком регионе вы работаете?',
-    sent: 'Заявка принята ✅ После проверки вы появитесь в списке — сообщим здесь.',
-    again: 'Начните заново: /advokat',
-    listed: 'Вы уже в списке адвокатов Davo ✅',
-    pending: 'Ваша заявка на рассмотрении. Результат сообщим здесь.',
-    wait: 'Заявка не подтверждена. Подать повторно можно через сутки: /advokat',
-    approved: (gift) => 'Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram. Запросы клиентов будут приходить в этот бот и в ваш кабинет.' + (gift ? '\n\n🎁 Вам подарен 1 месяц Davo PRO.' : ''),
-    rejected: 'Заявка пока не подтверждена. Подать повторно можно через сутки. Вопросы: /murojaat',
-    delisted: 'Вы исключены из списка адвокатов Davo. Вопросы: /murojaat',
-  },
-  en: {
-    needUsername: 'You need a Telegram username to be listed (clients write to you through it). Settings → Username, then send /advokat again.',
-    area: 'Choose your main area. Your name and username will be shown in the “Find a lawyer” section.',
-    region: 'Which region do you work in?',
-    sent: 'Application received ✅ After a check you will appear in the list — we will tell you here.',
-    again: 'Start again: /advokat',
-    listed: 'You are already in the Davo lawyers list ✅',
-    pending: 'Your application is being reviewed. We will tell you the result here.',
-    wait: 'Your application was not approved. You can apply again in 24 hours: /advokat',
-    approved: (gift) => 'You are now in the Davo lawyers list ✅ Clients will write to you on Telegram. Client requests will arrive in this bot and in your cabinet.' + (gift ? '\n\n🎁 You have 1 month of Davo PRO as a gift.' : ''),
-    rejected: 'Your application is not approved yet. You can apply again in 24 hours. Questions: /murojaat',
-    delisted: 'You have been removed from the Davo lawyers list. Questions: /murojaat',
-  },
-};
-
-const rows2 = <T,>(items: T[]) => items.reduce<T[][]>((acc, x, i) => (i % 2 ? acc[acc.length - 1].push(x) : acc.push([x]), acc), []);
-
-export function lawyerAdminText(l: LawyerDoc, auto = false): string {
-  // auto — advokat ro'yxatga o'zi qo'shildi (tasdiq kutilmaydi): admin faqat xabardor qilinadi va kerak bo'lsa chiqarib yuboradi
-  const state = auto ? "\n\n✅ <b>Ro'yxatga o'zi qo'shildi</b> — tasdiq kutilmadi, 1 oylik PRO berildi. Shubhali bo'lsa, pastdagi tugma bilan chiqaring." : l.status === 'approved' ? '\n\n✅ <b>Tasdiqlandi</b>' : l.status === 'rejected' ? '\n\n❌ <b>Rad etildi</b>' : '';
-  return `⚖️ <b>Advokat arizasi</b>\n${mention(l.tgId, l.name)} (@${esc(l.username)}) · ID ${l.tgId}\nYo'nalish: ${LAW_AREAS[l.area]?.uz ?? esc(l.area)}\nHudud: ${esc(l.region || '—')}${state}`;
-}
-
-/** Ariza ostidagi tugmalar holatga qarab: qaror, xatoni tuzatish yoki ro'yxatdan chiqarish. Tugma aynan shu arizaga bog'lanadi. */
-export function lawyerKeyboard(l: LawyerDoc) {
-  const key = (action: LawyerAction) => `law:${action}:${l.tgId}${l.submittedAt ? `:${l.submittedAt.toString(36)}` : ''}`;
-  const rows =
-    l.status === 'pending'
-      ? [[{ text: '✅ Tasdiqlash', callback_data: key('ok') }, { text: '❌ Rad etish', callback_data: key('no') }]]
-      : l.status === 'approved'
-        ? [[{ text: "🚫 Ro'yxatdan chiqarish", callback_data: key('off') }]]
-        : l.status === 'rejected'
-          ? [[{ text: '↩️ Baribir tasdiqlash', callback_data: key('re') }]]
-          : [];
-  return { inline_keyboard: rows };
-}
 
 const SUPPORT: Record<Lang, { ask: string; sent: string; limit: string; fail: string }> = {
   uz: { ask: "Adminga murojaat yuborish uchun buyruqdan keyin matn yozing. Masalan:\n/murojaat To'lov qildim, obuna yoqilmadi", sent: 'Murojaatingiz adminga yuborildi ✅', limit: 'Bugungi murojaatlar soni tugadi. Ertaga yana yozishingiz mumkin.', fail: "Murojaatni hozir yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring." },
@@ -317,7 +250,7 @@ async function onReceipt(chatId: number, user: TgUser, f: PendingFile) {
   return say(chatId, `Chek qabul qilindi ✅ (№${r.payment.id})\nTekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida. Natijasini shu yerga yozamiz.`);
 }
 
-// ---------- taklif va advokat oqimi ----------
+// ---------- taklif ----------
 
 async function showInvite(chatId: number, user: TgUser, lang: Lang) {
   const acc = await getAccount(user.id);
@@ -333,22 +266,12 @@ async function onReferral(inviterId: number, user: TgUser): Promise<boolean> {
   const r = await addReferral(inviterId, user.id).catch((e) => (console.error('referral', String(e).slice(0, 160)), (failed = true), null));
   if (!r) return failed;
   await recordEvent('referral').catch(() => {});
-  const l = asLang(r.lang) ?? 'uz';
+  // Xabar taklif qilgan odamning o'zi tanlagan tilda boradi (hisobdagi `lang` — eski, Telegram ilovasi tilidan olingan bo'lishi mumkin)
+  const l = await langFor(inviterId);
   // Taklif qilgan odam botni to'xtatgan bo'lishi mumkin: xabar yetmasa ham hisob saqlanadi
   if (r.count < REF_NEEDED) await say(inviterId, REF[l].joined(r.count)).catch(() => {});
   else if (r.reached) await say(inviterId, REF[l].reached(formatSum(REF_PRICE)), { reply_markup: { inline_keyboard: [[{ text: START[l].sub, callback_data: 'sub' }]] } }).catch(() => {});
   return false;
-}
-
-async function beginLawyer(chatId: number, user: TgUser, lang: Lang) {
-  await setAccountRole(user.id, 'lawyer');
-  await markLawyerLead(user.id);
-  // Ro'yxatdagi yoki arizasi ko'rilayotgan advokatga yo'nalish qayta so'ralmaydi
-  const st = await lawyerStatus(user.id).catch(() => undefined);
-  if (st === 'approved') return say(chatId, LAWFLOW[lang].listed, { reply_markup: cabinetKeyboard(lang) });
-  if (st === 'pending') return say(chatId, LAWFLOW[lang].pending);
-  if (!user.username) return say(chatId, LAWFLOW[lang].needUsername);
-  return say(chatId, LAWFLOW[lang].area, { reply_markup: { inline_keyboard: rows2(Object.entries(LAW_AREAS).map(([k, v]) => ({ text: v[lang], callback_data: `la:${k}` }))) } });
 }
 
 /** /murojaat <matn>: savol, shikoyat yoki ma'lumotni o'chirish so'rovi adminga boradi (oddiy xabarlarga AI javob beradi) */
@@ -408,13 +331,6 @@ async function showStats(chatId: number, editId?: number) {
   return say(chatId, text, { reply_markup });
 }
 
-/** Kutayotgan arizalar va oxirgi tasdiqlangan advokatlar — har biri o'z tugmalari bilan (admin xabari yo'qolgan bo'lsa ham qaror qilish mumkin) */
-async function showLawyers(chatId: number) {
-  const list = await adminLawyers(10);
-  if (!list.length) return say(chatId, "Advokat arizalari ham, ro'yxatdagi advokatlar ham yo'q.");
-  for (const l of list) await say(chatId, lawyerAdminText(l), { reply_markup: lawyerKeyboard(l) });
-}
-
 async function showQueue(chatId: number) {
   const list = await pendingPayments(10);
   if (!list.length) return say(chatId, "Kutayotgan to'lov yo'q ✅");
@@ -434,15 +350,18 @@ export async function handleUpdate(u: Update): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
     const chatId = cb.message?.chat.id ?? cb.from.id;
+    const who = leadFrom(cb.from);
     // Advokat so'rovi tugmalari javobni o'zi beradi (natija matni bilan) — umumiy bo'sh javobdan oldin
-    if (await onLeadCallback(cb, leadFrom(cb.from), langOf(cb.from))) return;
+    if (await onLeadCallback(cb, who, langOf(cb.from))) return;
     const decision = parseDecision(cb.data);
     const isAdmin = (decision || cb.data?.startsWith('adm:') || cb.data?.startsWith('law:')) ? (await adminIds()).includes(cb.from.id) : false;
     if (decision) return void (isAdmin ? await onDecision(cb, decision) : await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Ruxsat yo\'q', show_alert: true }));
     await tg('answerCallbackQuery', { callback_query_id: cb.id });
+    // Odam boshqa ishga o'tdi (yangi suhbat, tayyor savol, obuna, hisob, taklif, fayl): kutilayotgan tavsif bekor — keyingi matni
+    // advokatlarga emas, Davoga boradi. Til tugmasi bu ro'yxatda yo'q: til almashsa so'rov oynasi yangi tilda qayta yuboriladi.
+    if (/^(new|sub|me|ref|ex:(wage|aliment|debt)|file:(pay|doc))$/.test(cb.data || '')) await dropLeadDraft(cb.from.id);
     if (cb.data === 'new') {
       await resetChat(cb.from.id);
-      await dropLeadDraft(cb.from.id);
       return void (await say(chatId, 'Yangi suhbat boshlandi. Muammoingizni yozing yoki ovozli xabar yuboring.'));
     }
     const lang = langOf(cb.from);
@@ -450,14 +369,17 @@ export async function handleUpdate(u: Update): Promise<void> {
     if (newLang) {
       const l = newLang[1] as Lang;
       await pickLang(cb.from.id, l);
-      // Salomlashuv tanlangan tilda qayta yuboriladi: odam keyingi xabarlar qaysi tilda bo'lishini darhol ko'radi
+      // Til qaysi oynada almashtirilgan bo'lsa, o'sha oyna yangi tilda qayta yuboriladi: advokat oqimining birinchi xabari yoki
+      // advokat so'rovi (tavsif kutilayotgan bo'lsa — til qayerda almashtirilganidan qat'i nazar)
+      if (newLang[2] === 'lawyer') return void (await askLawyerArea(chatId, who, l));
+      if (await reaskLead(chatId, who, l, newLang[2] === 'need')) return;
+      // Aks holda salomlashuv tanlangan tilda qayta yuboriladi: odam keyingi xabarlar qaysi tilda bo'lishini darhol ko'radi
       return void (await say(chatId, `${LANG_DONE[l]}\n\n${startText(l)}`, { reply_markup: startKeyboard(l) }));
     }
     const example = /^ex:(wage|aliment|debt)$/.exec(cb.data || '');
     if (example) {
       // Tayyor savol: foydalanuvchi o'zi yozgandek ko'rsatiladi va Davo javob beradi
       const ask = START[lang].examples[example[1] as ExampleId].ask;
-      await dropLeadDraft(cb.from.id);
       await say(chatId, `«${esc(ask)}»`);
       return void (await chatText(chatId, cb.from.id, ask));
     }
@@ -474,46 +396,13 @@ export async function handleUpdate(u: Update): Promise<void> {
     }
     if (cb.data === 'lawyer:join') {
       await recordEvent('lawyer_lead');
-      return void (await beginLawyer(chatId, cb.from, lang));
+      return void (await beginLawyer(chatId, who, lang));
     }
     if (cb.data === 'ref') return void (await showInvite(chatId, cb.from, lang));
     const need = /^need(?::([a-z-]{2,12}))?$/.exec(cb.data || '');
-    if (need) return void (await askLead(chatId, leadFrom(cb.from), lang, need[1]));
-    const area = /^la:([a-z]+)$/.exec(cb.data || '');
-    if (area) {
-      if (!cb.from.username) return void (await say(chatId, LAWFLOW[lang].needUsername));
-      const st = await startLawyer(cb.from.id, fullName(cb.from), cb.from.username, area[1]);
-      if (st !== 'ok') return void (await say(chatId, st === 'approved' ? LAWFLOW[lang].listed : st === 'pending' ? LAWFLOW[lang].pending : st === 'wait' ? LAWFLOW[lang].wait : LAWFLOW[lang].again));
-      return void (await say(chatId, LAWFLOW[lang].region, { reply_markup: { inline_keyboard: rows2(LAW_REGIONS.map((r, i) => ({ text: r, callback_data: `lr:${i}` }))) } }));
-    }
-    const region = /^lr:(\d{1,2})$/.exec(cb.data || '');
-    if (region) {
-      const r = await joinLawyer(cb.from.id, Number(region[1]));
-      if (!r) return void (await say(chatId, LAWFLOW[lang].again));
-      const l = r.doc;
-      // Adminlarga faqat holat shu bosishda o'zgarganda xabar boradi (tugmani qayta bosish — yo'q)
-      if (r.notify) for (const admin of await adminIds()) await say(admin, lawyerAdminText(l, r.auto), { reply_markup: lawyerKeyboard(l) }).catch(() => {});
-      // Birinchi marta topshirgan advokat darhol ro'yxatda: tasdiq kutilmaydi, kabinet shu xabardagi tugma bilan ochiladi
-      if (r.notify && r.auto) return void (await say(chatId, LAWFLOW[lang].approved(r.gifted), { reply_markup: cabinetKeyboard(lang) }));
-      return void (await say(chatId, l.status === 'approved' ? LAWFLOW[lang].listed : l.status === 'rejected' ? LAWFLOW[lang].wait : r.notify ? LAWFLOW[lang].sent : LAWFLOW[lang].pending));
-    }
-    const law = /^law:(ok|no|off|re):(\d{3,15})(?::([0-9a-z]{1,11}))?$/.exec(cb.data || '');
-    if (law) {
-      if (!isAdmin) return;
-      const r = await decideLawyer(Number(law[2]), law[1] as LawyerAction, law[3] ? parseInt(law[3], 36) : undefined);
-      if (!r) return void (await say(chatId, 'Ariza topilmadi.'));
-      if (r.stale) return void (await say(chatId, 'Bu eski ariza: advokat uni qayta yuborgan. Yangi xabardagi tugmani bosing yoki /admin → Advokatlar.'));
-      const l = r.doc;
-      if (l.status === 'draft') return void (await say(chatId, "Advokat arizani qayta to'ldiryapti. Yuborgach, yangi xabar keladi."));
-      if (cb.message) await tg('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: lawyerAdminText(l), parse_mode: 'HTML', reply_markup: lawyerKeyboard(l) }).catch(() => {});
-      // Advokatga faqat holat haqiqatan o'zgarganda yoziladi (tugma ikki marta bosilsa — bitta xabar)
-      if (!r.changed) return;
-      const ll = asLang((await getAccount(l.tgId))?.lang) ?? 'uz';
-      // Tasdiqlangan advokat kabinetni shu xabardagi tugma bilan ochadi
-      if (law[1] === 'ok' || law[1] === 're') await say(l.tgId, LAWFLOW[ll].approved(r.gifted), { reply_markup: cabinetKeyboard(ll) }).catch(() => {});
-      else await say(l.tgId, law[1] === 'no' ? LAWFLOW[ll].rejected : LAWFLOW[ll].delisted).catch(() => {});
-      return;
-    }
+    if (need) return void (await askLead(chatId, who, lang, need[1]));
+    // Advokat oqimi: yo'nalish, hudud va adminning ariza ostidagi qarori
+    if (await onLawyerCallback(cb, chatId, who, lang, isAdmin)) return;
     if (cb.data === 'file:pay' || cb.data === 'file:doc') {
       const f = (await getAccount(cb.from.id))?.pendingFile;
       if (!f) return void (await say(chatId, FILE_ASK[lang].again));
@@ -532,10 +421,13 @@ export async function handleUpdate(u: Update): Promise<void> {
   const msg = u.message;
   if (!msg || msg.chat.type !== 'private' || !msg.from || msg.from.is_bot) return;
   const user = msg.from;
+  const who = leadFrom(user);
   const text = (msg.text || '').trim();
+  const langCommand = /^\/(til|lang|language|yazyk)(@\w+)?$/i.test(text);
 
-  // Advokat so'rovining tavsifi kutilayotgan bo'lsa, shu matn — tavsif (buyruq esa kutishni bekor qiladi)
-  if (text && (await onLeadText(msg.chat.id, leadFrom(user), langOf(user), text))) return;
+  // Advokat so'rovining tavsifi kutilayotgan bo'lsa, shu matn — tavsif. Buyruq kutishni bekor qiladi; til buyrug'i bundan mustasno:
+  // til tanlangach so'rov oynasi yangi tilda qayta yuboriladi
+  if (text && !langCommand && (await onLeadText(msg.chat.id, who, langOf(user), text))) return;
   if (text.startsWith('/start')) {
     await upsertAccount(user, 'bot');
     await recordEvent('bot_start').catch(() => {});
@@ -551,9 +443,9 @@ export async function handleUpdate(u: Update): Promise<void> {
     }
     if (param === 'sub') return void (await showSubscription(msg.chat.id, user));
     const lang = langOf(user);
-    if (param === 'lawyer') return void (await beginLawyer(msg.chat.id, user, lang));
+    if (param === 'lawyer') return void (await beginLawyer(msg.chat.id, who, lang));
     const need = /^need(?:_([a-z-]{2,12}))?$/.exec(param);
-    if (need) return void (await askLead(msg.chat.id, leadFrom(user), lang, need[1]));
+    if (need) return void (await askLead(msg.chat.id, who, lang, need[1]));
     if (param === 'invite') return void (await showInvite(msg.chat.id, user, lang));
     const hello = { caption: startText(lang), parse_mode: 'HTML', reply_markup: startKeyboard(lang) };
     const withPhoto = (await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${APP_URL}/img/bot-welcome.jpg?v=${BUILD_TAG}`, ...hello })) as { ok: boolean };
@@ -568,14 +460,11 @@ export async function handleUpdate(u: Update): Promise<void> {
     return void (await say(msg.chat.id, 'Yangi suhbat boshlandi. Muammoingizni yozing yoki ovozli xabar yuboring.', { reply_markup: mainKeyboard }));
   }
   if (text === '/obuna') return void (await showSubscription(msg.chat.id, user));
-  if (/^\/(til|lang|language|yazyk)(@\w+)?$/i.test(text)) return void (await say(msg.chat.id, LANG_ASK, { reply_markup: { inline_keyboard: [langRow()] } }));
+  if (langCommand) return void (await say(msg.chat.id, LANG_ASK, { reply_markup: { inline_keyboard: [langRow()] } }));
   if (text === '/taklif') return void (await showInvite(msg.chat.id, user, langOf(user)));
   const lawyerCard = /^\/advokat\s+(\d{3,15})$/.exec(text);
-  if (lawyerCard && (await adminIds()).includes(user.id)) {
-    const l = await getLawyer(Number(lawyerCard[1]));
-    return void (await say(msg.chat.id, l ? lawyerAdminText(l) : 'Bunday advokat topilmadi.', l ? { reply_markup: lawyerKeyboard(l) } : {}));
-  }
-  if (text === '/advokat' || lawyerCard) return void (await beginLawyer(msg.chat.id, user, langOf(user)));
+  if (lawyerCard && (await adminIds()).includes(user.id)) return void (await showLawyerCard(msg.chat.id, Number(lawyerCard[1])));
+  if (text === '/advokat' || lawyerCard) return void (await beginLawyer(msg.chat.id, who, langOf(user)));
   if (/^\/(kabinet|cabinet)(@\w+)?$/.test(text)) return void (await showCabinet(msg.chat.id, user.id, langOf(user)));
   if (text === '/hisob') return void (await say(msg.chat.id, accountText(await getAccount(user.id)), { reply_markup: mainKeyboard }));
   const support = /^\/murojaat(?:@\w+)?(?:\s+([\s\S]+))?$/.exec(text);
@@ -597,7 +486,8 @@ export async function handleUpdate(u: Update): Promise<void> {
     return void (await say(msg.chat.id, FILE_ASK[lang].q, { reply_markup: { inline_keyboard: [[{ text: FILE_ASK[lang].pay, callback_data: 'file:pay' }], [{ text: FILE_ASK[lang].doc, callback_data: 'file:doc' }]] } }));
   }
   const voice = msg.voice ?? msg.audio;
-  if (voice) return void (await chatVoice(msg.chat.id, user.id, voice));
+  // Advokat so'rovining tavsifi kutilayotgan bo'lsa, ovozli xabar — o'sha tavsif (matnga aylantiriladi); aks holda Davoga savol
+  if (voice) return void ((await onLeadVoice(msg.chat.id, who, langOf(user), voice)) || (await chatVoice(msg.chat.id, user.id, voice)));
   if (text.startsWith('/')) return void (await say(msg.chat.id, "Bunday buyruq yo'q. Savolingizni oddiy matn yoki ovozli xabar qilib yuboring.", { reply_markup: mainKeyboard }));
   if (text) return void (await chatText(msg.chat.id, user.id, text));
   await say(msg.chat.id, 'Savolingizni matn yoki ovozli xabar qilib yuboring.', { reply_markup: mainKeyboard });

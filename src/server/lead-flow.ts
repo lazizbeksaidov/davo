@@ -1,10 +1,11 @@
 // Fuqaro so'rovining to'liq oqimi: yaratish → advokatlarga va adminlarga xabar → qabul qilish → ikki tomonga kontakt.
-// Bot (src/server/bot.ts) ham, ilova (api/lawyers.ts) ham faqat shu uch funksiyani chaqiradi — xabarlar bitta joyda tuziladi.
+// Bot ham, ilova (api/lawyers.ts) ham faqat shu yerdagi funksiyalarni chaqiradi (submitLead, acceptLead, resendLead, offerWaiting) —
+// xabarlar bitta joyda tuziladi.
 import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS } from '../domain/lawyers.js';
 import { adminIds, getAccount } from './billing.js';
 import type { LawyerDoc } from './lawyers.js';
-import { LEAD_BATCH, createLead, dispatchLead, draftLead, takeLead, type Lead, type NewLead, type TakeResult } from './leads.js';
+import { LEAD_BATCH, claimWaiting, createLead, dispatchLead, draftLead, takeLead, type Lead, type NewLead, type TakeResult } from './leads.js';
 import { APP_URL, BUILD_TAG, tg } from './telegram.js';
 
 /** Bot tugmalari (callback_data). t — advokat qabul qiladi; m — admin navbatdagi advokatlarga yuboradi. */
@@ -39,6 +40,7 @@ interface Texts {
   accepted: (lawyer: string) => string;
   next: string;
   terms: string;
+  check: string;
   writeLawyer: string;
 }
 
@@ -62,6 +64,7 @@ const T: Record<Lang, Texts> = {
     accepted: (lawyer) => `${lawyer} so'rovingizni qabul qildi.`,
     next: "Advokat sizga Telegram orqali yozadi — o'zingiz ham yozishingiz mumkin.",
     terms: "Xizmat shartlari va haqini advokat bilan o'zingiz kelishasiz.",
+    check: "Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.",
     writeLawyer: '✍️ Advokatga yozish',
   },
   ru: {
@@ -83,6 +86,7 @@ const T: Record<Lang, Texts> = {
     accepted: (lawyer) => `Ваш запрос принят. Адвокат: ${lawyer}.`,
     next: 'Адвокат напишет вам в Telegram — вы тоже можете написать первым.',
     terms: 'Условия и стоимость услуг вы согласуете с адвокатом сами.',
+    check: 'Davo не проверяет адвокатское удостоверение: попросите показать его до того, как договоритесь, и не переводите деньги заранее.',
     writeLawyer: '✍️ Написать адвокату',
   },
   en: {
@@ -104,6 +108,7 @@ const T: Record<Lang, Texts> = {
     accepted: (lawyer) => `${lawyer} has accepted your request.`,
     next: 'The lawyer will write to you on Telegram — you can also write first.',
     terms: 'You agree on the terms and the fee with the lawyer directly.',
+    check: "Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.",
     writeLawyer: '✍️ Message the lawyer',
   },
 };
@@ -140,8 +145,14 @@ async function deliver(chatId: number, text: string, extra: Record<string, unkno
   }
 }
 
-/** Xabar tili: /start da saqlangan til (accounts/<id>.lang); bo'lmasa o'zbekcha */
-const langOf = async (tgId: number): Promise<Lang> => asLang((await getAccount(tgId).catch(() => undefined))?.lang) ?? 'uz';
+/**
+ * Boshqa odamga boradigan xabar tili — uning o'zi tanlagani (accounts/<id>.langPick: til tugmalari yoki /til); tanlamagan bo'lsa o'zbekcha.
+ * `lang` maydoniga qaralmaydi: unda avval Telegram ilovasi tilidan yozilgan qiymat qolgan bo'lishi mumkin — u tanlov emas.
+ */
+async function langOf(tgId: number): Promise<Lang> {
+  const acc = (await getAccount(tgId).catch(() => undefined)) as { langPick?: unknown } | undefined;
+  return asLang(acc?.langPick) ?? 'uz';
+}
 
 /** Tanlangan advokatlarga taklifni yuboradi, har biriga o'z tilida. Natija — har bir advokatga yetib borgan-bormagani. */
 function offer(lead: Lead, lawyers: LawyerDoc[]): Promise<boolean[]> {
@@ -168,11 +179,14 @@ function adminText(lead: Lead, lawyers: LawyerDoc[], delivered: boolean[]): stri
   return `${head}\n\n${lawyers.length} ta advokatga yuborildi, ${delivered.filter(Boolean).length} tasiga yetib bordi:\n${list}`;
 }
 
-/** Mijozga: so'rovini kim qabul qilgani — mijozning o'z tilida */
+/**
+ * Mijozga: so'rovini kim qabul qilgani — mijozning o'z tilida. Oxirida ogohlantirish: ro'yxatga advokat o'zi qo'shiladi,
+ * guvohnomasini Davo ko'rmagan — mijoz kelishishdan oldin buni bilishi kerak.
+ */
 function foundText(lead: Lead, lawyer: LawyerDoc): string {
   const t = T[lead.lang];
   const about = [areaName(lawyer.area, lead.lang), esc(lawyer.region || '')].filter(Boolean).join(' · ');
-  return `${t.found}\n${t.accepted(`<b>${esc(lawyer.name)}</b> (@${esc(lawyer.username)})`)}\n${about}\n\n${t.next}\n<i>${t.terms}</i>`;
+  return `${t.found}\n${t.accepted(`<b>${esc(lawyer.name)}</b> (@${esc(lawyer.username)})`)}\n${about}\n\n${t.next}\n<i>${t.terms}</i>\n\n⚠️ ${t.check}`;
 }
 
 /** Qabul qilgan advokatga: mijoz kimligi va savoli. `told` — mijozga xabar yetib bordimi */
@@ -239,4 +253,25 @@ export async function resendLead(id: string): Promise<{ lead: Lead; sent: number
   if (!r) return null;
   const delivered = await offer(r.lead, r.lawyers);
   return { lead: r.lead, sent: delivered.filter(Boolean).length };
+}
+
+/**
+ * Advokat ro'yxatga qo'shildi yoki qayta tasdiqlandi: uni kutib turgan ochiq so'rovlar (o'z yo'nalishidagi, hali LEAD_BATCH ta advokatga
+ * yetmagan, eng yangi 3 tasi) odatdagi taklif xabari bilan yuboriladi — mijoz kimligisiz, «Qabul qilaman» tugmasi bilan.
+ * Natija — yetib borgan takliflar soni (yetib bormagani ham kabinetda ko'rinadi). Xato chiqarmaydi: bu qo'shimcha qadam, u uzilsa ham
+ * advokat ro'yxatga qo'shilgani haqidagi javobini oladi.
+ */
+export async function offerWaiting(lawyerId: number): Promise<number> {
+  try {
+    const leads = await claimWaiting(lawyerId);
+    if (!leads.length) return 0;
+    const lang = await langOf(lawyerId);
+    let sent = 0;
+    // Ketma-ket yuboriladi: xabarlar chatda tanlangan tartibda (yangisi oldin) turadi
+    for (const lead of leads) if (await deliver(lawyerId, offerText(lead, lang), { reply_markup: offerKeyboard(lead.id, lang) })) sent++;
+    return sent;
+  } catch (e) {
+    console.error('lead waiting', String(e).slice(0, 160));
+    return 0;
+  }
 }

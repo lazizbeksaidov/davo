@@ -7,21 +7,26 @@ import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS, LAW_REGIONS } from '../domain/lawyers.js';
 import { maskPII } from '../domain/pii.js';
 import type { LawyerDoc } from './lawyers.js';
-import { getDb } from './store.js';
+import { getDb, toshkentDay } from './store.js';
 
 /** Bitta so'rov bir martada nechta advokatga yuboriladi */
 export const LEAD_BATCH = 3;
 /** Savol matnining eng katta uzunligi (belgi) */
 export const LEAD_TEXT_MAX = 700;
+/** Bitta advokat bir kunda (Toshkent vaqti) eng ko'pi shuncha so'rov qabul qiladi: bir kishi mijozlar kontaktini yig'ib ololmasin */
+export const LEAD_TAKE_DAILY = 5;
 /** So'rov ID'si: bot tugmasi (./lead-flow.ts dagi LEAD_CB_RE) ham shu ko'rinishni kutadi */
 export const LEAD_ID_RE = /^[a-z0-9]{10}$/;
 
 const DAY_MS = 86_400_000;
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const USERNAME_RE = /^[A-Za-z0-9_]{4,32}$/;
-/** Kabinet ochilganda o'qiladigan so'rovlar (har biri — bitta baza o'qishi) va ekranga chiqadiganlari */
-const CABINET_READ = 60;
-const CABINET_SHOW = 40;
+/** Kabinet ochilganda eng ko'pi shuncha so'rov o'qiladi (har biri — bitta baza o'qishi) va ekranga chiqadi */
+const CABINET_MAX = 40;
+/** Yangi advokatga kutib turgan so'rovlar: eng yangi shuncha so'rov o'qiladi, shuncha kundan eskisi taklif qilinmaydi, eng ko'pi shunchasi beriladi */
+const WAITING_READ = 40;
+const WAITING_DAYS = 7;
+const WAITING_MAX = 3;
 
 export type LeadStatus = 'open' | 'taken';
 
@@ -92,10 +97,33 @@ const strip = (s: unknown) => (typeof s === 'string' ? s : '').replace(/[<>]|[\u
 const cut = (s: string, max: number) => Array.from(s.trim()).slice(0, max).join('');
 const newId = () => Array.from({ length: 10 }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join('');
 
+// So'rov matni qabul qilinguncha 3 tagacha advokatga boradi: fuqaro matnga yozib qo'ygan telefon, Telegram manzili yoki pochta
+// ularga ko'rinmasin. Qabul qilgan advokat Telegram kontaktini baribir oladi — hech narsa yo'qolmaydi.
+// Summa va sana telefon deb olinmaydi: «15 000 000», «150000000», «905000000 so'm», «2026-01-10» o'zgarmaydi.
+const GAP = '[ \\u00A0().-]{0,3}';
+const PHONE_RES = [
+  // +998 90 123 45 67, 998901234567; boshqa davlat raqami ham — «+» bilan yozilgan bo'lsa
+  new RegExp(`(?<![\\d+])(?:\\+?998(?:${GAP}\\d){9}|\\+(?:${GAP}\\d){10,15}?)(?!\\d)`, 'g'),
+  // Kodi ajratib yozilgan 9 raqam: 90 123 45 67, 90-123-45-67, (90) 1234567. Summa bunday guruhlanmaydi
+  /(?<!\d)(?:\(\d{2}\)[ -]?|\d{2}[ -])\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)/g,
+  // Yaxlit yozilgan 9 raqam — faqat mobil kod bilan boshlansa; oxiri 000 bo'lgan yoki ketidan pul birligi kelgan son — summa
+  /(?<!\d)(?:20|33|50|55|77|88|9[01345789])\d{4}(?!000)\d{3}(?!\d|[ \u00A0]?(?:so['ʻʼ’‘`]?m|sum|сум|сўм|uzs|usd|\$|dollar|доллар|rub|руб))/gi,
+];
+const maskPhones = (s: string) => PHONE_RES.reduce((t, re) => t.replace(re, '[telefon]'), s);
+const maskHandles = (s: string) =>
+  s
+    // Boshidagi shart — tezlik uchun: probelsiz uzun matnda har bir harfdan qayta izlanmaydi
+    .replace(/(?<![\w.+%-])[\w.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '[email]')
+    .replace(/(?<![A-Za-z0-9-])(?:(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/[\w+\/?=&%-]+|tg:\/\/[^\s<>]+)/gi, '[kontakt]')
+    .replace(/@[A-Za-z0-9_]{3,}(?:\.[A-Za-z0-9_]+)*/g, '[kontakt]');
+/** Raqamli ma'lumot: pasport, JShShIR, karta va telefon */
+const maskNumbers = (s: string) => maskPhones(maskPII(s));
+
 /**
  * Kiritilgan ma'lumotdan toza so'rov obyekti — hali bazaga yozilmagan va hech kimga yuborilmagan (`rounds: 0`).
- * Shaxsiy raqamlar `<` `>` olib tashlanishidan oldin ham, keyin ham yashiriladi: belgini raqam orasiga yoki yoniga
+ * Raqamlar `<` `>` olib tashlanishidan oldin ham, keyin ham yashiriladi: belgini raqam orasiga yoki yoniga
  * qo'yib niqobdan o'tib bo'lmaydi (birinchisi "AB1234567>8" ni, ikkinchisi "8600<>1234 5678 9012" ni tutadi).
+ * Manzillar (@nom, havola, pochta) faqat keyin: belgi olib tashlangach ular butun holda ko'rinadi.
  */
 export function draftLead(input: NewLead, now = Date.now()): Lead {
   return {
@@ -105,7 +133,7 @@ export function draftLead(input: NewLead, now = Date.now()): Lead {
     username: typeof input.username === 'string' && USERNAME_RE.test(input.username) ? input.username : null,
     area: typeof input.area === 'string' && Object.hasOwn(LAW_AREAS, input.area) ? input.area : null,
     region: typeof input.region === 'string' && LAW_REGIONS.includes(input.region) ? input.region : null,
-    text: cut(maskPII(strip(maskPII(typeof input.text === 'string' ? input.text : ''))), LEAD_TEXT_MAX),
+    text: cut(maskHandles(maskNumbers(strip(maskNumbers(typeof input.text === 'string' ? input.text : '')))), LEAD_TEXT_MAX),
     lang: asLang(input.lang) ?? 'uz',
     createdAt: now,
     status: 'open',
@@ -121,7 +149,7 @@ async function approvedLawyers(d: Firestore): Promise<LawyerDoc[]> {
 }
 
 /** Fuqaroning so'nggi sutkadagi so'rovi hali ochiq bo'lsa — o'sha so'rov. `read` — oddiy yoki tranzaksiya ichidagi o'qish. */
-async function openLeadOf(d: Firestore, read: (ref: DocumentReference) => Promise<DocumentSnapshot>, tgId: number, now: number): Promise<Lead | undefined> {
+async function waitingLead(d: Firestore, read: (ref: DocumentReference) => Promise<DocumentSnapshot>, tgId: number, now: number): Promise<Lead | undefined> {
   const last = await read(d.doc(`lawyerRequests/${tgId}`));
   const at = last.get('at') as number | undefined;
   const id = last.get('leadId') as string | undefined;
@@ -129,6 +157,16 @@ async function openLeadOf(d: Firestore, read: (ref: DocumentReference) => Promis
   if (!at || now - at >= DAY_MS || typeof id !== 'string' || !LEAD_ID_RE.test(id)) return undefined;
   const lead = (await read(d.doc(`leads/${id}`))).data() as Lead | undefined;
   return lead?.status === 'open' ? lead : undefined;
+}
+
+/**
+ * Fuqaroning so'nggi 24 soatdagi hali ochiq so'rovi (bo'lmasa — undefined). Bot va ilova so'rov yozdirishdan oldin shuni tekshiradi:
+ * so'rovi bor odam tavsifni bekorga qayta yozmasin. Baza javob bermasa xato chaqiruvchiga chiqadi (getLead kabi).
+ */
+export async function openLeadOf(tgId: number): Promise<Lead | undefined> {
+  const d = await getDb();
+  if (!d || !Number.isSafeInteger(tgId) || tgId <= 0) return undefined;
+  return waitingLead(d, (ref) => ref.get(), tgId, Date.now());
 }
 
 /**
@@ -142,7 +180,7 @@ export async function createLead(input: NewLead): Promise<{ lead: Lead; lawyers:
   const d = await getDb();
   if (!d) return { lead: draft, lawyers: [], fresh: true };
   // Arzon tekshiruv: tugma qayta bosilganda advokatlar ro'yxati (300 tagacha o'qish) bekorga o'qilmaydi
-  const waiting = await openLeadOf(d, (ref) => ref.get(), draft.tgId, now);
+  const waiting = await waitingLead(d, (ref) => ref.get(), draft.tgId, now);
   if (waiting) return { lead: waiting, lawyers: [], fresh: false };
   // Fuqaroning o'zi ro'yxatdagi advokat bo'lsa, o'z so'rovi o'ziga bormaydi
   const picked = pickLawyers(await approvedLawyers(d), { area: draft.area, region: draft.region, exclude: [draft.tgId] });
@@ -150,7 +188,7 @@ export async function createLead(input: NewLead): Promise<{ lead: Lead; lawyers:
   const { FieldValue } = await import('firebase-admin/firestore');
   return d.runTransaction(async (tx) => {
     // Ikki so'rov bir vaqtda kelsa ham bittasi yaratiladi: tekshiruv tranzaksiya ichida takrorlanadi
-    const raced = await openLeadOf(d, (ref) => tx.get(ref), lead.tgId, now);
+    const raced = await waitingLead(d, (ref) => tx.get(ref), lead.tgId, now);
     if (raced) return { lead: raced, lawyers: [], fresh: false };
     tx.set(d.doc(`leads/${lead.id}`), lead);
     // Eski hujjat saqlanadi: admin statistikasi so'rov qoldirgan fuqarolarni shu to'plamdan sanaydi
@@ -176,15 +214,68 @@ export async function dispatchLead(id: string, n: number = LEAD_BATCH): Promise<
     if (!cur || cur.status !== 'open') return null;
     // Tugma ikki marta (yoki ikki admin bir vaqtda) bosildi: so'rov shu orada tarqatilgan — ikkinchi bosish hech kimga yubormaydi
     if ((cur.rounds || 0) !== (seen.rounds || 0)) return { lead: cur, lawyers: [] };
-    const lead: Lead = { ...cur, sentTo: [...cur.sentTo, ...picked.map((l) => l.tgId)], rounds: (cur.rounds || 0) + 1 };
+    // Shu orada so'rov yangi qo'shilgan advokatga taklif qilingan bo'lishi mumkin (claimWaiting): u ikkinchi marta olmaydi
+    const added = picked.filter((l) => !cur.sentTo.includes(l.tgId));
+    if (!added.length) return { lead: cur, lawyers: [] };
+    const lead: Lead = { ...cur, sentTo: [...cur.sentTo, ...added.map((l) => l.tgId)], rounds: (cur.rounds || 0) + 1 };
     tx.set(ref, { sentTo: lead.sentTo, rounds: lead.rounds }, { merge: true });
-    for (const l of picked) tx.set(d.doc(`lawyers/${l.tgId}`), { lastLeadAt: now, leadsSent: FieldValue.increment(1) }, { merge: true });
-    return { lead, lawyers: picked };
+    for (const l of added) tx.set(d.doc(`lawyers/${l.tgId}`), { lastLeadAt: now, leadsSent: FieldValue.increment(1) }, { merge: true });
+    return { lead, lawyers: added };
   });
 }
 
-/** ok — shu advokat oldi; taken — boshqasi ulgurgan; not_yours — bu so'rov unga yuborilmagan; not_lawyer — tasdiqlangan advokat emas; gone — so'rov yo'q */
-export type TakeResult = 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'gone';
+/**
+ * Yangi ro'yxatga qo'shilgan advokatga kutib turgan so'rovlar: uning yo'nalishidagi (yoki yo'nalishi aniqlanmagan), hali LEAD_BATCH ta
+ * advokatga yetmagan, 7 kundan eski bo'lmagan ochiq so'rovlar — eng yangi 3 tasi. Ularsiz bunday so'rov hech kimga qayta taklif
+ * qilinmas edi. Har biri alohida tranzaksiyada shu advokatga biriktiriladi; shu orada qabul qilingan yoki to'lgan so'rov o'tkazib yuboriladi.
+ * Natija — biriktirilganlar, yangisi oldinda.
+ */
+export async function claimWaiting(lawyerId: number): Promise<Lead[]> {
+  const d = await getDb();
+  if (!d || !Number.isSafeInteger(lawyerId) || lawyerId <= 0) return [];
+  const meRef = d.doc(`lawyers/${lawyerId}`);
+  const me = (await meRef.get()).data() as LawyerDoc | undefined;
+  if (me?.status !== 'approved') return [];
+  const now = Date.now();
+  // So'nggi 7 kunning eng yangi so'rovlari, eng ko'pi WAITING_READ ta o'qish; shart ham, tartib ham bitta maydonda — murakkab indeks kerak emas.
+  // Ochiqlarini `status` bo'yicha so'rab bo'lmaydi: u tartibsiz (hujjat ID'si bo'yicha) keladi va hech kim olmagan eski so'rovlar
+  // to'planib, yangilarini to'sib qo'yadi. Ochiqligi va qolgan shartlar xotirada tekshiriladi.
+  const snap = await d.collection('leads').where('createdAt', '>', now - WAITING_DAYS * DAY_MS).orderBy('createdAt', 'desc').limit(WAITING_READ).get();
+  /** Hali ochiq, joyi bor, shu advokatga yuborilmagan va uning o'z so'rovi emas */
+  const fits = (l: Lead | undefined): l is Lead => !!l && l.status === 'open' && Array.isArray(l.sentTo) && l.sentTo.length < LEAD_BATCH && !l.sentTo.includes(lawyerId) && l.tgId !== lawyerId;
+  const seen = snap.docs
+    .map((x) => x.data() as Lead)
+    .filter((l) => fits(l) && LEAD_ID_RE.test(l.id) && (!l.area || l.area === me.area))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, WAITING_MAX);
+  if (!seen.length) return [];
+  const { FieldValue } = await import('firebase-admin/firestore');
+  const claimed: Lead[] = [];
+  for (const { id } of seen) {
+    const ref = d.doc(`leads/${id}`);
+    try {
+      const lead = await d.runTransaction(async (tx) => {
+        const cur = (await tx.get(ref)).data() as Lead | undefined;
+        if (!fits(cur)) return null;
+        const sentTo = [...cur.sentTo, lawyerId];
+        tx.set(ref, { sentTo }, { merge: true });
+        tx.set(meRef, { lastLeadAt: now, leadsSent: FieldValue.increment(1) }, { merge: true });
+        return { ...cur, sentTo };
+      });
+      if (lead) claimed.push(lead);
+    } catch (e) {
+      // Bitta so'rov biriktirilmasa, qolganlari to'xtab qolmaydi
+      console.error('lead waiting', String(e).slice(0, 160));
+    }
+  }
+  return claimed;
+}
+
+/**
+ * ok — shu advokat oldi; taken — boshqasi ulgurgan; not_yours — bu so'rov unga yuborilmagan; not_lawyer — tasdiqlangan advokat emas;
+ * gone — so'rov yo'q; limit — advokat bugun LEAD_TAKE_DAILY ta so'rov qabul qilib bo'lgan (so'rov ochiq qoladi)
+ */
+export type TakeResult = 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'gone' | 'limit';
 
 /** `lead` va `lawyer` faqat `ok` da qaytadi (mijoz kimligi boshqa natijaga qo'shilmaydi); `repeat` — shu advokat oldin qabul qilgan */
 export interface TakeOutcome {
@@ -194,7 +285,10 @@ export interface TakeOutcome {
   repeat?: boolean;
 }
 
-/** Advokat so'rovni qabul qiladi: birinchi bosgan oladi (tranzaksiya). Shu advokat qayta bossa — yana `ok`. */
+/**
+ * Advokat so'rovni qabul qiladi: birinchi bosgan oladi (tranzaksiya). Shu advokat qayta bossa — yana `ok`.
+ * Kuniga LEAD_TAKE_DAILY tadan ko'p qabul qilib bo'lmaydi: hisob advokat hujjatida (`takenDay`, `takenCount`) shu tranzaksiyada yuritiladi.
+ */
 export async function takeLead(id: string, lawyerId: number): Promise<TakeOutcome> {
   const d = await getDb();
   if (!d || !Number.isSafeInteger(lawyerId) || lawyerId <= 0) return { result: 'not_lawyer' };
@@ -211,8 +305,12 @@ export async function takeLead(id: string, lawyerId: number): Promise<TakeOutcom
     if (!Array.isArray(lead.sentTo) || !lead.sentTo.includes(lawyerId) || lead.tgId === lawyerId) return { result: 'not_yours' };
     if (lead.status === 'taken') return lead.takenBy === lawyerId ? { result: 'ok', lead, lawyer, repeat: true } : { result: 'taken' };
     const takenAt = Date.now();
+    // Chegara eng oxirida tekshiriladi: o'zi olgan so'rovni qayta bosish `ok` bo'lib qoladi. To'lgan bo'lsa so'rov o'zgarmaydi — boshqa advokat oladi
+    const today = toshkentDay(takenAt);
+    const before = lawyer.takenDay === today && typeof lawyer.takenCount === 'number' ? lawyer.takenCount : 0;
+    if (before >= LEAD_TAKE_DAILY) return { result: 'limit' };
     tx.set(leadRef, { status: 'taken', takenBy: lawyerId, takenAt }, { merge: true });
-    tx.set(lawyerRef, { leadsTaken: FieldValue.increment(1) }, { merge: true });
+    tx.set(lawyerRef, { leadsTaken: FieldValue.increment(1), takenDay: today, takenCount: before + 1 }, { merge: true });
     return { result: 'ok', lead: { ...lead, status: 'taken', takenBy: lawyerId, takenAt }, lawyer };
   });
 }
@@ -238,7 +336,7 @@ export interface CabinetLead {
 
 export interface Cabinet {
   profile: { name: string; username: string; area: string; region: string };
-  /** received — menga yuborilgan so'rovlar; taken — men qabul qilganlarim; open — hali qabul qilish mumkin bo'lganlar */
+  /** received — menga yuborilgan so'rovlar, taken — men qabul qilganlarim (ikkalasi jami); open — quyidagi ro'yxatda hali qabul qilish mumkin bo'lganlar */
   stats: { received: number; taken: number; open: number };
   /** Yangilari tepada, eng ko'pi 40 ta */
   leads: CabinetLead[];
@@ -265,15 +363,17 @@ export async function cabinetOf(lawyerId: number): Promise<Cabinet | null> {
   if (!d || !Number.isSafeInteger(lawyerId) || lawyerId <= 0) return null;
   const me = (await d.doc(`lawyers/${lawyerId}`).get()).data() as LawyerDoc | undefined;
   if (me?.status !== 'approved') return null;
-  // Bitta maydon bo'yicha so'rov (murakkab indeks yo'q): saralash va sanash xotirada
-  const snap = await d.collection('leads').where('sentTo', 'array-contains', lawyerId).limit(CABINET_READ).get();
+  // Bitta maydon bo'yicha so'rov (murakkab indeks yo'q): saralash xotirada
+  const snap = await d.collection('leads').where('sentTo', 'array-contains', lawyerId).limit(CABINET_MAX).get();
   const mine = snap.docs
     .map((x) => x.data() as Lead)
     .filter((l) => Array.isArray(l.sentTo) && l.sentTo.includes(lawyerId))
     .sort((a, b) => b.createdAt - a.createdAt);
+  // Jami sonlar advokat hujjatidagi hisoblagichdan: so'rovlar o'qilgan 40 tadan ko'p bo'lsa ham to'g'ri chiqadi. Hisoblagich yo'q bo'lsa — o'qilganlar sanaladi
+  const total = (counter: unknown, read: number) => (typeof counter === 'number' ? counter : read);
   return {
     profile: { name: me.name, username: me.username, area: me.area, region: me.region },
-    stats: { received: mine.length, taken: mine.filter((l) => l.takenBy === lawyerId).length, open: mine.filter((l) => l.status === 'open').length },
-    leads: mine.slice(0, CABINET_SHOW).map((l) => toCabinetLead(l, lawyerId)),
+    stats: { received: total(me.leadsSent, mine.length), taken: total(me.leadsTaken, mine.filter((l) => l.takenBy === lawyerId).length), open: mine.filter((l) => l.status === 'open').length },
+    leads: mine.map((l) => toCabinetLead(l, lawyerId)),
   };
 }

@@ -42,7 +42,16 @@ vi.mock('../src/server/referral.js', async (orig) => {
 });
 // Advokatlar: bazasiz, xotirada. Qoidalar haqiqiy moduldagidek (ular tests/server-logic.test.ts da haqiqiy kod bilan tekshiriladi).
 const lawyers = new Map<number, Record<string, any>>();
-vi.mock('../src/server/lawyers.js', () => ({
+/** Admin hech qachon qaror chiqarmagan kutayotgan ariza tasdiq kutmaydi — darhol ro'yxatga qo'shiladi (hozir yuborilgani ham, eski tartibdan qolgani ham) */
+const autoApprove = (l: Record<string, any> | undefined) => {
+  if (!l || l.status !== 'pending' || l.decided) return null;
+  const gifted = !l.gift;
+  Object.assign(l, { status: 'approved', gift: true });
+  return { doc: l, notify: true, auto: true, gifted };
+};
+vi.mock('../src/server/lawyers.js', async (orig) => ({
+  // Ism qoidasi haqiqiy moduldan: admin xabaridagi «ismi oddiy emas» belgisi aynan shu qoidaga tayanadi
+  plainName: (await orig<typeof import('../src/server/lawyers')>()).plainName,
   lawyerStatus: async (tgId: number) => lawyers.get(tgId)?.status,
   startLawyer: async (tgId: number, name: string, username: string, area: string) => {
     const cur = lawyers.get(tgId);
@@ -55,12 +64,9 @@ vi.mock('../src/server/lawyers.js', () => ({
   joinLawyer: async (tgId: number, i: number) => {
     const l = lawyers.get(tgId);
     if (!l) return null;
-    if (l.status !== 'draft') return { doc: l, notify: false, auto: false, gifted: false };
-    const auto = !l.decided;
-    Object.assign(l, { region: `R${i}`, status: auto ? 'approved' : 'pending', submittedAt: 1_800_000_000_000 + i });
-    const gifted = auto && !l.gift;
-    if (gifted) l.gift = true;
-    return { doc: l, notify: true, auto, gifted };
+    const sent = l.status === 'draft';
+    if (sent) Object.assign(l, { region: `R${i}`, status: 'pending', submittedAt: 1_800_000_000_000 + i });
+    return autoApprove(l) ?? { doc: l, notify: sent, auto: false, gifted: false };
   },
   submitLawyer: async (tgId: number, i: number) => {
     const l = lawyers.get(tgId);
@@ -69,6 +75,7 @@ vi.mock('../src/server/lawyers.js', () => ({
     Object.assign(l, { region: `R${i}`, status: 'pending', submittedAt: 1_800_000_000_000 + i });
     return { doc: l, notify: true };
   },
+  finishPendingJoin: async (tgId: number) => autoApprove(lawyers.get(tgId)),
   getLawyer: async (tgId: number) => lawyers.get(tgId),
   adminLawyers: async () => [...lawyers.values()].filter((l) => l.status === 'pending' || l.status === 'approved'),
   decideLawyer: async (tgId: number, action: 'ok' | 'no' | 'off' | 're', stamp?: number) => {
@@ -82,7 +89,10 @@ vi.mock('../src/server/lawyers.js', () => ({
     l.decided = true;
     const gifted = approve && !l.gift;
     if (gifted) l.gift = true;
-    return { doc: l, changed: true, gifted };
+    // Ro'yxatdan chiqarilganda sovg'a oyi qaytarib olinadi (sovg'a oyi o'tib bo'lgan bo'lsa — yo'q); qayta tasdiqlansa qaytadi
+    const giftRevoked = action === 'off' && !!l.gift && !l.giftOver && !l.giftGone;
+    l.giftGone = approve ? false : giftRevoked || !!l.giftGone;
+    return { doc: l, changed: true, gifted, ...(giftRevoked ? { giftRevoked } : {}) };
   },
 }));
 // Fuqaro so'rovlari oqimi (advokat tanlash, xabar tarqatish, kontakt almashish) — alohida modul; bu yerda bot uni qanday chaqirishi tekshiriladi.
@@ -94,7 +104,16 @@ vi.mock('../src/server/lead-flow.js', () => ({
   submitLead: vi.fn(),
   acceptLead: vi.fn(),
   resendLead: vi.fn(),
+  offerWaiting: vi.fn(),
 }));
+// Ma'lumot qatlami haqiqiy (to'liq oqim sinovi shuni ishlatadi); faqat «fuqaroning ochiq so'rovi bormi» degan savol soxta.
+// LEAD_BATCH ataylab haqiqiysidan bitta ko'p: bot matnidagi son shu sozlamadan olinishini ko'rsatadi (matnga yozib qo'yilsa sinov yiqiladi).
+vi.mock('../src/server/leads.js', async (orig) => {
+  const real = await orig<typeof import('../src/server/leads')>();
+  return { ...real, LEAD_BATCH: real.LEAD_BATCH + 1, openLeadOf: vi.fn() };
+});
+// Ovozni matnga aylantirish xizmati (ovozli tavsif uchun)
+vi.mock('../src/server/speech.js', () => ({ transcribe: vi.fn() }));
 // Kutilayotgan tavsif (accounts/<id>.leadDraft) shu soxta bazaga yoziladi; odatda baza ulanmagan (getDb → null)
 const fdb = fakeDb();
 // Statistika: hisobot matni tests/admin.test.ts da haqiqiy modul bilan tekshiriladi; bu yerda faqat kim ko'ra olishi
@@ -151,6 +170,8 @@ const { handleUpdate, parseDecision, subscriptionText, accountText } = await imp
 const { resetBotLang, pickLang } = await import('../src/server/bot-lang');
 const store = await import('../src/server/store.js');
 const flow = await import('../src/server/lead-flow.js');
+const leads = await import('../src/server/leads.js');
+const speech = await import('../src/server/speech.js');
 const { extendUntil, isPro, awaiting, contentKey, fileKey } = await import('../src/server/billing');
 
 type U = { id: number; first_name: string; username?: string };
@@ -179,6 +200,9 @@ beforeEach(() => {
   vi.mocked(flow.submitLead).mockReset().mockResolvedValue({ lead: {} as never, sent: 3, fresh: true });
   vi.mocked(flow.acceptLead).mockReset().mockResolvedValue({ result: 'ok' });
   vi.mocked(flow.resendLead).mockReset().mockResolvedValue({ lead: {} as never, sent: 3 });
+  vi.mocked(flow.offerWaiting).mockReset().mockResolvedValue(0);
+  vi.mocked(leads.openLeadOf).mockReset().mockResolvedValue(undefined);
+  vi.mocked(speech.transcribe).mockReset().mockResolvedValue({ text: '' });
   process.env.PAY_CARD = '0000 1111 2222 3333';
   process.env.PAY_OWNER = 'Test Egasi';
 });
@@ -382,7 +406,8 @@ describe('bot oqimi', () => {
     expect(lawyers.get(user.id)?.status).toBe('approved');
     await handleUpdate(cb(off, admin));
     expect(lawyers.get(user.id)?.status).toBe('rejected');
-    expect(toldLawyer("ro'yxatidan chiqarildingiz")).toBe(1);
+    // Sovg'a qilingan PRO oyi ham shu qarorda to'xtaydi (decideLawyer: giftRevoked) — advokatga shu xabarning o'zida aytiladi
+    expect(toldLawyer("Siz Davo advokatlar ro'yxatidan chiqarildingiz. Sovg'a qilingan PRO oyi ham to'xtatildi. Savol bo'lsa: /murojaat")).toBe(1);
     expect(sent.find((s) => String(s.body.text).includes("ro'yxatidan chiqarildingiz"))!.body.reply_markup).toBeUndefined(); // chiqarilganga kabinet tugmasi yo'q
     const rejected = [...sent].reverse().find((s) => s.method === 'editMessageText')!;
     expect(JSON.stringify(rejected.body.reply_markup)).toContain('law:re:101');
@@ -392,6 +417,10 @@ describe('bot oqimi', () => {
     expect(lawyers.get(user.id)?.status).toBe('approved');
     expect(toldLawyer('1 oylik Davo PRO')).toBe(1);
     expect(toldLawyer("ro'yxatiga qo'shildingiz")).toBe(2);
+    // Sovg'a oyi allaqachon o'tib bo'lgan advokat chiqarilsa, PRO haqida hech narsa aytilmaydi: undan hech narsa olinmadi
+    lawyers.get(user.id)!.giftOver = true;
+    await handleUpdate(cb(off, admin));
+    expect([...sent].reverse().find((s) => s.body.chat_id === user.id)!.body.text).toBe("Siz Davo advokatlar ro'yxatidan chiqarildingiz. Savol bo'lsa: /murojaat");
   });
 
   it("ro'yxatdan chiqarilgan advokat o'zi qaytib qo'shila olmaydi: qayta arizasi admin tasdig'ini kutadi", async () => {
@@ -407,6 +436,9 @@ describe('bot oqimi', () => {
     expect(lawyers.get(user.id)).toMatchObject({ status: 'pending', area: 'oila' });
     expect(lastText()).toContain('Tekshirilgach');
     expect(applications()).toHaveLength(2);
+    await handleUpdate(msg({ text: '/advokat' })); // qaytib kelsa ham o'zi qo'shilmaydi: bu arizaga admin avval qaror chiqargan
+    expect(lastText()).toContain("ko'rib chiqilmoqda");
+    expect(lawyers.get(user.id)?.status).toBe('pending');
     const ok = JSON.stringify(applications()[1].body.reply_markup).match(/law:ok:101:[0-9a-z]+/)![0];
     await handleUpdate(cb(ok)); // admin emas — o'zini tasdiqlay olmaydi
     expect(lawyers.get(user.id)?.status).toBe('pending');
@@ -427,6 +459,82 @@ describe('bot oqimi', () => {
     expect(lawyers.get(user.id)?.status).toBe('approved');
   });
 
+  it("eski tartibdan qolgan «ko'rib chiqilmoqda» ariza: advokat qaytib kelsa (/advokat, /kabinet yoki eski tugma) kutilmaydi — darhol ro'yxatda", async () => {
+    const comebacks = [(u: U) => msg({ text: '/advokat' }, u), (u: U) => msg({ text: '/kabinet' }, u), (u: U) => cb('la:mehnat', u), (u: U) => cb('lr:3', u)];
+    for (const [i, comeback] of comebacks.entries()) {
+      const old: U = { id: 500 + i, first_name: 'Eski', username: `eski_${i}` };
+      lawyers.set(old.id, { tgId: old.id, name: 'Eski', username: old.username, area: 'oila', region: 'Buxoro', status: 'pending', submittedAt: 1_800_000_000_000 });
+      sent.length = 0;
+      await handleUpdate(comeback(old));
+      expect(lawyers.get(old.id)).toMatchObject({ status: 'approved', area: 'oila', region: 'Buxoro' });
+      const told = sent.filter((s) => s.method === 'sendMessage' && s.body.chat_id === old.id);
+      expect(told).toHaveLength(1);
+      expect(told[0].body.text).toContain("ro'yxatiga qo'shildingiz");
+      expect(told[0].body.text).toContain('1 oylik Davo PRO');
+      expect(told[0].body.reply_markup.inline_keyboard[0][0].web_app.url).toBe('https://example.test/?v=test&open=cabinet');
+      // Adminlarga — avtomatik qo'shilgandagi kabi xabar: «tasdiqlash» emas, «chiqarish» tugmasi bilan
+      expect(applications()).toHaveLength(1);
+      expect(applications()[0].body.text).toContain("o'zi qo'shildi");
+      expect(JSON.stringify(applications()[0].body.reply_markup)).toContain(`law:off:${old.id}:`);
+      expect(flow.offerWaiting).toHaveBeenLastCalledWith(old.id);
+    }
+  });
+
+  it("ro'yxatga qo'shilgan advokatga kutib turgan so'rovlar yuboriladi; admin qarori advokatning o'zi tanlagan tilda boradi", async () => {
+    vi.mocked(store.getDb).mockResolvedValue(fdb as never);
+    vi.mocked(flow.offerWaiting).mockResolvedValue(2);
+    await handleUpdate(cb('la:mehnat'));
+    await handleUpdate(cb('lr:0'));
+    expect(vi.mocked(flow.offerWaiting).mock.calls).toEqual([[user.id]]);
+    expect(lastText()).toContain("1 oylik Davo PRO sovg'a qilindi.\n\nSizni 2 ta so'rov kutyapti — yuqoridagi xabarlarga qarang.");
+    const off = JSON.stringify(applications()[0].body.reply_markup).match(/law:off:101:[0-9a-z]+/)![0];
+    // Advokat rus tilini tanlagan; hisobdagi `lang` — eski qiymat (Telegram ilovasi tilidan olingan), unga qaralmaydi
+    fdb.docs.set('accounts/101', { langPick: 'ru', lang: 'en' });
+    await handleUpdate(cb(off, admin));
+    expect(toldLawyer('Вы исключены из списка адвокатов Davo. Подаренный месяц PRO тоже отключён. Вопросы: /murojaat')).toBe(1);
+    expect(flow.offerWaiting).toHaveBeenCalledTimes(1); // ro'yxatdan chiqarilganga so'rov taklif qilinmaydi
+    vi.mocked(flow.offerWaiting).mockResolvedValue(1);
+    await handleUpdate(cb(off.replace('law:off', 'law:re'), admin));
+    const back = [...sent].reverse().find((s) => s.body.chat_id === user.id)!;
+    expect(back.body.text).toBe('Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram. Запросы клиентов будут приходить в этот бот и в ваш кабинет.\n\nВас ждёт 1 запрос — смотрите сообщения выше.');
+    expect(back.body.reply_markup.inline_keyboard[0][0].text).toBe('🗂 Кабинет');
+    expect(flow.offerWaiting).toHaveBeenCalledTimes(2);
+  });
+
+  it("taklif xabari ham taklif qilgan odamning o'zi tanlagan tilida boradi; tanlamagan bo'lsa — o'zbekcha", async () => {
+    vi.mocked(store.getDb).mockResolvedValue(fdb as never);
+    db.accounts.set(user.id, { refChecked: true, lang: 'en' }); // eski yozuv: til Telegram ilovasidan olingan, tanlov emas
+    await handleUpdate(msg({ text: `/start ref_${user.id}` }, { id: 211, first_name: 'D211' }));
+    expect(sent.find((s) => s.body.chat_id === user.id)!.body.text).toBe("✅ Do'stingiz qo'shildi: 1 / 3.");
+    fdb.docs.set(`accounts/${user.id}`, { langPick: 'ru', lang: 'en' });
+    sent.length = 0;
+    await handleUpdate(msg({ text: `/start ref_${user.id}` }, { id: 212, first_name: 'D212' }));
+    expect(sent.find((s) => s.body.chat_id === user.id)!.body.text).toBe('✅ Ваш друг присоединился: 2 / 3.');
+  });
+
+  it("havola bilan kelgan advokat tilni birinchi xabarning o'zida almashtiradi: yo'nalish savoli yangi tilda qayta yuboriladi", async () => {
+    const langKeys = (m: { body: Record<string, any> }) => m.body.reply_markup.inline_keyboard.at(-1).map((b: any) => b.callback_data);
+    await handleUpdate(msg({ text: '/start lawyer' }));
+    expect(sent.some((s) => s.method === 'sendPhoto')).toBe(false); // havola salomlashuvni (va undagi til tugmalarini) ko'rsatmaydi
+    expect(sent[sent.length - 1].body.reply_markup.inline_keyboard[0][0].callback_data).toBe('la:oila');
+    expect(langKeys(sent[sent.length - 1])).toEqual(['lang:uz:lawyer', 'lang:ru:lawyer', 'lang:en:lawyer']);
+    sent.length = 0;
+    await handleUpdate(cb('lang:ru:lawyer'));
+    const again = sent.filter((s) => s.method === 'sendMessage');
+    expect(again).toHaveLength(1); // salomlashuv emas — yo'nalish savolining o'zi
+    expect(again[0].body.text).toContain('Выберите основное направление');
+    expect(JSON.stringify(again[0].body.reply_markup)).toContain('Трудовое');
+    expect(langKeys(again[0])).toEqual(['lang:uz:lawyer', 'lang:ru:lawyer', 'lang:en:lawyer']);
+    // Username'i yo'q advokat ham birinchi xabarda tilni almashtira oladi
+    const plain: U = { id: 77, first_name: 'Ismsiz' };
+    await handleUpdate(msg({ text: '/start lawyer' }, plain));
+    expect(lastText()).toContain('username kerak');
+    await handleUpdate(cb('lang:en:lawyer', plain));
+    expect(lastText()).toContain('You need a Telegram username');
+    expect(sent[sent.length - 1].body.reply_markup.inline_keyboard).toHaveLength(1);
+    expect(langKeys(sent[sent.length - 1])).toEqual(['lang:uz:lawyer', 'lang:ru:lawyer', 'lang:en:lawyer']);
+  });
+
   it("admin: /admin → Advokatlar ro'yxati va /advokat <id> — advokatlar tugmalari bilan qayta chiqadi", async () => {
     await handleUpdate(cb('la:mehnat'));
     await handleUpdate(cb('lr:0'));
@@ -441,6 +549,12 @@ describe('bot oqimi', () => {
     expect(applications()).toHaveLength(1);
     await handleUpdate(msg({ text: '/advokat 555' }, admin));
     expect(lastText()).toContain('topilmadi');
+    // Kutayotgan arizada ism oddiy bo'lmasa, admin nega tasdiq so'ralayotganini ko'radi; oddiy ismli qayta arizada bu qator yo'q
+    lawyers.set(601, { tgId: 601, name: 'Davo admin ✅', username: 'soxta_adv', area: 'oila', region: 'Buxoro', status: 'pending' });
+    lawyers.set(602, { tgId: 602, name: 'Aziz Karimov', username: 'aziz_k', area: 'oila', region: 'Buxoro', status: 'pending', decided: true });
+    sent.length = 0;
+    for (const id of [601, 602]) await handleUpdate(msg({ text: `/advokat ${id}` }, admin));
+    expect(applications().map((a) => String(a.body.text).includes("Ismi oddiy emas — shu sabab ro'yxatga o'zi qo'shilmadi"))).toEqual([true, false]);
     sent.length = 0;
     await handleUpdate(msg({ text: `/advokat ${user.id}` })); // admin emas: o'z holati, boshqa hech narsa
     expect(applications()).toHaveLength(0);
@@ -613,10 +727,18 @@ describe("advokat so'rovi va kabinet", () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }));
     expect(lastText()).toContain("Advokat so'rovi</b> · Mehnat");
     expect(lastText()).toContain('1–3 gap');
-    expect(lastText()).toContain('3 tagacha mos advokatga');
+    expect(lastText()).toContain('ovozli xabar qilib ayting');
+    expect(lastText()).toContain(`${leads.LEAD_BATCH} tagacha mos advokatga`); // son matnga yozib qo'yilmagan: tarqatish sozlamasidan olinadi
     expect(lastText()).toContain("faqat so'rovni qabul qilgan advokat ko'radi");
     expect(lastText()).toContain('Pasport yoki JShShIR raqamini yozmang');
-    expect(buttons(last())).toEqual([{ text: '➡️ Yozmasdan yuborish', callback_data: 'lead:skip:mehnat' }]);
+    // So'rov matnidagi kontaktlar yashiriladi (leads.ts, draftLead) — fuqaro buni yozishdan oldin biladi
+    expect(lastText()).toContain('Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi');
+    // Uch qator: tavsifsiz yuborish, bekor qilish va til (havola bilan kelgan odam salomlashuvdagi til tugmalarini ko'rmaydi)
+    expect(last().body.reply_markup.inline_keyboard).toEqual([
+      [{ text: '➡️ Yozmasdan yuborish', callback_data: 'lead:skip:mehnat' }],
+      [{ text: '✖️ Bekor qilish', callback_data: 'lead:cancel' }],
+      [{ text: "🇺🇿 O'zbekcha", callback_data: 'lang:uz:need' }, { text: '🇷🇺 Русский', callback_data: 'lang:ru:need' }, { text: '🇬🇧 English', callback_data: 'lang:en:need' }],
+    ]);
     expect(draft()).toMatchObject({ area: 'mehnat' });
     expect(submits()).toHaveLength(0);
 
@@ -640,7 +762,8 @@ describe("advokat so'rovi va kabinet", () => {
   it("keyingi matn — tavsif: submitLead shu matn, yo'nalish va til bilan chaqiriladi", async () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }, await ru(user)));
     expect(lastText()).toContain('1–3 предложениях');
-    expect(buttons(last())[0].text).toContain('без описания');
+    expect(lastText()).toContain(`до ${leads.LEAD_BATCH} подходящих адвокатов`);
+    expect(buttons(last()).slice(0, 2).map((b) => b.text)).toEqual(['➡️ Отправить без описания', '✖️ Отмена']);
     await handleUpdate(msg({ text: '  Мне два месяца не платят зарплату ' }, await ru(user)));
     expect(submits()).toEqual([{ tgId: 101, name: 'Nodira', username: 'nodira', area: 'mehnat', text: 'Мне два месяца не платят зарплату', lang: 'ru' }]);
     expect(lastText()).toContain('Запрос отправлен 3 адвокатам');
@@ -671,7 +794,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(chat.text).toEqual([QUESTION]);
   });
 
-  it("fuqaroga javob: N ta advokatga yuborildi / hozircha mos advokat yo'q / so'rov allaqachon bor", async () => {
+  it("fuqaroga javob: N ta advokatga yuborildi / hali hech kimga yetmadi / ochiq so'rovi bor — bajarilmaydigan va'da berilmaydi", async () => {
     const ask = async (r: { sent: number; fresh: boolean }) => {
       vi.mocked(flow.submitLead).mockResolvedValueOnce({ lead: {} as never, ...r });
       await handleUpdate(cb('need:mehnat'));
@@ -679,11 +802,21 @@ describe("advokat so'rovi va kabinet", () => {
       return lastText();
     };
     expect(await ask({ sent: 2, fresh: true })).toBe("So'rovingiz 2 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat sizga Telegram orqali yozadi.");
-    expect(await ask({ sent: 0, fresh: true })).toBe("So'rovingiz qabul qilindi ✅ Hozircha mos advokat yo'q — topilishi bilan xabar beramiz.");
-    expect(await ask({ sent: 0, fresh: false })).toBe("So'rovingiz bizda bor ✅ Mos advokat topilganda xabar beramiz.");
+    // «Topilishi bilan xabar beramiz» deyilmaydi: bot fuqaroga faqat advokat so'rovni qabul qilganda yozadi (ilovadagi matn bilan bir xil)
+    expect(await ask({ sent: 0, fresh: true })).toBe("So'rovingiz qabul qilindi ✅ Hozircha u hech bir advokatga yetib bormadi. Advokat qabul qilsa, bot sizga xabar beradi.");
+    expect(await ask({ sent: 0, fresh: false })).toBe("Sizda ochiq so'rov bor — yangisi yuborilmadi. Advokat uni qabul qilsa, bot sizga xabar beradi.");
     expect(buttons(last())[0].web_app.url).toBe('https://example.test/?v=test');
     // Statistikada faqat yangi so'rovlar sanaladi
     expect(vi.mocked(store.recordEvent).mock.calls.filter((c) => c[0] === 'lawyer_request')).toEqual([['lawyer_request', { detail: 'mehnat' }], ['lawyer_request', { detail: 'mehnat' }]]);
+    // Rus va ingliz tilida ham shunday: «найдём» / «as soon as we find» kabi va'da yo'q
+    for (const [l, told] of [['ru', 'бот вам сообщит'], ['en', 'the bot will tell you']] as const) {
+      await pickLang(user.id, l);
+      for (const fresh of [true, false]) {
+        const text = await ask({ sent: 0, fresh });
+        expect(text).toContain(told);
+        expect(text).not.toMatch(/найд|as soon as|when we find/i);
+      }
+    }
   });
 
   it("yuborib bo'lmasa: fuqaroga tushunarli xabar va «Qayta urinish» tugmasi, xato yoziladi", async () => {
@@ -713,39 +846,149 @@ describe("advokat so'rovi va kabinet", () => {
     expect(chat.text).toEqual([QUESTION]);
   });
 
-  it("«Yangi savol» va tayyor savol tugmasi ham kutishni bekor qiladi", async () => {
-    await handleUpdate(cb('need:mehnat'));
-    await handleUpdate(cb('new'));
-    expect(draft()).toBeNull();
-    await handleUpdate(cb('need:mehnat'));
-    await handleUpdate(cb('ex:debt'));
-    expect(draft()).toBeNull();
+  it('boshqa menyu tugmalari (yangi savol, tayyor savol, obuna, hisob, taklif, fayl) kutishni bekor qiladi', async () => {
+    for (const data of ['new', 'ex:debt', 'sub', 'me', 'ref', 'file:doc', 'file:pay']) {
+      await handleUpdate(cb('need:mehnat'));
+      expect(draft()).toMatchObject({ area: 'mehnat' });
+      await handleUpdate(cb(data));
+      expect(draft()).toBeNull();
+    }
     await handleUpdate(msg({ text: QUESTION }));
     expect(submits()).toHaveLength(0);
     expect(chat.text).toEqual(['Qarz berdim, qaytarmayapti. Nima qilay?', QUESTION]);
   });
 
-  it('30 daqiqadan eski kutish hisobga olinmaydi', async () => {
+  it("«Bekor qilish»: kutish o'chadi, bir qatorli tasdiq keladi, tugmalar olinadi; keyingi matn — oddiy savol", async () => {
     await handleUpdate(cb('need:mehnat'));
-    fdb.docs.get('accounts/101')!.leadDraft.at -= 29 * 60_000;
-    await handleUpdate(msg({ text: QUESTION })); // 29 daqiqa — hali tavsif
-    expect(submits()).toHaveLength(1);
-    await handleUpdate(cb('need:mehnat'));
-    fdb.docs.get('accounts/101')!.leadDraft.at -= 31 * 60_000;
+    sent.length = 0;
+    await handleUpdate(cb('lead:cancel'));
+    expect(draft()).toBeNull();
+    expect(sent.map((s) => [s.method, s.body.text])).toEqual([['answerCallbackQuery', undefined], ['editMessageReplyMarkup', undefined], ['sendMessage', "Bekor qilindi — so'rov advokatlarga yuborilmadi."]]);
+    expect(edits()[0].body).toEqual({ chat_id: 101, message_id: 7, reply_markup: { inline_keyboard: [] } });
     await handleUpdate(msg({ text: QUESTION }));
-    expect(submits()).toHaveLength(1);
+    expect(submits()).toHaveLength(0);
     expect(chat.text).toEqual([QUESTION]);
+    // Kutilayotgan so'rov yo'q (allaqachon yuborilgan yoki oyna eskirgan): «bekor qilindi» deyilmaydi — yuborilgan so'rov qaytarib olinmaydi
+    sent.length = 0;
+    await handleUpdate(cb('lead:cancel', await ru(user)));
+    expect(answers().map((a) => a.body)).toEqual([{ callback_query_id: 'c1', text: 'Отменять нечего: запрос уже отправлен или это окно устарело.', show_alert: true }]);
+    expect(sent.some((s) => s.method === 'sendMessage')).toBe(false);
   });
 
-  it('ovozli xabar va rasm odatdagidek ishlanadi va kutishni buzmaydi', async () => {
-    await handleUpdate(cb('need:mehnat'));
-    await handleUpdate(msg({ voice: { file_id: 'V1', duration: 5 } }));
-    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] }));
-    expect(chat.voice).toEqual(['V1']);
-    expect(chat.docs).toEqual(['F1']);
-    expect(submits()).toHaveLength(0);
+  it("til almashsa kutish bekor bo'lmaydi: /til yoki til tugmasidan keyin so'rov oynasi yangi tilda qayta yuboriladi", async () => {
+    await handleUpdate(msg({ text: '/start need_mehnat' }));
+    await handleUpdate(msg({ text: '/til' }));
+    expect(draft()).toMatchObject({ area: 'mehnat' }); // til buyrug'i boshqa buyruqlardan farqli — kutishni bekor qilmaydi
+    await handleUpdate(cb('lang:ru')); // /til ostidagi (belgisiz) tugma
+    expect(lastText()).toContain('Запрос адвокату</b> · Трудовое');
+    expect(lastText()).not.toContain('Здравствуйте');
+    await handleUpdate(cb('lang:en:need')); // so'rov oynasining o'zidagi tugma
+    expect(lastText()).toContain('Lawyer request</b> · Labour');
+    expect(buttons(last()).map((b) => b.callback_data)).toEqual(['lead:skip:mehnat', 'lead:cancel', 'lang:uz:need', 'lang:ru:need', 'lang:en:need']);
     await handleUpdate(msg({ text: QUESTION }));
+    expect(submits()).toEqual([expect.objectContaining({ area: 'mehnat', text: QUESTION, lang: 'en' })]);
+    // Kutish tugagach belgisiz til tugmasi odatdagidek salomlashuvni yuboradi; so'rov oynasidagi tugma esa oynani qayta ochadi
+    await handleUpdate(cb('lang:uz'));
+    expect(lastText()).toContain('Assalomu alaykum');
+    expect(draft()).toBeNull();
+    await handleUpdate(cb('lang:ru:need'));
+    expect(lastText()).toContain('Запрос адвокату</b>');
+    expect(draft()).toMatchObject({ area: null });
+    // Til tugmasi so'rovni o'zi yuborib yubormaydi — kutishni eslab qolib bo'lmasa ham (birinchi so'rashdan farqli)
+    vi.mocked(store.getDb).mockResolvedValue(null);
+    await handleUpdate(cb('lang:en:need'));
+    expect(lastText()).toContain('Lawyer request</b>');
+    expect(submits()).toHaveLength(1);
+  });
+
+  it("ochiq so'rovi bor fuqarodan tavsif so'ralmaydi: so'rovi borligi aytiladi, keyingi matni yo'qolmaydi — Davoga savol bo'lib boradi", async () => {
+    vi.mocked(leads.openLeadOf).mockResolvedValue({ id: LEAD } as never);
+    await handleUpdate(msg({ text: '/start need_mehnat' }));
+    expect(leads.openLeadOf).toHaveBeenLastCalledWith(101);
+    expect(lastText()).toBe("Sizda ochiq so'rov bor ✅ Advokat uni qabul qilishi bilan bot sizga xabar beradi.");
+    expect(buttons(last())).toEqual([{ text: '🎙 Davoni ochish', web_app: { url: 'https://example.test/?v=test' } }]);
+    // So'rov oynasi ochiq turganda so'rov boshqa yo'l bilan (ilovadan) yuborilgan: tugma qayta bosilsa eski kutish ham o'chadi
+    fdb.docs.set('accounts/101', { leadDraft: { area: 'oila', at: Date.now() } });
+    await handleUpdate(cb('need:oila', await ru(user)));
+    expect(lastText()).toBe('У вас уже есть открытый запрос ✅ Как только адвокат его примет, бот сообщит вам.');
+    expect(draft()).toBeNull();
+    await handleUpdate(msg({ text: QUESTION }));
+    expect(submits()).toHaveLength(0);
+    expect(chat.text).toEqual([QUESTION]);
+    // Tekshirib bo'lmasa (baza javob bermadi) fuqaro javobsiz qolmaydi: tavsif so'raladi, qoida so'rov yaratilganda yana tekshiriladi
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(leads.openLeadOf).mockRejectedValue(new Error('db down'));
+    await handleUpdate(cb('need:oila'));
+    expect(draft()).toMatchObject({ area: 'oila' });
+    err.mockRestore();
+  });
+
+  it('10 daqiqadan eski kutish hisobga olinmaydi', async () => {
+    await handleUpdate(cb('need:mehnat'));
+    fdb.docs.get('accounts/101')!.leadDraft.at -= 9 * 60_000;
+    await handleUpdate(msg({ text: QUESTION })); // 9 daqiqa — hali tavsif
+    expect(submits()).toHaveLength(1);
+    await handleUpdate(cb('need:mehnat'));
+    fdb.docs.get('accounts/101')!.leadDraft.at -= 11 * 60_000;
+    await handleUpdate(msg({ voice: { file_id: 'V0', duration: 5 } })); // muddati o'tgan: ovoz ham, matn ham — oddiy savol
+    await handleUpdate(msg({ text: QUESTION }));
+    expect(submits()).toHaveLength(1);
+    expect(speech.transcribe).not.toHaveBeenCalled();
+    expect([chat.voice, chat.text]).toEqual([['V0'], [QUESTION]]);
+  });
+
+  it("ovozli javob ham tavsif: matnga aylantiriladi, fuqaroga ko'rsatiladi va so'rov bilan ketadi", async () => {
+    await handleUpdate(msg({ text: '/start need_mehnat' }, await ru(user)));
+    await handleUpdate(msg({ photo: [{ file_id: 'F1', file_unique_id: 'U1' }] })); // rasm odatdagidek tahlilga boradi va kutishni buzmaydi
+    expect(chat.docs).toEqual(['F1']);
+    vi.mocked(speech.transcribe).mockResolvedValueOnce({ text: ' Мне не платят зарплату, паспорт AB1234567 ' });
+    // So'rovga yozilgan matn (lead-flow uni yana tozalaydi va qisqartiradi) — fuqaroga aynan shu ko'rsatiladi
+    vi.mocked(flow.submitLead).mockImplementationOnce(async (input) => ({ lead: { text: `${input.text} (so'rovdagi ko'rinishi)` } as never, sent: 3, fresh: true }));
+    sent.length = 0;
+    await handleUpdate(msg({ voice: { file_id: 'V1', duration: 12, mime_type: 'audio/ogg' } }));
+    // Ovozli savol bilan bir xil yo'l: Telegram'dan yuklab olinadi va tanish xizmatiga beriladi; tanish tili — botda tanlangan til
+    expect(vi.mocked(speech.transcribe).mock.calls).toEqual([[new TextEncoder().encode('bytes-of-V1'), 'audio/ogg', 'ru']]);
+    expect(submits()).toEqual([{ tgId: 101, name: 'Nodira', username: 'nodira', area: 'mehnat', text: 'Мне не платят зарплату, паспорт [PASPORT]', lang: 'ru' }]);
+    // Fuqaro advokatlarga aynan nima ketganini ko'radi (ovoz noto'g'ri tanilgan bo'lsa — darhol payqaydi), keyin odatdagi javob
+    expect(sent.filter((s) => s.method === 'sendMessage').map((s) => s.body.text)).toEqual(["🎙 «Мне не платят зарплату, паспорт [PASPORT] (so'rovdagi ko'rinishi)»", 'Запрос отправлен 3 адвокатам ✅ Первый, кто его примет, напишет вам в Telegram.']);
+    expect(chat.voice).toHaveLength(0); // tavsif Davoga savol bo'lib ketmaydi
+    expect(draft()).toBeNull();
+    await handleUpdate(msg({ voice: { file_id: 'V2', duration: 5 } })); // kutish tugadi: keyingi ovoz — oddiy savol
+    expect(chat.voice).toEqual(['V2']);
+    expect(submits()).toHaveLength(1);
+  });
+
+  it("ovozni matnga aylantirib bo'lmasa: yozish yoki tugmani bosish so'raladi, kutish davom etadi va muddati yangilanadi", async () => {
+    await handleUpdate(cb('need:mehnat'));
+    for (const result of [{ error: 'timeout' }, { text: '  ' }]) {
+      fdb.docs.get('accounts/101')!.leadDraft.at -= 9 * 60_000;
+      vi.mocked(speech.transcribe).mockResolvedValueOnce(result);
+      await handleUpdate(msg({ voice: { file_id: 'V1', duration: 5 } }));
+      expect(lastText()).toBe("Ovozli xabarni matnga aylantirib bo'lmadi. Muammoingizni yozib yuboring yoki pastdagi «Yozmasdan yuborish» tugmasini bosing.");
+      expect(buttons(last()).slice(0, 2).map((b) => b.callback_data)).toEqual(['lead:skip:mehnat', 'lead:cancel']);
+      expect(Date.now() - draft().at).toBeLessThan(5_000);
+    }
+    // Juda uzun xabar va kunlik chegaradan ortig'i tanish xizmatiga yuborilmaydi (u pullik)
+    await handleUpdate(msg({ voice: { file_id: 'V2', duration: 91 } }));
+    expect(lastText()).toContain('90 soniyadan qisqa');
+    vi.mocked(store.incrementWindow).mockResolvedValueOnce(6);
+    await handleUpdate(msg({ voice: { file_id: 'V3', duration: 5 } }));
+    expect(lastText()).toContain("matnga aylantirib bo'lmadi");
+    expect(speech.transcribe).toHaveBeenCalledTimes(2);
+    expect([submits().length, chat.voice.length]).toEqual([0, 0]);
+    await handleUpdate(msg({ text: QUESTION })); // yozib yuborsa — tavsif
     expect(submits()).toEqual([expect.objectContaining({ area: 'mehnat', text: QUESTION })]);
+  });
+
+  it("ovoz tanilayotgan paytda so'rov bekor qilinsa, ovoz tavsif bo'lib ketmaydi", async () => {
+    for (const heard of [{ text: QUESTION }, { error: 'timeout' }]) {
+      await handleUpdate(cb('need:mehnat'));
+      vi.mocked(speech.transcribe).mockImplementationOnce(async () => (await handleUpdate(cb('lead:cancel')), heard));
+      await handleUpdate(msg({ voice: { file_id: 'V1', duration: 5 } }));
+      expect(draft()).toBeNull(); // bekor qilingan kutish qayta yoqilmaydi
+    }
+    expect(submits()).toHaveLength(0);
+    expect(chat.voice).toEqual(['V1', 'V1']); // ovoz odatdagi savol bo'lib Davoga boradi
   });
 
   it("baza ulanmagan bo'lsa kutishni eslab bo'lmaydi: so'rov tavsifsiz darhol yuboriladi", async () => {
@@ -756,7 +999,7 @@ describe("advokat so'rovi va kabinet", () => {
   });
 
   it("«Qabul qilaman»: har bir natijaga o'z javobi; qabul qilingan yoki yo'q so'rov ostidan tugma olinadi", async () => {
-    const tap = async (result: 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'gone', from: U = lawyer) => {
+    const tap = async (result: 'ok' | 'taken' | 'not_yours' | 'not_lawyer' | 'gone' | 'limit', from: U = lawyer) => {
       sent.length = 0;
       vi.mocked(flow.acceptLead).mockResolvedValueOnce({ result });
       await handleUpdate(cb(`ld:t:${LEAD}`, from));
@@ -780,6 +1023,13 @@ describe("advokat so'rovi va kabinet", () => {
     const notLawyer = await tap('not_lawyer');
     expect(notLawyer.text).toContain("ro'yxatdagi advokat");
     expect(notLawyer.keyboard).toBeUndefined();
+    // Kunlik chegara: nechta ekani aytiladi, tugma qoladi — so'rov ochiq tursa, advokat uni ertaga qabul qiladi
+    const limit = await tap('limit');
+    expect(limit.text).toBe(`Bugungi chegaraga yetdingiz: kuniga ${leads.LEAD_TAKE_DAILY} ta so'rov qabul qilish mumkin. Ochiq qolganlarini ertaga qabul qilishingiz mumkin.`);
+    expect(limit.text).toMatch(/kuniga \d+ ta/);
+    expect(limit.keyboard).toBeUndefined();
+    expect((await tap('limit', await ru(lawyer))).text).toContain(`не больше ${leads.LEAD_TAKE_DAILY} запросов`);
+    await pickLang(lawyer.id, 'uz');
     // Javob tugmani bosgan odam tilida
     expect((await tap('taken', await ru(lawyer))).text).toBe('Этот запрос уже принял другой адвокат.');
     expect((await tap('ok', (await pickLang(lawyer.id, 'en'), lawyer))).text).toContain("client's contact was sent to you");
@@ -811,7 +1061,8 @@ describe("advokat so'rovi va kabinet", () => {
     };
     expect(await tap({ sent: 3 })).toBe('Yana 3 ta advokatga yuborildi');
     expect(flow.resendLead).toHaveBeenLastCalledWith(LEAD);
-    expect(await tap({ sent: 0 })).toBe('Mos advokat qolmadi');
+    // Hech kimga ketmadi: mos advokat qolmagan yoki so'rov hozirgina tarqatilgan — matn ikkala holatda ham to'g'ri
+    expect(await tap({ sent: 0 })).toBe("Hozircha boshqa mos advokat yo'q");
     expect(await tap(null)).toBe("So'rov allaqachon qabul qilingan yoki topilmadi");
   });
 
@@ -830,6 +1081,7 @@ describe("advokat so'rovi va kabinet", () => {
     vi.mocked(flow.submitLead).mockImplementation(real.submitLead);
     vi.mocked(flow.acceptLead).mockImplementation(real.acceptLead);
     vi.mocked(flow.resendLead).mockImplementation(real.resendLead);
+    vi.mocked(leads.openLeadOf).mockImplementation((await vi.importActual<typeof import('../src/server/leads')>('../src/server/leads.js')).openLeadOf);
     const team = [301, 302, 303, 304];
     for (const id of team) fdb.docs.set(`lawyers/${id}`, { tgId: id, name: `Advokat ${id}`, username: `adv_${id}`, area: 'mehnat', region: 'Toshkent shahri', status: 'approved', createdAt: 1 });
     const to = (id: number) => sent.filter((s) => s.method === 'sendMessage' && s.body.chat_id === id);
@@ -856,6 +1108,10 @@ describe("advokat so'rovi va kabinet", () => {
     // Adminlarga bitta xabar: uni lead-flow yuboradi, «Yana 3 tasiga yuborish» tugmasi bilan
     expect(to(900)).toHaveLength(1);
     expect(JSON.stringify(to(900)[0].body.reply_markup)).toContain(`ld:m:${id}`);
+    // So'rovi ochiq turgan fuqarodan tavsif qayta so'ralmaydi
+    await handleUpdate(cb('need:mehnat'));
+    expect(lastText()).toContain("Sizda ochiq so'rov bor");
+    expect(draft()).toBeNull();
 
     const [first, second] = offers.map((o) => o.body.chat_id as number);
     const fourth = team.find((x) => !offers.some((o) => o.body.chat_id === x))!;
@@ -869,7 +1125,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(to(fourth)).toHaveLength(1);
     expect(knowsClient(to(fourth)[0])).toBe(false);
     await handleUpdate(cb(`ld:m:${id}`, admin));
-    expect(answers()[1].body.text).toBe('Mos advokat qolmadi');
+    expect(answers()[1].body.text).toBe("Hozircha boshqa mos advokat yo'q");
 
     expect(await tapAs(`ld:t:${id}`, first)).toBe('Qabul qilindi ✅ Mijoz kontakti sizga yuborildi.');
     expect(to(first).some(knowsClient)).toBe(true); // qabul qilgan advokat mijozni ko'radi
@@ -884,6 +1140,8 @@ describe("advokat so'rovi va kabinet", () => {
     sent.length = 0;
     await handleUpdate(cb(`ld:m:${id}`, admin));
     expect(answers()[0].body.text).toBe("So'rov allaqachon qabul qilingan yoki topilmadi");
+    await handleUpdate(cb('need:mehnat')); // so'rovi qabul qilingan fuqaro yangisini qoldira oladi
+    expect(draft()).toMatchObject({ area: 'mehnat' });
   });
 
   it("/kabinet: tasdiqlangan advokatga kabinet tugmasi; arizasi ko'rilayotganga va boshqalarga — nima qilish kerakligi", async () => {
@@ -895,7 +1153,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(buttons(last())[0].text).toBe('🗂 Кабинет');
 
     await pickLang(lawyer.id, 'uz'); // tanlangan til saqlanib qoladi: o'zbekchaga qaytariladi
-    lawyers.get(lawyer.id)!.status = 'pending';
+    Object.assign(lawyers.get(lawyer.id)!, { status: 'pending', decided: true }); // admin avval qaror chiqargan: qayta ariza tasdiqni kutadi
     await handleUpdate(msg({ text: '/kabinet' }, lawyer));
     expect(lastText()).toContain("ko'rib chiqilmoqda");
     expect(buttons(last())).toEqual([]);

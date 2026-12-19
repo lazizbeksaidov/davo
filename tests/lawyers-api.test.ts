@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from './helpers/fake-db';
 import { asLawyerState, type LawyerState } from '../src/account';
-import { applyTake, cabinetOutcome, needBody, needOutcome, takeOutcome, type NeedDraft } from '../src/components/cabinet/logic';
+import { applyTake, asDirectory, cabinetOutcome, LEAD_TAKE_DAILY, needBody, needOutcome, takeOutcome, type NeedDraft } from '../src/components/cabinet/logic';
 import type { Lang } from '../src/domain/lang';
 import type { LawyerStatus } from '../src/server/lawyers';
 
@@ -12,6 +12,12 @@ const h = vi.hoisted(() => ({
   db: null as any,
   sent: [] as { method: string; body: Record<string, any> }[],
   events: [] as [string, string | undefined][],
+  /** Advokatlar to'plami necha marta o'qilgani: ochiq ro'yxat keshi shu son bilan tekshiriladi */
+  lawyerReads: 0,
+  /** Berilgan bo'lsa, advokatlar to'plamini o'qish shu va'da tugaguncha kutadi; va'da rad etilsa — baza xatosi */
+  hold: null as Promise<void> | null,
+  /** Berilgan bo'lsa, qabul qilish natijasi sifatida shu qaytadi (ma'lumot qatlamiga bormasdan); null — haqiqiy oqim */
+  accept: null as null | (() => Promise<{ result: string }>),
 }));
 vi.mock('../src/server/store.js', () => ({
   getDb: async () => h.db,
@@ -30,6 +36,10 @@ vi.mock('../src/server/telegram.js', async (orig) => ({
     return { ok: true };
   },
 }));
+vi.mock('../src/server/lead-flow.js', async (orig) => {
+  const real = await orig<typeof import('../src/server/lead-flow')>();
+  return { ...real, acceptLead: (id: string, lawyerId: number) => (h.accept ? h.accept() : real.acceptLead(id, lawyerId)) };
+});
 
 const api = await import('../api/lawyers');
 const auth = await import('../api/auth');
@@ -45,6 +55,10 @@ function leadsDb() {
     },
     limit: (n: number) => query(col, filter, n),
     get: async () => {
+      if (col === 'lawyers') {
+        h.lawyerReads++;
+        if (h.hold) await h.hold;
+      }
       const hit = (d: Record<string, any>) => !filter || (filter[1] === '==' ? d[filter[0]] === filter[2] : filter[1] === 'array-contains' && Array.isArray(d[filter[0]]) && d[filter[0]].includes(filter[2]));
       const docs = [...base.docs].filter(([p, d]) => p.startsWith(`${col}/`) && p.split('/').length === 2 && hit(d)).slice(0, max);
       return { empty: !docs.length, size: docs.length, docs: docs.map(([, d]) => ({ data: () => ({ ...d }) })) };
@@ -73,6 +87,18 @@ const request = (path: string, o: { session?: string; body?: unknown; type?: str
     body: o.body === undefined ? undefined : typeof o.body === 'string' ? o.body : JSON.stringify(o.body),
   });
 const answer = async (res: Response) => ({ status: res.status, body: await res.json(), cache: res.headers.get('cache-control') });
+/** Kutib turgan va'dalar davom etishi uchun navbat bo'shatiladi (soxta soatda setTimeout ishlamaydi; bu yerda haqiqiy kutish yo'q) */
+const settle = async () => {
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+};
+/** Advokatlar to'plamini o'qishni to'xtatib turadi: `open` davom ettiradi, `fail` baza xatosi bilan tugatadi */
+const gate = () => {
+  let open!: () => void;
+  let fail!: () => void;
+  h.hold = new Promise<void>((ok, no) => ((open = ok), (fail = () => no(new Error('quota exceeded')))));
+  h.hold.catch(() => {});
+  return { open, fail };
+};
 const post = async (tgId: number | undefined, body: unknown, extra: { type?: string; uid?: string } = {}) => answer(await api.POST(request('/api/lawyers', { session: tgId ? makeSession(tgId) : undefined, body, ...extra })));
 const cabinet = async (session?: string) => answer(await api.GET(request('/api/lawyers?cabinet=1', { session })));
 
@@ -86,6 +112,9 @@ beforeEach(async () => {
   h.db = leadsDb();
   h.sent.length = 0;
   h.events.length = 0;
+  h.lawyerReads = 0;
+  h.hold = null;
+  h.accept = null;
   for (const l of [lawyer(1), lawyer(2), lawyer(4, { area: 'oila' }), lawyer(8, { status: 'pending' })]) await h.db.doc(`lawyers/${l.tgId}`).set(l);
   await h.db.doc(`accounts/${CLIENT}`).set({ id: CLIENT, name: 'Nodira Karimova', username: 'nodira_k', lang: 'uz' });
 });
@@ -95,12 +124,14 @@ afterEach(() => {
 });
 
 describe("/api/lawyers: ochiq ro'yxat va kabinet", () => {
-  it("ochiq ro'yxat o'zgarmagan: faqat tasdiqlanganlar, faqat to'rtta maydon, qisqa kesh", async () => {
+  it("ochiq ro'yxat: faqat tasdiqlanganlar, faqat to'rtta maydon, bir daqiqalik kesh", async () => {
     await h.db.doc('lawyers/1').set({ lastLeadAt: 5, leadsSent: 3, leadsTaken: 1 }, { merge: true });
     const res = await api.GET(request('/api/lawyers', { session: makeSession(1) }));
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=15');
-    expect(await res.json()).toEqual({ lawyers: [1, 2, 4].map((id) => ({ name: `Advokat ${id}`, username: `adv_${id}`, area: id === 4 ? 'oila' : 'mehnat', region: 'Toshkent shahri' })) });
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=60');
+    const body = await res.json();
+    expect(body).toEqual({ lawyers: [1, 2, 4].map((id) => ({ name: `Advokat ${id}`, username: `adv_${id}`, area: id === 4 ? 'oila' : 'mehnat', region: 'Toshkent shahri' })) });
+    expect(asDirectory(res.status, body)).toEqual(body.lawyers); // ilova shu javobni o'zgarishsiz o'qiydi
   });
 
   it("kabinet: sessiyasiz 401, advokat bo'lmasa 403 (ariza holati bilan), advokatga 200 — hech biri keshlanmaydi", async () => {
@@ -114,6 +145,89 @@ describe("/api/lawyers: ochiq ro'yxat va kabinet", () => {
       body: { profile: { name: 'Advokat 1', username: 'adv_1', area: 'mehnat', region: 'Toshkent shahri' }, stats: { received: 0, taken: 0, open: 0 }, leads: [] },
       cache: 'no-store',
     });
+    for (let i = 0; i < 19; i++) expect((await cabinet(makeSession(1))).status).toBe(200); // bitta advokat 10 daqiqada 20 marta ochadi (ilova o'zi — 5 marta)
+    expect(await cabinet(makeSession(1))).toMatchObject({ status: 429, cache: 'no-store' }); // ortig'i bazani o'qimaydi: bepul rejadagi kunlik o'qishlar tejaladi
+  });
+});
+
+// Bepul rejada baza kuniga 50 ming o'qish beradi, ro'yxatni bir marta o'qish esa har bir advokat uchun bitta o'qish:
+// bir vaqtda kelgan yuzta so'rov yuz marta o'qimasligi kerak.
+describe("/api/lawyers: ochiq ro'yxat keshi", () => {
+  const list = (mod: Pick<typeof api, 'GET'> = api) => mod.GET(request('/api/lawyers'));
+  const usernames = (r: { body: { lawyers: { username: string }[] } }) => r.body.lawyers.map((l) => l.username);
+  /** Yangi ishga tushgan server: xotirada hali hech qanday ro'yxat yo'q */
+  const coldStart = () => (vi.resetModules(), import('../api/lawyers'));
+
+  it("bir vaqtda kelgan so'rovlar bazani bir marta o'qiydi (yangi server: hammasi shu bitta o'qishni kutadi)", async () => {
+    const cold = await coldStart();
+    const g = gate();
+    let done = 0;
+    const all = Promise.all(Array.from({ length: 8 }, () => list(cold).then((r) => (done++, r))));
+    await settle();
+    expect([h.lawyerReads, done]).toEqual([1, 0]); // sakkizta so'rov — bitta o'qish; javobsiz hech kim ketmadi
+    g.open();
+    const got = await Promise.all((await all).map(answer));
+    expect(h.lawyerReads).toBe(1);
+    for (const r of got) expect(r).toEqual({ status: 200, body: got[0].body, cache: 'public, max-age=0, s-maxage=60' });
+    expect(usernames(got[0])).toEqual(['adv_1', 'adv_2', 'adv_4']);
+  });
+
+  it("ro'yxat bir daqiqa xotirada turadi; eskirganda bitta so'rov yangilaydi, qolganlari kutmasdan oldingisini oladi", async () => {
+    const first = await answer(await list()); // har sinov boshqa soatda: oldingi sinovdan qolgan ro'yxat allaqachon eskirgan
+    expect(usernames(first)).toEqual(['adv_1', 'adv_2', 'adv_4']);
+    await h.db.doc('lawyers/5').set(lawyer(5));
+    vi.setSystemTime(Date.now() + 59_000);
+    expect(await answer(await list())).toEqual(first);
+    expect(h.lawyerReads).toBe(1); // bir daqiqa ichida baza qayta o'qilmaydi
+
+    vi.setSystemTime(Date.now() + 2_000);
+    const g = gate();
+    const refresher = list(); // eskirganini birinchi ko'rgan so'rov yangilaydi va o'zi kutadi
+    await settle();
+    const meanwhile = await Promise.all([list(), list(), list()].map(async (r) => answer(await r)));
+    expect(h.lawyerReads).toBe(2);
+    // Oldingi ro'yxat darhol beriladi, lekin CDN'ga qo'yilmaydi: eskisi yana bir daqiqa saqlanib qolmasin
+    for (const r of meanwhile) expect(r).toEqual({ ...first, cache: 'no-store' });
+    g.open();
+    const fresh = await answer(await refresher);
+    expect(fresh).toMatchObject({ status: 200, cache: 'public, max-age=0, s-maxage=60' });
+    expect(usernames(fresh)).toEqual(['adv_1', 'adv_2', 'adv_4', 'adv_5']);
+    expect(await answer(await list())).toEqual(fresh);
+    expect(h.lawyerReads).toBe(2);
+  });
+
+  it("juda eski ro'yxat kutmasdan berilmaydi: ro'yxatdan chiqarilgan advokat uzoq ko'rinib qolmaydi", async () => {
+    await list();
+    await h.db.doc('lawyers/2').set({ status: 'rejected' }, { merge: true });
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    const g = gate();
+    let done = 0;
+    const both = Promise.all([list(), list()].map((r) => r.then((x) => (done++, x))));
+    await settle();
+    expect([h.lawyerReads, done]).toEqual([2, 0]); // ikkalasi ham yangi ro'yxatni kutadi — baribir bitta o'qish
+    g.open();
+    for (const r of await Promise.all((await both).map(answer))) expect(usernames(r)).toEqual(['adv_1', 'adv_4']);
+    expect(h.lawyerReads).toBe(2);
+  });
+
+  it("baza javob bermasa: oldingi ro'yxat bo'lsa — o'sha, bo'lmasa — 503; bo'sh ro'yxat keshlanmaydi", async () => {
+    const cold = await coldStart();
+    gate().fail();
+    const none = await answer(await list(cold));
+    expect(none).toEqual({ status: 503, body: { error: 'unavailable' }, cache: 'no-store' });
+    expect(asDirectory(none.status, none.body)).toBeNull(); // ilova «hali advokat yo'q» demaydi — «yuklab bo'lmadi» va «Qayta urinish»
+
+    h.hold = null;
+    const ok = await answer(await list(cold)); // keyingi so'rov qayta urinadi
+    expect(ok).toMatchObject({ status: 200, cache: 'public, max-age=0, s-maxage=60' });
+    expect(asDirectory(ok.status, ok.body)).toHaveLength(3);
+
+    vi.setSystemTime(Date.now() + 61_000);
+    gate().fail();
+    expect(await answer(await list(cold))).toEqual({ ...ok, cache: 'no-store' });
+    h.hold = null;
+    expect(await answer(await list(cold))).toEqual(ok); // baza tiklangach yana o'qiladi va keshlanadi
+    expect(h.lawyerReads).toBe(4);
   });
 });
 
@@ -145,7 +259,7 @@ describe("/api/lawyers: fuqaro so'rovi", () => {
   });
 
   it("muammo sohasi yo'nalishga o'giriladi; yaroqsiz qiymatlar tashlab yuboriladi; til va ism bo'lmasa — odatdagisi", async () => {
-    await h.db.doc('accounts/5002').set({ name: 'Sardor', username: null, lang: 'en' });
+    await Promise.all([h.db.doc('accounts/5002').set({ name: 'Sardor', username: null, langPick: 'en', lang: 'ru' }), h.db.doc('accounts/5003').set({ lang: 'ru' })]); // til so'rovda kelmasa — o'zi tanlagani (langPick); `lang` dagi eski qiymat (Telegram ilovasi tili) tanlov emas: 5003 o'zbekcha oladi
     expect((await post(5002, { action: 'need', area: 'qarz', region: 42, text: { a: 1 }, lang: 'xx' })).body).toEqual({ ok: true, sent: 3, again: false }); // fuqarolik bo'yicha advokat yo'q — qolganlarga
     expect(leads()[0]).toMatchObject({ tgId: 5002, name: 'Sardor', username: null, area: 'fuqarolik', region: null, text: '', lang: 'en' });
     expect((await post(5003, { action: 'need', area: 'kosmos', text: 'x'.repeat(9000) })).body).toMatchObject({ ok: true, again: false });
@@ -213,6 +327,48 @@ describe("/api/lawyers: so'rovni qabul qilish", () => {
     // Qabul qilmagan advokat va begonalar ko'rgan hamma narsa: javoblar va botdan kelgan xabar
     const shown = JSON.stringify([before, offers, stranger, other, lost, after, to(2), to(4), to(8)]).replaceAll(id, '');
     for (const secret of SECRETS) expect(shown).not.toContain(secret);
+  });
+});
+
+describe("/api/lawyers: kunlik qabul qilish chegarasi", () => {
+  it("ma'lumot qatlami `limit` desa: 429 va `result: 'limit'`, mijoz haqida hech narsa yo'q; ilova uni «tez-tez bosildi»dan ajratadi", async () => {
+    h.accept = async () => ({ result: 'limit' });
+    const r = await post(1, { action: 'take', id: 'abcdefghij' });
+    expect(r).toEqual({ status: 429, body: { result: 'limit' }, cache: 'no-store' });
+    expect(takeOutcome(r.status, r.body)).toEqual({ kind: 'limit' });
+    // So'rovlar cheklovi (10 daqiqada 30 ta bosish) ham 429 qaytaradi, lekin `result`siz: ilova uni «birozdan keyin urinib ko'ring» deb o'qiydi
+    h.accept = async () => ({ result: 'ok' });
+    for (let i = 0; i < 29; i++) expect((await post(1, { action: 'take', id: 'abcdefghij' })).status).toBe(200);
+    const busy = await post(1, { action: 'take', id: 'abcdefghij' });
+    expect(busy).toMatchObject({ status: 429, body: { error: expect.any(String) }, cache: 'no-store' });
+    expect(busy.body.result).toBeUndefined();
+    expect(takeOutcome(busy.status, busy.body)).toEqual({ kind: 'busy' });
+  });
+
+  it("haqiqiy oqim: advokat bir kunda LEAD_TAKE_DAILY ta so'rov qabul qiladi; keyingisi — limit, so'rov ochiq qoladi", async () => {
+    // Har xil fuqarolardan chegaradan bitta ko'p so'rov: hammasi mehnat bo'yicha ikkala advokatga (1 va 2) boradi
+    for (let i = 0; i <= LEAD_TAKE_DAILY; i++) expect((await post(6000 + i, { action: 'need', area: 'mehnat', text: `Savol ${i}` })).body).toEqual({ ok: true, sent: 2, again: false });
+    const ids = leads().map((l) => l.id as string);
+    expect(ids).toHaveLength(LEAD_TAKE_DAILY + 1);
+    const extra = ids.pop()!;
+    for (const id of ids) expect((await post(1, { action: 'take', id })).body).toMatchObject({ result: 'ok', lead: { id, state: 'mine' } });
+
+    h.sent.length = 0;
+    const over = await post(1, { action: 'take', id: extra });
+    expect(over).toEqual({ status: 429, body: { result: 'limit' }, cache: 'no-store' });
+    expect(takeOutcome(over.status, over.body)).toEqual({ kind: 'limit' });
+    expect(h.sent).toEqual([]); // hech kimga xabar ketmaydi: so'rov qabul qilinmadi
+    // Ilova so'rovni ro'yxatda yangi holicha qoldiradi — serverda ham u ochiq, sonlar o'zgarmagan
+    const mine = await cabinet(makeSession(1));
+    const seen = cabinetOutcome(mine.status, mine.body);
+    if (seen.kind !== 'ok') throw new Error('kabinet ochilmadi');
+    expect(seen.cabinet.stats).toEqual({ received: LEAD_TAKE_DAILY + 1, taken: LEAD_TAKE_DAILY, open: 1 });
+    expect(seen.cabinet.leads.find((l) => l.id === extra)).toMatchObject({ state: 'new' });
+    expect(applyTake(seen.cabinet, extra, { kind: 'limit' })).toBe(seen.cabinet);
+
+    // Ertasi kuni (Toshkent vaqti bilan) chegara yangilanadi: o'sha so'rovni endi qabul qilish mumkin
+    vi.setSystemTime(Date.now() + 24 * HOUR);
+    expect(await post(1, { action: 'take', id: extra })).toMatchObject({ status: 200, body: { result: 'ok', lead: { id: extra, state: 'mine' } } });
   });
 });
 
@@ -301,6 +457,31 @@ describe('/api/auth: advokat holati', () => {
     const sameNames: [LawyerState] extends [LawyerStatus] ? ([LawyerStatus] extends [LawyerState] ? true : never) : never = true;
     expect(sameNames).toBe(true);
     expect([approved.body.user.lawyer, (await me(8)).body.lawyer, (await me(5002)).body.lawyer].map(asLawyerState)).toEqual(['approved', 'pending', null]);
+  });
+
+  it("`me` cheklovi tasdiqlangan Telegram hisobiga bog'langan: brauzer ID'sini almashtirib o'tib bo'lmaydi", async () => {
+    const meAs = async (session: string, i: number) => (await auth.POST(request('/api/auth', { body: { action: 'me', session }, uid: `browser-${i}-aaaa-bbbb` }))).status;
+    // Yaroqsiz sessiya hech kimning hisobiga yozilmaydi: begona odam advokatning chegarasini to'ldirib qo'ya olmaydi
+    for (let i = 0; i < 45; i++) expect(await meAs(`${makeSession(1)}x`, 1000 + i)).toBe(401);
+    const codes: number[] = [];
+    for (let i = 0; i < 42; i++) codes.push(await meAs(makeSession(1), i)); // har so'rov yangi brauzer ID bilan
+    expect(codes.slice(0, 40).every((c) => c === 200)).toBe(true);
+    expect(codes.slice(40)).toEqual([429, 429]);
+    expect(await meAs(makeSession(2), 500)).toBe(200); // shu manzildagi boshqa hisob o'z hisobida
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    expect(await meAs(makeSession(1), 501)).toBe(200); // 10 daqiqadan keyin yana ochiladi
+  });
+
+  it("kirish cheklovi ham hisobga bog'langan: 10 daqiqada 12 marta, ortig'i bazaga yozilmaydi", async () => {
+    const signIn = async (i: number, first_name: string) => answer(await auth.POST(request('/api/auth', { body: { initData: signInit({ id: 5002, first_name }) }, uid: `browser-${i}-aaaa-bbbb` })));
+    for (let i = 0; i < 12; i++) expect((await signIn(i, 'Test')).status).toBe(200);
+    const over = await signIn(12, 'Boshqa');
+    expect(over).toMatchObject({ status: 429, cache: 'no-store' });
+    expect(over.body.session).toBeUndefined();
+    expect(h.db.docs.get('accounts/5002').name).toBe('Test'); // o'n uchinchi kirish hisobni o'zgartirmadi
+    expect((await answer(await auth.POST(request('/api/auth', { body: { initData: signInit({ id: 5003, first_name: 'Test' }) }, uid: 'browser-0-aaaa-bbbb' })))).status).toBe(200); // boshqa hisob kira oladi
+    // `me` va kirish alohida hisoblanadi: kirish chegarasi to'lgan hisobning obuna holati baribir yangilanadi
+    expect((await me(5002)).status).toBe(200);
   });
 
   it("advokatlar yozuvini o'qib bo'lmasa ham kirish to'xtamaydi — holat null", async () => {

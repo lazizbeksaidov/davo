@@ -1,6 +1,6 @@
 // Bot tili. Bot doim o'zbekcha boshlaydi; boshqa tilga faqat foydalanuvchi o'zi tanlaganda o'tadi
-// (salomlashuv ostidagi til tugmalari yoki /til buyrug'i). Telegram ilovasining tili (language_code) hisobga olinmaydi:
-// O'zbekistonda ko'pchilikning Telegrami inglizcha yoki ruscha turadi, lekin ular bot bilan o'zbekcha gaplashadi.
+// (salomlashuv, advokat oqimi va advokat so'rovi ostidagi til tugmalari yoki /til buyrug'i). Telegram ilovasining tili (language_code)
+// hisobga olinmaydi: O'zbekistonda ko'pchilikning Telegrami inglizcha yoki ruscha turadi, lekin ular bot bilan o'zbekcha gaplashadi.
 // Savolga javob tili bunga bog'liq emas: Davo odam qaysi tilda yozsa, o'sha tilda javob beradi (./bot-chat.ts).
 import { asLang, type Lang } from '../domain/lang.js';
 import { getDb } from './store.js';
@@ -11,22 +11,38 @@ const current = new Map<number, Lang>();
 /** Foydalanuvchi tili: o'zi tanlagani, tanlamagan bo'lsa o'zbekcha. `primeLang` dan keyin chaqiriladi. */
 export const botLang = (id: number | undefined): Lang => (id === undefined ? undefined : current.get(id)) ?? 'uz';
 
-/** Yangilanish boshida: tanlangan tilni o'qiydi (accounts/<id>.langPick). Baza ulanmagan yoki javob bermasa — oxirgi ma'lum til, u ham bo'lmasa o'zbekcha. */
-export async function primeLang(id: number): Promise<Lang> {
+/**
+ * Bazadagi tanlov (accounts/<id>.langPick); tanlanmagan bo'lsa o'zbekcha. Baza ulanmagan yoki javob bermasa — undefined.
+ * `lang` maydoniga qaralmaydi: unda Telegram ilovasi tilidan olingan eski qiymat qolgan bo'lishi mumkin — u tanlov emas.
+ */
+async function storedPick(id: number): Promise<Lang | undefined> {
   try {
     const d = await getDb();
-    if (!d) return botLang(id);
-    const lang = asLang((await d.doc(`accounts/${id}`).get()).data()?.langPick) ?? 'uz';
-    if (current.size > 5000) current.clear();
-    current.set(id, lang);
-    return lang;
+    return d ? (asLang((await d.doc(`accounts/${id}`).get()).data()?.langPick) ?? 'uz') : undefined;
   } catch (e) {
     console.error('bot lang', String(e).slice(0, 120));
-    return botLang(id);
+    return undefined;
   }
 }
 
-/** Foydalanuvchi tilni tanladi: darhol kuchga kiradi va hisobga yoziladi (`lang` — boshqa xabarlar, masalan advokatga bildirishnoma, shu tilda borishi uchun) */
+/** Yangilanish boshida: tanlangan tilni o'qiydi. Baza ulanmagan yoki javob bermasa — oxirgi ma'lum til, u ham bo'lmasa o'zbekcha. */
+export async function primeLang(id: number): Promise<Lang> {
+  const lang = await storedPick(id);
+  if (!lang) return botLang(id);
+  if (current.size > 5000) current.clear();
+  current.set(id, lang);
+  return lang;
+}
+
+/**
+ * Boshqa odamga boradigan xabar tili (shu yangilanishni u yubormagan: admin tasdiqlagan advokat, do'stini taklif qilgan odam) —
+ * uning o'zi tanlagani; tanlamagan bo'lsa o'zbekcha. Bazani o'qib bo'lmasa — oxirgi ma'lum tili, u ham bo'lmasa o'zbekcha.
+ */
+export async function langFor(id: number): Promise<Lang> {
+  return (await storedPick(id)) ?? botLang(id);
+}
+
+/** Foydalanuvchi tilni tanladi: darhol kuchga kiradi va hisobga yoziladi. `lang` ham birga yangilanadi — eski maydon tanlovga zid bo'lib qolmasin */
 export async function pickLang(id: number, lang: Lang): Promise<void> {
   current.set(id, lang);
   try {
@@ -37,13 +53,15 @@ export async function pickLang(id: number, lang: Lang): Promise<void> {
   }
 }
 
-export const LANG_CB_RE = /^lang:(uz|ru|en)$/;
+/**
+ * Til tugmalari qaysi oynada turgani: tanlangach o'sha oyna yangi tilda qayta yuboriladi (lawyer — advokat oqimi, need — advokat so'rovi).
+ * Belgisiz tugma (salomlashuv, /til) — salomlashuv yangi tilda.
+ */
+export type LangContext = 'lawyer' | 'need';
+export const LANG_CB_RE = /^lang:(uz|ru|en)(?::(lawyer|need))?$/;
 /** Til tugmalari: har biri o'z tilida yozilgan */
-export const langRow = () => [
-  { text: "🇺🇿 O'zbekcha", callback_data: 'lang:uz' },
-  { text: '🇷🇺 Русский', callback_data: 'lang:ru' },
-  { text: '🇬🇧 English', callback_data: 'lang:en' },
-];
+const LANG_NAMES: [Lang, string][] = [['uz', "🇺🇿 O'zbekcha"], ['ru', '🇷🇺 Русский'], ['en', '🇬🇧 English']];
+export const langRow = (ctx?: LangContext) => LANG_NAMES.map(([lang, text]) => ({ text, callback_data: `lang:${lang}${ctx ? `:${ctx}` : ''}` }));
 export const LANG_ASK = 'Tilni tanlang · Выберите язык · Choose a language';
 export const LANG_DONE: Record<Lang, string> = { uz: "Til: o'zbekcha ✅", ru: 'Язык: русский ✅', en: 'Language: English ✅' };
 

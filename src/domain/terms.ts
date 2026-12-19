@@ -59,6 +59,7 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       "Advokatlar ro'yxatiga qo'shilsangiz: ismingiz, username'ingiz, yo'nalishingiz va hududingiz ilovada hammaga ko'rinadi.",
       "Anonim statistika: tashriflar va qaysi vosita ochilgani. Bunda savol matni yozilmaydi.",
       "Saytdagi savollaringiz matni saqlanmaydi. Telegram botdagi suhbat javob berish uchun vaqtincha saqlanadi va bir sutkadan keyin o'chiriladi.",
+      "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.",
       "Yuklangan hujjatlar va ovoz yozuvlari Davo serverida saqlanmaydi.",
       "To'lov cheki rasmi tekshirish uchun Davo adminlariga yuboriladi.",
     ],
@@ -68,7 +69,10 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Javob tayyorlash uchun savolingiz, ovozingiz va yuklagan hujjatingiz sun'iy intellekt xizmatlariga yuboriladi: Google Gemini (matn, tahlil, jonli suhbat) va ElevenLabs (nutqni tanish va ovozli javob).",
       "Matnda uchragan pasport, JShShIR va karta raqamlari yuborishdan oldin yashiriladi. Ovoz va rasmda buni qilib bo'lmaydi: bunday ma'lumotni aytmang, hujjatdagi raqamlarning ustini yopib yuboring.",
-      "Ma'lumotlaringiz reklama uchun sotilmaydi va uchinchi shaxslarga berilmaydi, qonunda ko'rsatilgan hollar bundan mustasno.",
+      // 3 — src/server/leads.ts dagi LEAD_BATCH: so'rov bir martada shuncha advokatga boradi (tests/cabinet.test.ts solishtiradi)
+      "Advokatga so'rovingiz matni ismingizsiz ro'yxatdagi 3 tagacha advokatga yuboriladi; hech kim javob bermasa, boshqa advokatlarga ham yuborilishi mumkin.",
+      "Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.",
+      "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari va advokatga so'rov) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.",
     ],
   },
   {

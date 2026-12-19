@@ -1,9 +1,9 @@
 // "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Telegramda yozadi.
 // Tasdiqlangan advokat shu sahifada kabinetini ko'radi: botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BriefcaseBusiness, Hourglass, MapPin, Scale, Send, UserPlus, UsersRound } from 'lucide-react';
+import { BriefcaseBusiness, Hourglass, MapPin, RefreshCw, Scale, Send, UserPlus, UsersRound, WifiOff } from 'lucide-react';
 import { BOT_USERNAME, refreshAccount, requestLogin, useAccount } from '../account';
-import { api } from '../analytics';
+import { loadDirectory } from '../components/cabinet/api';
 import { Cabinet, CabinetSkeleton } from '../components/cabinet/Cabinet';
 import { inTelegram, opensCabinet, tintOf, viewOf, type LawyersView } from '../components/cabinet/logic';
 import { NeedForm } from '../components/cabinet/NeedForm';
@@ -22,6 +22,9 @@ export function Lawyers() {
   const T = CABINET_TEXT[lang];
   const account = useAccount();
   const [list, setList] = useState<LawyerCard[] | null>(null);
+  /** Ro'yxat yuklanmadi: bu «hali advokat yo'q» degani emas — bo'sh holat o'rniga xato va «Qayta urinish» chiqadi */
+  const [listFailed, setListFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [area, setArea] = useState<string>();
   const [formOpen, setFormOpen] = useState(false);
   const [choice, setChoice] = useState<LawyersView | null>(null);
@@ -33,14 +36,19 @@ export function Lawyers() {
 
   useEffect(() => {
     let alive = true;
-    api('/api/lawyers')
-      .then((r) => (r.ok ? r.json() : { lawyers: [] }))
-      .then((j: { lawyers?: LawyerCard[] }) => alive && setList(j.lawyers ?? []))
-      .catch(() => alive && setList([]));
+    void loadDirectory().then((found) => {
+      if (!alive) return;
+      if (found) setList(found);
+      else setListFailed(true);
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
+  const retryList = () => {
+    setListFailed(false);
+    setAttempt((n) => n + 1);
+  };
 
   // Kirish yakunlanib, advokat holati ma'lum bo'lgach (yoki vaqt tugagach) kutish to'xtaydi
   useEffect(() => {
@@ -111,7 +119,18 @@ export function Lawyers() {
             ))}
           </div>
 
-          {list === null ? (
+          {listFailed ? (
+            <div className="card grid place-items-center gap-2 px-5 py-8 text-center" role="alert">
+              <span aria-hidden className="grid size-16 place-items-center rounded-2xl bg-coral/10 text-coral">
+                <WifiOff className="size-8" />
+              </span>
+              <p className="text-xl leading-tight font-bold">{T.list.failedTitle}</p>
+              <p className="max-w-xs leading-snug text-muted">{T.list.failed}</p>
+              <button type="button" onClick={retryList} className="on-deep mt-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-deep px-5 leading-tight font-bold">
+                <RefreshCw className="size-5 shrink-0" aria-hidden /> {T.list.retry}
+              </button>
+            </div>
+          ) : list === null ? (
             <div aria-busy className="grid gap-2.5">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="card h-[5.5rem] motion-safe:animate-pulse" />
@@ -144,7 +163,7 @@ export function Lawyers() {
                 <Scale className="size-8" aria-hidden />
               </span>
               <p className="text-xl font-bold">{t("Ro'yxat to'ldirilmoqda")}</p>
-              <p className="max-w-xs leading-snug text-muted">{t("Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — mos advokat topilganda botda xabar beramiz.")}</p>
+              <p className="max-w-xs leading-snug text-muted">{t("Bu yo'nalishda hozircha ro'yxatda advokat yo'q. So'rov qoldiring — advokat qabul qilsa, bot sizga xabar beradi.")}</p>
               {!formOpen && (
                 // Forma shu yo'nalish bilan ochiladi va ko'rinadigan joyga suriladi
                 <button type="button" onClick={() => setFormOpen(true)} className="glass mt-2 inline-flex min-h-11 items-center gap-2 rounded-full px-5 leading-tight font-bold">

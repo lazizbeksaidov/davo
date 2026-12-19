@@ -75,4 +75,37 @@ describe('bot tili', () => {
     expect(L.LANG_CB_RE.test('lang:ru')).toBe(true);
     for (const bad of ['lang:de', 'lang:', 'lang:ru:x', 'xlang:ru']) expect(L.LANG_CB_RE.test(bad)).toBe(false);
   });
+
+  it("tugma qaysi oynada turganini olib yuradi: til almashgach o'sha oyna qayta yuboriladi", () => {
+    expect(L.langRow('lawyer').map((b) => b.callback_data)).toEqual(['lang:uz:lawyer', 'lang:ru:lawyer', 'lang:en:lawyer']);
+    expect(L.langRow('need').map((b) => b.callback_data)).toEqual(['lang:uz:need', 'lang:ru:need', 'lang:en:need']);
+    expect(L.langRow('need').map((b) => b.text)).toEqual(L.langRow().map((b) => b.text)); // yozuvi o'zgarmaydi
+    expect(L.LANG_CB_RE.exec('lang:ru:need')?.slice(1)).toEqual(['ru', 'need']);
+    expect(L.LANG_CB_RE.exec('lang:en:lawyer')?.slice(1)).toEqual(['en', 'lawyer']);
+    expect(L.LANG_CB_RE.exec('lang:uz')?.slice(1)).toEqual(['uz', undefined]); // belgisiz — salomlashuv
+    for (const bad of ['lang:ru:', 'lang:ru:admin', 'lang:de:need', 'lang:ru:need:x', 'lang:ru:need ']) expect(L.LANG_CB_RE.test(bad)).toBe(false);
+  });
+
+  it("boshqa odamga xabar tili — uning o'zi tanlagani; hisobdagi eski `lang` hisobga olinmaydi", async () => {
+    docs.set('accounts/5', { langPick: 'ru', lang: 'en' });
+    docs.set('accounts/6', { lang: 'en' }); // tanlamagan: `lang` Telegram ilovasi tilidan olingan
+    docs.set('accounts/7', { langPick: 'de' });
+    expect(await L.langFor(5)).toBe('ru');
+    expect(await L.langFor(6)).toBe('uz');
+    expect(await L.langFor(7)).toBe('uz');
+    expect(await L.langFor(404)).toBe('uz');
+    expect(L.botLang(5)).toBe('uz'); // boshqa odamning tilini o'qish shu yangilanishdagi foydalanuvchi tiliga ta'sir qilmaydi
+  });
+
+  it("boshqa odamning tilini o'qib bo'lmasa — oxirgi ma'lum tili, u ham bo'lmasa o'zbekcha", async () => {
+    docs.set('accounts/5', { langPick: 'ru' });
+    await L.primeLang(5);
+    state.down = true;
+    expect(await L.langFor(5)).toBe('ru');
+    expect(await L.langFor(6)).toBe('uz');
+    state.down = false;
+    state.off = true;
+    expect(await L.langFor(5)).toBe('ru');
+    expect(await L.langFor(6)).toBe('uz');
+  });
 });

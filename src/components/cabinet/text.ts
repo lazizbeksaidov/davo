@@ -33,7 +33,9 @@ export interface CabinetText {
     queued: string;
     againTitle: string;
     again: string;
+    backToText: string;
     where: (bot: string) => string;
+    verify: string;
     done: string;
     viaBot: string;
   };
@@ -42,6 +44,7 @@ export interface CabinetText {
     listed: string;
     refresh: string;
     updated: (time: string) => string;
+    pushNote: string;
     statsLabel: string;
     stats: { received: string; taken: string; open: string };
     requests: string;
@@ -62,6 +65,7 @@ export interface CabinetText {
     lostRace: string;
     gone: string;
     notYours: string;
+    takeLimit: (n: number) => string;
     takeBusy: string;
     takeFailed: string;
     emptyTitle: string;
@@ -78,9 +82,13 @@ export interface CabinetText {
     loginReason: string;
     onlyListed: string;
   };
+  list: { failedTitle: string; failed: string; retry: string };
   pending: { title: string; text: string };
   ago: { now: string; min: (n: number) => string; hour: (n: number) => string; day: (n: number) => string };
 }
+
+/** Ruscha son kelishigi: 1 запрос, 2–4 запроса, 5 va undan ko'p (11–14 ham) — запросов */
+const ruRequests = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'запрос' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'запроса' : 'запросов');
 
 export const CABINET_TEXT: Record<Lang, CabinetText> = {
   uz: {
@@ -99,7 +107,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       regionAny: "Farqi yo'q",
       text: 'Muammoingiz',
       placeholder: "Masalan: ish beruvchi ikki oydan beri oylik bermayapti. Nima qilsam bo'ladi?",
-      privacy: "Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang.",
+      privacy: "Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang. Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi — advokat sizga Telegramda yozadi.",
       submit: "So'rovni yuborish",
       sending: 'Yuborilmoqda…',
       retry: 'Qayta yuborish',
@@ -111,10 +119,12 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       sentTitle: "So'rov yuborildi",
       sent: (n) => `So'rovingiz ${n} ta advokatga yuborildi. Birinchi qabul qilgan advokat sizga Telegram orqali yozadi.`,
       queuedTitle: "So'rov qabul qilindi",
-      queued: "So'rovingiz qabul qilindi. Mos advokat topilishi bilan xabar beramiz.",
-      againTitle: "So'rovingiz yuborilgan",
-      again: "So'rovingiz bizda bor. Advokat qabul qilishi bilan xabar beramiz.",
+      queued: "So'rovingiz bizga yetib keldi, lekin hozircha hech bir advokatga yetib bormadi. Advokat qabul qilsa, bot sizga xabar beradi.",
+      againTitle: "Sizda ochiq so'rov bor",
+      again: "Bugun yuborgan so'rovingiz hali ochiq — yangisi yuborilmadi. Advokat qabul qilsa, bot sizga xabar beradi.",
+      backToText: 'Matnga qaytish',
       where: (bot) => `Xabar Telegramda @${bot} botidan keladi.`,
+      verify: "Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.",
       done: 'Yaxshi',
       viaBot: "Yoki so'rovni Telegram botda qoldiring",
     },
@@ -123,6 +133,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       listed: "Ro'yxatda",
       refresh: 'Yangilash',
       updated: (time) => `Yangilandi ${time}`,
+      pushNote: "Yangi so'rov kelganda bot Telegramda xabar yuboradi.",
       statsLabel: "So'rovlar soni",
       stats: { received: 'Kelgan', taken: 'Qabul qilingan', open: 'Ochiq' },
       requests: "So'rovlar",
@@ -143,6 +154,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: "Boshqa advokat qabul qilib bo'ldi",
       gone: "Bu so'rov endi mavjud emas.",
       notYours: "Bu so'rov sizga yuborilmagan.",
+      takeLimit: (n) => `Bugun ${n} ta so'rov qabul qildingiz — bu kunlik chegara. Qolganini ertaga qabul qilasiz.`,
       takeBusy: "Juda tez-tez bosildi. Birozdan keyin urinib ko'ring.",
       takeFailed: "Qabul qilib bo'lmadi. Qayta urinib ko'ring.",
       emptyTitle: "Hozircha so'rov yo'q",
@@ -163,6 +175,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       loginReason: 'Advokat kabinetini ochish uchun Telegram orqali kiring.',
       onlyListed: "Kabinet ro'yxatdagi advokatlar uchun ochiladi.",
     },
+    list: { failedTitle: "Ro'yxatni yuklab bo'lmadi", failed: "Aloqa yo'q yoki server javob bermadi. Birozdan keyin qayta urinib ko'ring.", retry: 'Qayta urinish' },
     pending: { title: "Arizangiz ko'rib chiqilmoqda", text: "Admin tasdiqlagach, ro'yxatga chiqasiz va so'rovlar kabinetingizga kela boshlaydi. Natijani bot xabar qiladi." },
     ago: { now: 'hozirgina', min: (n) => `${n} daqiqa oldin`, hour: (n) => `${n} soat oldin`, day: (n) => `${n} kun oldin` },
   },
@@ -182,7 +195,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       regionAny: 'Не важно',
       text: 'Ваша проблема',
       placeholder: 'Например: работодатель два месяца не платит зарплату. Что можно сделать?',
-      privacy: 'Ваше имя и адрес в Telegram увидит только адвокат, принявший запрос. Не пишите номера паспорта и ПИНФЛ.',
+      privacy: 'Ваше имя и адрес в Telegram увидит только адвокат, принявший запрос. Не пишите номера паспорта и ПИНФЛ. Номер телефона, @username, ссылка на Telegram и e-mail в тексте скрываются — адвокат напишет вам в Telegram.',
       submit: 'Отправить запрос',
       sending: 'Отправляем…',
       retry: 'Отправить ещё раз',
@@ -194,10 +207,12 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       sentTitle: 'Запрос отправлен',
       sent: (n) => `Ваш запрос отправлен ${n} ${n === 1 ? 'адвокату' : 'адвокатам'}. Первый, кто его примет, напишет вам в Telegram.`,
       queuedTitle: 'Запрос принят',
-      queued: 'Ваш запрос принят. Сообщим, как только найдётся подходящий адвокат.',
-      againTitle: 'Запрос уже отправлен',
-      again: 'Ваш запрос уже у нас. Сообщим, как только адвокат его примет.',
+      queued: 'Мы получили ваш запрос, но пока он не дошёл ни до одного адвоката. Если адвокат его примет, бот вам сообщит.',
+      againTitle: 'У вас есть открытый запрос',
+      again: 'Запрос, который вы отправили сегодня, ещё открыт — новый не отправлен. Если адвокат его примет, бот вам сообщит.',
+      backToText: 'Вернуться к тексту',
       where: (bot) => `Сообщение придёт в Telegram от бота @${bot}.`,
+      verify: 'Davo не проверяет адвокатские удостоверения: до договорённости попросите показать удостоверение и не переводите деньги заранее.',
       done: 'Хорошо',
       viaBot: 'Или оставьте запрос в Telegram-боте',
     },
@@ -206,6 +221,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       listed: 'В каталоге',
       refresh: 'Обновить',
       updated: (time) => `Обновлено ${time}`,
+      pushNote: 'Когда приходит новый запрос, бот пишет вам в Telegram.',
       statsLabel: 'Число запросов',
       stats: { received: 'Получено', taken: 'Принято', open: 'Открыто' },
       requests: 'Запросы',
@@ -226,6 +242,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: 'Другой адвокат уже принял этот запрос',
       gone: 'Этого запроса больше нет.',
       notYours: 'Этот запрос вам не отправляли.',
+      takeLimit: (n) => `Сегодня вы приняли ${n} ${ruRequests(n)} — это дневной лимит. Остальные сможете принять завтра.`,
       takeBusy: 'Слишком часто. Попробуйте чуть позже.',
       takeFailed: 'Не удалось принять. Попробуйте ещё раз.',
       emptyTitle: 'Запросов пока нет',
@@ -246,6 +263,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       loginReason: 'Войдите через Telegram, чтобы открыть кабинет адвоката.',
       onlyListed: 'Кабинет открывается для адвокатов из каталога.',
     },
+    list: { failedTitle: 'Не удалось загрузить список', failed: 'Нет связи или сервер не ответил. Попробуйте ещё раз чуть позже.', retry: 'Повторить' },
     pending: { title: 'Ваша заявка на рассмотрении', text: 'После подтверждения администратором вы появитесь в каталоге, а запросы начнут приходить в ваш кабинет. О решении сообщит бот.' },
     ago: { now: 'только что', min: (n) => `${n} мин назад`, hour: (n) => `${n} ч назад`, day: (n) => `${n} дн. назад` },
   },
@@ -266,7 +284,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       regionAny: 'Any region',
       text: 'Your problem',
       placeholder: 'For example: my employer has not paid my salary for two months. What can I do?',
-      privacy: 'Your name and Telegram address are shown only to the lawyer who accepts the request. Do not write passport or PINFL numbers.',
+      privacy: 'Your name and Telegram address are shown only to the lawyer who accepts the request. Do not write passport or PINFL numbers. A phone number, @username, Telegram link or e-mail address in the text is hidden — the lawyer will write to you on Telegram.',
       submit: 'Send the request',
       sending: 'Sending…',
       retry: 'Send again',
@@ -278,10 +296,12 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       sentTitle: 'Request sent',
       sent: (n) => `Your request was sent to ${n} ${n === 1 ? 'lawyer' : 'lawyers'}. The first one to accept will write to you on Telegram.`,
       queuedTitle: 'Request received',
-      queued: 'Your request has been received. We will let you know as soon as a matching lawyer is found.',
-      againTitle: 'Request already sent',
-      again: 'We already have your request. We will let you know as soon as a lawyer accepts it.',
+      queued: 'We have received your request, but it has not reached any lawyer yet. If a lawyer accepts it, the bot will tell you.',
+      againTitle: 'You have an open request',
+      again: 'The request you sent today is still open — the new one was not sent. If a lawyer accepts it, the bot will tell you.',
+      backToText: 'Back to my text',
       where: (bot) => `The message arrives on Telegram from the @${bot} bot.`,
+      verify: "Davo does not check lawyers' licences: ask to see the licence before you agree on anything, and do not send money in advance.",
       done: 'OK',
       viaBot: 'Or leave the request in the Telegram bot',
     },
@@ -290,6 +310,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       listed: 'Listed',
       refresh: 'Refresh',
       updated: (time) => `Updated ${time}`,
+      pushNote: 'When a new request arrives, the bot messages you on Telegram.',
       statsLabel: 'Request counts',
       stats: { received: 'Received', taken: 'Accepted', open: 'Open' },
       requests: 'Requests',
@@ -310,6 +331,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       lostRace: 'Another lawyer has already accepted it',
       gone: 'This request no longer exists.',
       notYours: 'This request was not sent to you.',
+      takeLimit: (n) => `You have accepted ${n} ${n === 1 ? 'request' : 'requests'} today — that is the daily limit. You can accept the rest tomorrow.`,
       takeBusy: 'Too many attempts. Try again a little later.',
       takeFailed: 'Could not accept. Try again.',
       emptyTitle: 'No requests yet',
@@ -330,6 +352,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       loginReason: 'Sign in with Telegram to open the lawyer cabinet.',
       onlyListed: 'The cabinet opens for listed lawyers.',
     },
+    list: { failedTitle: 'Could not load the list', failed: 'No connection, or the server did not respond. Try again in a moment.', retry: 'Try again' },
     pending: { title: 'Your application is under review', text: 'Once an admin approves it, you appear in the list and requests start arriving in your cabinet. The bot will tell you the result.' },
     ago: { now: 'just now', min: (n) => `${n} min ago`, hour: (n) => `${n} h ago`, day: (n) => `${n} ${n === 1 ? 'day' : 'days'} ago` },
   },
