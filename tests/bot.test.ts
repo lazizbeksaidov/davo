@@ -19,7 +19,11 @@ vi.mock('../src/server/telegram.js', () => ({
     sent.push({ method, body });
     return { ok: true };
   }),
-  tgDownload: vi.fn(async (fileId: string) => new TextEncoder().encode('bytes-of-' + fileId)),
+  // Rasm va hujjatlar JPEG belgisi bilan boshlanadi: chek fayl tarkibi bo'yicha tekshiriladi (ovozli xabarlar — V… — oddiy baytlar)
+  tgDownload: vi.fn(async (fileId: string) => {
+    const bytes = new TextEncoder().encode('bytes-of-' + fileId);
+    return fileId.startsWith('V') ? bytes : Uint8Array.of(0xff, 0xd8, 0xff, ...bytes);
+  }),
 }));
 const chat = { text: [] as string[], voice: [] as string[], docs: [] as string[], reset: 0 };
 // Taklif tizimi: bazasiz, xotirada (qoidalar haqiqiy moduldagidek: o'zini emas, bir odam bir marta, faqat birinchi /start)
@@ -132,8 +136,10 @@ vi.mock('../src/server/bot-chat.js', () => ({
   chatText: vi.fn(async (_c: number, _u: number, t: string) => void chat.text.push(t)),
   chatVoice: vi.fn(async (_c: number, _u: number, v: { file_id: string }) => void chat.voice.push(v.file_id)),
   resetChat: vi.fn(async () => void chat.reset++),
+  budget: vi.fn(async () => true),
+  voiceByteLimit: (mime?: string) => (/ogg|opus/i.test(mime ?? 'audio/ogg') ? 1_000_000 : 1_600_000),
 }));
-vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true })), incrementWindow: vi.fn(async () => 1), getDb: vi.fn(async () => null), toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
+vi.mock('../src/server/store.js', () => ({ recordEvent: vi.fn(async () => {}), countAccounts: vi.fn(async () => 0), markLawyerLead: vi.fn(async (id: number) => void db.accounts.set(id, { ...db.accounts.get(id), lawyerLead: true })), setAccountRole: vi.fn(async (id: number, role: string) => void db.accounts.set(id, { ...db.accounts.get(id), role })), upsertAccount: vi.fn(async () => ({ isNew: true, stored: true })), incrementWindow: vi.fn(async () => 1), getDb: vi.fn(async () => null), dbHealthy: () => true, toshkentDay: (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10) }));
 vi.mock('../src/server/billing.js', async (orig) => {
   const real = await orig<typeof import('../src/server/billing')>();
   let n = 0;
@@ -166,7 +172,7 @@ vi.mock('../src/server/billing.js', async (orig) => {
   };
 });
 
-const { handleUpdate, parseDecision, subscriptionText, accountText } = await import('../src/server/bot');
+const { handleUpdate, parseDecision, subscriptionText, accountText, resetRate } = await import('../src/server/bot');
 const { resetBotLang, pickLang } = await import('../src/server/bot-lang');
 const store = await import('../src/server/store.js');
 const flow = await import('../src/server/lead-flow.js');
@@ -182,6 +188,7 @@ const lastText = () => [...sent].reverse().find((s) => s.method === 'sendMessage
 
 beforeEach(() => {
   resetBotLang();
+  resetRate(); // tezlik chegarasi (bir odamdan daqiqasiga 20 ta yangilanish) sinovdan sinovga o'tmasin
   sent.length = 0;
   chat.text.length = 0;
   chat.voice.length = 0;
@@ -846,8 +853,9 @@ describe("advokat so'rovi va kabinet", () => {
     expect(chat.text).toEqual([QUESTION]);
   });
 
-  it('boshqa menyu tugmalari (yangi savol, tayyor savol, obuna, hisob, taklif, fayl) kutishni bekor qiladi', async () => {
-    for (const data of ['new', 'ex:debt', 'sub', 'me', 'ref', 'file:doc', 'file:pay']) {
+  it('boshqa menyu tugmalari (yangi savol, tayyor savol, obuna, hisob, taklif, fayl, rol, advokat bo‘lib qo‘shilish, yo‘nalish, hudud) kutishni bekor qiladi', async () => {
+    for (const data of ['new', 'ex:debt', 'sub', 'me', 'ref', 'file:doc', 'file:pay', 'role:citizen', 'role:lawyer', 'lawyer:join', 'la:oila', 'lr:0']) {
+      resetRate(); // bir daqiqada 20 tadan ortiq bosish — tezlik chegarasi; bu sinov uni tekshirmaydi
       await handleUpdate(cb('need:mehnat'));
       expect(draft()).toMatchObject({ area: 'mehnat' });
       await handleUpdate(cb(data));

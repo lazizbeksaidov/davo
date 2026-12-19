@@ -4,6 +4,7 @@
 import type { Lang } from '../domain/lang.js';
 import { LAW_AREAS, lawyerAreaOf } from '../domain/lawyers.js';
 import { adminIds } from './billing.js';
+import { budget, voiceByteLimit } from './bot-chat.js';
 import { langRow } from './bot-lang.js';
 import { cabinetKeyboard } from './bot-lawyers.js';
 import { LEAD_CB_RE, acceptLead, resendLead, submitLead } from './lead-flow.js';
@@ -280,7 +281,7 @@ export async function onLeadText(chatId: number, who: LeadFrom, lang: Lang, text
  * yordamchi, «muammoingizni yozing» degan savolga ko'pchilik ovoz bilan javob beradi. true — xabar shu yerda ishlandi;
  * false — tavsif kutilmayapti: ovoz odatdagidek Davoga savol bo'lib boradi.
  */
-export async function onLeadVoice(chatId: number, who: LeadFrom, lang: Lang, voice: { file_id: string; duration?: number; mime_type?: string }): Promise<boolean> {
+export async function onLeadVoice(chatId: number, who: LeadFrom, lang: Lang, voice: { file_id: string; duration?: number; mime_type?: string; file_size?: number }): Promise<boolean> {
   const draft = live(await peekDraft(who.tgId));
   if (!draft) return false;
   const t = T[lang];
@@ -292,13 +293,17 @@ export async function onLeadVoice(chatId: number, who: LeadFrom, lang: Lang, voi
     await say(chatId, text, { reply_markup: promptKeyboard(lang, cur.area) });
     return true;
   };
-  if ((voice.duration ?? 0) > VOICE_MAX_SEC) return keep(t.voiceLong, draft);
+  // Soniyani yuboruvchi o'zi aytadi: hajm ham tekshiriladi (botdagi ovozli savol bilan bir xil chegara)
+  const maxBytes = voiceByteLimit(voice.mime_type);
+  if ((voice.duration ?? 0) > VOICE_MAX_SEC || (voice.file_size ?? 0) > maxBytes) return keep(t.voiceLong, draft);
   const used = await incrementWindow(`botq:leadvoice:${who.tgId}:${toshkentDay()}`, 86_400).catch(() => null);
   if (used !== null && used > VOICE_DAILY) return keep(t.voiceFail, draft);
+  // Nutqni tanishning kunlik umumiy chegarasi (sayt va bot bilan bitta hisob): tugagan bo'lsa pullik tanish chaqirilmaydi
+  if (!(await budget(who.tgId, 'stt'))) return keep(t.voiceFail, draft);
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   // Yuklab olish va tanish — botdagi ovozli savol bilan bir xil yo'l (./bot-chat.ts); tanish tili — odam botda tanlagan til
   const heard = await attempt('voice', async () => {
-    const bytes = await tgDownload(voice.file_id);
+    const bytes = await tgDownload(voice.file_id, maxBytes);
     return bytes ? transcribe(bytes, voice.mime_type || 'audio/ogg', lang) : { error: 'download' };
   });
   const text = heard && 'text' in heard ? heard.text.trim() : '';
