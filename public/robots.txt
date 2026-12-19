@@ -1,0 +1,11 @@
+# Davo — https://davoai.uz
+# Ochiq: tanishtiruv sahifasi (/, /ru/, /en/). Yopiq: ilovaning o'zi, admin panel va API.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /app
+# "/app" qoidasi shu faylga ham mos kelib qoladi — u ochiq qolsin
+Allow: /apple-touch-icon.png
+
+Sitemap: https://davoai.uz/sitemap.xml

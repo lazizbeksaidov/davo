@@ -1,0 +1,11 @@
+/* Tanishtiruv sahifasi: «qog'oz va zumrad».
+   Bitta yorug' mavzu, bitta urg'u (oltin tugma), bitta qorong'i joy (oxirgi tasma). Qo'lda yozilgan oddiy CSS:
+   ilovaning Tailwind uslubi bu sahifada yuklanmaydi, shuning uchun uning o'zgaruvchilariga tayanilmaydi.
+   Hamma selektor #landing ichida yoki lp- bilan boshlanadi — ilova rejimida (#landing yashirin) hech narsaga tegmaydi.
+   Radiuslar: 14px — tugma va kichik bloklar, 28px — panel, 44px — telefon. Harakat faqat transform va opacity bilan. */
+
+/* Uslub uch faylga bo'lingan (har biri qisqa bo'lsin); tartib muhim — keyingi fayl oldingisining qoidalarini to'ldiradi.
+   Vite bularni bitta faylga yig'adi: brauzerga bitta kichik CSS boradi. */
+@import './landing-base.css'; /* ranglar, matn, tugmalar, sarlavha, birinchi ekran, telefon ramkasi */
+@import './landing-sections.css'; /* «Davo nima qiladi», ishonch, advokatlar, narx, savollar, oxirgi tasma */
+@import './landing-wide.css'; /* keng ekranlar va harakat */

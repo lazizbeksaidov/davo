@@ -1,0 +1,340 @@
+/* Tanishtiruv sahifasi uslubining 2-qismi (landing.css ga qarang): bo'limlar — telefon ko'rinishi asos qilib olingan. */
+
+/* ---------- 2. Davo nima qiladi ---------- */
+.lp-tour {
+  padding: 72px 0 24px;
+}
+.lp-tour-grid {
+  margin-top: 8px;
+}
+.lp-stage {
+  display: none;
+}
+.lp-chapter {
+  display: grid;
+  gap: 32px;
+  padding: 40px 0;
+  border-top: 1px solid var(--lp-line);
+}
+.lp-chapter:first-child {
+  border-top: 0;
+}
+.lp-chapter-text {
+  max-width: 34rem;
+}
+.lp-chapter .lp-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lp-num {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--lp-mint);
+  letter-spacing: 0;
+}
+.lp-chapter .lp-h3 {
+  margin-top: 14px;
+}
+.lp-chapter-text p:not([class]) {
+  margin-top: 12px;
+  color: var(--lp-ink-2);
+}
+.lp-example {
+  margin-top: 20px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--lp-mint);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.lp-chapter-shot {
+  display: grid;
+  justify-items: center;
+}
+
+/* ---------- 3. ishonch ---------- */
+.lp-trust {
+  padding: 72px 0;
+}
+.lp-statement {
+  max-width: 17em;
+  margin-top: 16px;
+  /* Sahifadagi eng katta yozuv — birinchi ekrandagi h1 (kompyuterda ~54px): bu gap undan oshmaydi */
+  font: 600 clamp(2rem, 4vw, 3.25rem) / 1.06 var(--lp-serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* Ruscha sahifa: landing-base.css dagi izohga qarang (sarlavhalar bir xil nisbatda kichrayadi) */
+:lang(ru) .lp-statement {
+  font-size: clamp(1.85rem, 3.2vw, 2.6rem);
+}
+.lp-facts {
+  display: grid;
+  margin-top: 44px;
+  border-top: 1px solid var(--lp-line);
+}
+.lp-facts li {
+  padding: 22px 0;
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-facts h3 {
+  font: 700 1.05rem/1.35 var(--lp-sans);
+}
+.lp-facts p {
+  max-width: 60ch;
+  margin-top: 8px;
+  color: var(--lp-ink-2);
+}
+
+/* ---------- 4. advokatlar uchun ---------- */
+.lp-lawyers {
+  padding-bottom: 72px;
+}
+.lp-panel {
+  display: grid;
+  gap: 36px;
+  padding: 36px 24px 40px;
+  border: 1px solid var(--lp-line);
+  border-radius: 28px;
+  background: var(--lp-paper);
+}
+.lp-lawyers-art {
+  display: grid;
+  justify-items: center;
+  order: 2;
+}
+.lp-lawyers-art .lp-phone {
+  width: min(264px, 68vw);
+}
+.lp-lawyers .lp-h2 {
+  margin-top: 12px;
+}
+.lp-checks {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+.lp-checks li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  max-width: 34rem;
+}
+.lp-checks .lp-ico {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--lp-mint);
+  color: var(--lp-leaf);
+}
+.lp-lawyers .lp-btn {
+  margin-top: 30px;
+}
+
+/* ---------- 5. narx ---------- */
+.lp-price {
+  padding-bottom: 72px;
+}
+.lp-table {
+  width: 100%;
+  margin-top: 32px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.lp-table caption,
+.lp-btn-ink span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.lp-table tr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.lp-table tbody {
+  display: block;
+  border-top: 2px solid var(--lp-ink);
+}
+.lp-table :is(th, td) {
+  padding: 0;
+  font-weight: 400;
+  vertical-align: top;
+}
+.lp-table tbody th {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.lp-table td {
+  color: var(--lp-ink-2);
+}
+.lp-table td:last-child {
+  color: var(--lp-ink);
+}
+/* Tor ekranda ustun nomi har katakning tepasida turadi */
+.lp-table td::before {
+  content: attr(data-plan);
+  display: block;
+  margin-bottom: 2px;
+  font: 700 0.72rem/1.5 var(--lp-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lp-leaf);
+}
+.lp-note {
+  max-width: 32rem; /* ch emas: Manrope'da "0" enli, 62ch bir qatorga 80-90 belgi sig'dirardi */
+  margin-top: 20px;
+  font-size: 0.92rem;
+  color: var(--lp-ink-2);
+}
+
+/* ---------- 6. savollar ---------- */
+.lp-faq {
+  padding-bottom: 80px;
+}
+.lp-faq-grid {
+  display: grid;
+  gap: 24px;
+}
+.lp-qa {
+  border-top: 1px solid var(--lp-line);
+}
+.lp-qa details {
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-qa summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 14px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.lp-qa summary::-webkit-details-marker {
+  display: none;
+}
+.lp-qa summary h3 {
+  font: 700 1.08rem/1.35 var(--lp-sans);
+}
+/* Plyus belgisi: ochilganda 45° buriladi (yopish belgisi bo'ladi) */
+.lp-qa summary::after {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(var(--lp-leaf), var(--lp-leaf)) center / 100% 2px no-repeat,
+    linear-gradient(var(--lp-leaf), var(--lp-leaf)) center / 2px 100% no-repeat;
+  transition: transform 0.2s ease;
+}
+.lp-qa details[open] summary::after {
+  transform: rotate(45deg);
+}
+.lp-qa details p {
+  max-width: 32rem;
+  padding-bottom: 22px;
+  color: var(--lp-ink-2);
+}
+
+/* ---------- 7. oxirgi tasma va pastki qism (yagona qorong'i joy) ---------- */
+.lp-closing {
+  padding: 72px 0 56px;
+  border-radius: 28px 28px 0 0;
+  background: var(--lp-ink);
+  color: var(--lp-paper);
+}
+.lp-closing .lp-h2 {
+  max-width: 15em;
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  line-height: 1.06;
+}
+:lang(ru) .lp-closing .lp-h2 {
+  font-size: clamp(1.85rem, 2.9vw, 2.4rem);
+}
+.lp-closing .lp-cta {
+  margin-top: 32px;
+}
+.lp-closing .lp-link span {
+  text-decoration-color: rgba(253, 253, 249, 0.45);
+}
+.lp-footer {
+  padding-bottom: 40px;
+  background: var(--lp-ink);
+  color: rgba(253, 253, 249, 0.8);
+}
+.lp-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(253, 253, 249, 0.16);
+}
+.lp-footer .lp-brand {
+  color: var(--lp-paper);
+}
+.lp-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.lp-footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+/* Til havolalari 44px enli: chetdagi harflar qator chetiga tekis tushishi uchun blok biroz tashqariga suriladi */
+.lp-footer .lp-langs {
+  margin-inline: -11px;
+}
+.lp-footer .lp-langs a,
+.lp-footer .lp-langs a + a::before {
+  color: rgba(253, 253, 249, 0.8);
+}
+.lp-footer .lp-langs a[aria-current] {
+  color: var(--lp-paper);
+}
+.lp-footer-nav a:hover,
+.lp-footer .lp-langs a:hover {
+  color: var(--lp-gold-soft);
+}
+.lp-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 16px;
+  font-size: 0.88rem;
+}
+/* Nomning ma'nosi: «da'vo» (talab) va «davo» (shifo) so'zlari o'yini */
+.lp-legal em {
+  font-family: var(--lp-serif);
+  font-style: normal;
+  font-weight: 600;
+  color: var(--lp-gold-soft);
+}
+/* To'q fonda yashil halqa ko'rinmaydi: fokus och oltin rangda */
+#landing :is(.lp-closing, .lp-footer) :focus-visible {
+  outline-color: var(--lp-gold-soft);
+}

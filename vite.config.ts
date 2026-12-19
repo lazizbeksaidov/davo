@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import type { IncomingMessage } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { landingPlugin } from './config/landing-plugin.ts';
 
 // Mahalliy rivojlantirishda /api/* so'rovlarini Vercel funksiyalarining o'ziga yo'naltiradi
 // (production'da xuddi shu fayllar Vercel serverless funksiyasi bo'lib ishlaydi).
@@ -55,7 +56,8 @@ export default defineConfig(({ mode }) => {
   // Mahalliy server haqiqiy bazaga statistika yozmaydi (aks holda sinovlar foydalanuvchi sonini shishiradi)
   if (mode === 'development') process.env.DAVO_NO_STATS = '1';
   return {
-    plugins: [react(), tailwindcss(), devApi()],
+    // landingPlugin: bitta index.html ham ilova, ham tanishtiruv sahifasi (uch tilda) bo'lib chiqadi
+    plugins: [react(), tailwindcss(), devApi(), landingPlugin()],
     server: { port: 5173 },
     test: { include: ['tests/**/*.test.ts'] },
   };

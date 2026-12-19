@@ -1,0 +1,271 @@
+/* Tanishtiruv sahifasi uslubining 3-qismi (landing.css ga qarang): keng ekranlar va harakat. Oldingi ikki fayldan KEYIN ulanadi. */
+
+/* ---------- keng ekranlar ---------- */
+@media (min-width: 640px) {
+  /* Sarlavhaning yashil qismi o'z qatoridan boshlanadi (telefonda qator tejaladi: u yerda matn ketma-ket yoziladi) */
+  .lp-accent {
+    display: block;
+  }
+  .lp-btn-ink span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+@media (max-width: 639px) {
+  .lp-btn-ink {
+    width: 44px;
+    padding: 0;
+  }
+  .lp-hero .lp-btn {
+    width: 100%;
+  }
+}
+@media (max-width: 359px) {
+  .lp-brand span {
+    display: none;
+  }
+  /* Nom yashiringach havola faqat 36px li belgidan iborat qoladi: bosish maydoni 44px dan kichraymasin */
+  .lp-brand {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+
+@media (min-width: 768px) {
+  .lp-wrap {
+    width: min(1180px, 100% - 80px);
+  }
+  .lp-table thead {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .lp-table tr {
+    grid-template-columns: minmax(0, 30fr) minmax(0, 32fr) minmax(0, 38fr);
+    gap: 0 32px;
+  }
+  .lp-table thead tr {
+    padding: 0 0 12px;
+    border-bottom: 0;
+  }
+  .lp-table thead th {
+    font: 700 0.8rem/1.3 var(--lp-sans);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--lp-ink-2);
+  }
+  .lp-table thead th:last-child {
+    color: var(--lp-leaf);
+  }
+  .lp-table tbody th {
+    grid-column: auto;
+    margin: 0;
+  }
+  .lp-table td::before {
+    content: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .lp-hero {
+    padding-top: 0;
+  }
+  .lp-hero-grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    /* Oxiridagi 1px — sarlavhaning pastki chizig'i: birinchi ekran oynaga aniq sig'adi */
+    min-height: min(900px, var(--lp-vh) - var(--lp-header) - 1px);
+    padding: 28px 0 36px;
+  }
+  .lp-hero-art {
+    --lp-glow: min(620px, 150%);
+    height: auto;
+    padding: 24px 0;
+    align-items: center;
+  }
+  .lp-glow {
+    top: 50%;
+  }
+  .lp-phone-tilt {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  /* Telefon past ekranda ham birinchi ekranga sig'adi: eni oyna balandligidan hisoblanadi */
+  .lp-hero .lp-phone,
+  .lp-phone-stage {
+    width: clamp(216px, (var(--lp-vh) - 220px) * 0.46, 310px);
+  }
+
+  .lp-tour {
+    padding: 104px 0 0;
+  }
+  .lp-chapter {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 64px;
+    padding: 56px 0;
+  }
+  .lp-phone-stage {
+    display: grid;
+  }
+  .lp-phone-stage img {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  .lp-phone-stage img.is-active {
+    opacity: 1;
+  }
+
+  .lp-trust {
+    padding: 120px 0 104px;
+  }
+  .lp-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--lp-line);
+  }
+  .lp-facts li {
+    padding: 28px 32px;
+    border-bottom: 0;
+    border-left: 1px solid var(--lp-line);
+  }
+  .lp-facts li:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .lp-facts li:last-child {
+    padding-right: 0;
+  }
+
+  .lp-lawyers,
+  .lp-price {
+    padding-bottom: 104px;
+  }
+  .lp-panel {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 56px;
+    padding: 56px 64px;
+  }
+  .lp-lawyers-art {
+    order: 0;
+  }
+
+  .lp-faq {
+    padding-bottom: 112px;
+  }
+  .lp-faq-grid {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: 64px;
+    align-items: start;
+  }
+  .lp-faq .lp-head {
+    position: sticky;
+    top: calc(var(--lp-header) + 32px);
+  }
+
+  .lp-closing {
+    padding: 104px 0 80px;
+  }
+  .lp-footer .lp-langs {
+    margin-left: auto;
+  }
+}
+
+/* Sarlavhadagi bo'lim havolalari: 1024px dan — undan torroqda qator (logotip, to'rt havola, tillar, tugma) hech bir tilda sig'maydi */
+@media (min-width: 1024px) {
+  .lp-nav {
+    display: flex;
+  }
+}
+
+/* Asosiy effekt (faqat JS ishlaganda: data-mode ni <head> dagi skript qo'yadi). Chapdagi telefon joyida turadi,
+   o'ngdagi bo'limlar suriladi va telefon ekrani shu bo'limga mos rasmga almashadi. JS o'chiq bo'lsa — yuqoridagi oddiy ko'rinish.
+   Balandlik sharti: telefon kamida 444px joy oladi — past oynada (yotqizilgan telefon) u sig'maydi, u yerda ham oddiy ko'rinish qoladi */
+@media (min-width: 900px) and (min-height: 560px) {
+  html[data-mode='landing'] .lp-tour-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 72px;
+    align-items: start;
+  }
+  html[data-mode='landing'] .lp-stage {
+    position: sticky;
+    top: var(--lp-header);
+    display: grid;
+    place-items: center;
+    height: calc(var(--lp-vh) - var(--lp-header));
+  }
+  html[data-mode='landing'] .lp-chapter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    min-height: 70vh;
+    padding: 48px 0;
+    border-top: 0;
+  }
+  html[data-mode='landing'] .lp-chapter-shot {
+    display: none;
+  }
+  /* Oxirgi bo'lim ekran o'rtasiga yetguncha telefon joyida turadi (bo'lim 70vh: qolgan 30vh ning yarmi) */
+  html[data-mode='landing'] .lp-chapters {
+    padding-bottom: 15vh;
+  }
+  html[data-mode='landing'] .lp-chapter.is-active .lp-num {
+    background: var(--lp-leaf);
+    color: var(--lp-paper);
+  }
+}
+
+/* ---------- harakat: faqat ruxsat bo'lsa ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Birinchi ekran matni 12px ko'tarilib ochiladi. Faqat CSS: JS kelmasa ham matn ko'rinmay qolmaydi */
+  .lp-hero-text > * {
+    animation: lp-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .lp-hero-text > :nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .lp-hero-text > :nth-child(3) {
+    animation-delay: 0.12s;
+  }
+  .lp-hero-text > :nth-child(4) {
+    animation-delay: 0.18s;
+  }
+  .lp-hero-text > :nth-child(5) {
+    animation-delay: 0.24s;
+  }
+  .lp-glow {
+    animation: lp-breathe 7s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-phone-stage img,
+  .lp-btn,
+  .lp-ico,
+  .lp-qa summary::after {
+    transition: none;
+  }
+}
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes lp-breathe {
+  from {
+    opacity: 0.7;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}

@@ -80,6 +80,9 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       // registry.ts reyestrning ochiq qidiruviga raqamni (topilmasa — yozilgan ismni) so'rov sifatida yuboradi
       "Ro'yxatga qo'shilayotgan advokatning telefon raqami (reyestrda topilmasa — u yozgan ism) tekshirish uchun Adliya vazirligi reyestrining ochiq qidiruviga yuboriladi.",
       "Ma'lumotlaringiz reklama uchun sotilmaydi. Shu bo'limda aytilgan hollardan (sun'iy intellekt xizmatlari, advokatga so'rov va advokatni reyestrda tekshirish) tashqari uchinchi shaxslarga berilmaydi; qonunda ko'rsatilgan hollar bundan mustasno.",
+      // Hisoblagichlar faqat tanishtiruv sahifasining o'z skriptida ulanadi va ilova bo'lagiga kirmaydi (tests/landing-client.test.ts tekshiradi).
+      // Yuqoridagi gapdan keyin turadi va «yana bir holat» deb boshlanadi: o'sha gapdagi ro'yxatga to'rtinchi holat bo'lib qo'shiladi
+      "Yana bir holat — tashrif statistikasi: saytning brauzerda ochiladigan tanishtiruv sahifasida u Yandex Metrika va Google Analytics yordamida yig'iladi (bu xizmatlar cookie qo'yadi va IP-manzil, qurilma hamda sahifadagi bosishlar haqidagi ma'lumotni oladi). Ilovaning o'zida — Telegram Mini App va /app manzilida — bu hisoblagichlar yuklanmaydi.",
     ],
   },
   {

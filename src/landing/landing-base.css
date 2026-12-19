@@ -1,0 +1,399 @@
+/* Tanishtiruv sahifasi uslubining 1-qismi (landing.css ga qarang): asos, matn, tugmalar, sarlavha, birinchi ekran, telefon ramkasi. */
+
+/* ---------- sahifa: faqat tanishtiruv rejimida (ilovada bu qoidalar ishlamaydi) ---------- */
+html:not([data-mode='app']) {
+  background: #f5f4ee;
+  color-scheme: light; /* qurilma tungi rejimda bo'lsa ham sahifa yorug' qoladi */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 84px; /* yopishqoq sarlavha bo'lim boshini yopib qo'ymasin */
+}
+html:not([data-mode='app']) body {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-mode='app']) {
+    scroll-behavior: smooth;
+  }
+}
+
+#landing {
+  --lp-bg: #f5f4ee;
+  --lp-paper: #fdfdf9;
+  --lp-ink: #0b3d2e;
+  --lp-ink-2: #55665f;
+  --lp-line: #e3e6db;
+  --lp-leaf: #17704f;
+  --lp-mint: #dcefe5;
+  --lp-gold: #d9a520;
+  --lp-gold-soft: #f6e7b8;
+  --lp-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --lp-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lp-header: 68px;
+  /* Oyna balandligi. O'zgaruvchi orqali: uslubni siqadigan dastur ketma-ket yozilgan ikki qiymatning eskisini (vh) tashlab yuborardi */
+  --lp-vh: 100vh;
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font: 400 17px/1.6 var(--lp-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip; /* qiyshaygan telefon va nur yon tomonga surilish chizig'ini chiqarmasin (clip yopishqoq sarlavhani buzmaydi) */
+}
+/* svh — manzil paneli ko'rinib turgandagi balandlik: panel yig'ilganda o'zgarmaydi, shuning uchun telefon rasmi surish paytida kattalashib-kichraymaydi */
+@supports (height: 100svh) {
+  #landing {
+    --lp-vh: 100svh;
+  }
+}
+/* Fraunces'da kirill harflari yo'q: ruscha sarlavhada «Davo» bir shriftda, qolgan so'zlar boshqasida chiqmasin — butun sarlavha bitta
+   (kirillchasi bor) shriftda teriladi. Sarlavhadagi nom (faqat lotin harflari) avvalgidek Fraunces'da qoladi */
+#landing:lang(ru) {
+  --lp-serif: Georgia, 'Times New Roman', serif;
+}
+#landing:lang(ru) .lp-brand {
+  font-family: 'Fraunces', Georgia, serif;
+}
+/* :where — bu qoidalarning kuchi nolga teng: pastdagi har qanday lp- sinfi ularni yengadi */
+:where(#landing) *,
+:where(#landing) *::before,
+:where(#landing) *::after {
+  box-sizing: border-box;
+}
+:where(#landing) :is(h1, h2, h3, p, ul, ol, figure, table) {
+  margin: 0;
+}
+:where(#landing) :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+:where(#landing) img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+:where(#landing) a {
+  color: inherit;
+  text-decoration: none;
+}
+#landing :focus-visible {
+  outline: 3px solid var(--lp-leaf);
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+#landing ::selection {
+  background: var(--lp-gold-soft);
+}
+
+.lp-wrap {
+  width: min(1180px, 100% - 48px);
+  margin-inline: auto;
+}
+.lp-ico {
+  flex: none;
+}
+
+/* ---------- matn ---------- */
+.lp-label {
+  font: 700 0.8rem/1.3 var(--lp-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lp-leaf);
+}
+.lp-h1 {
+  font: 600 clamp(2.4rem, 5.2vw, 4.4rem) / 1.03 var(--lp-serif);
+  /* O'lcham oynaga emas, matn ustunining eniga bog'lanadi (cqi): ikki ustunli ko'rinishda sarlavha to'rt qatorga yoyilib ketmaydi.
+     cqi ni tushunmaydigan brauzerda yuqoridagi qiymat qoladi */
+  font-size: clamp(2.4rem, 8.3cqi, 4.4rem);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* Ruscha sarlavha uzunroq, harflari enliroq (Georgia): bir pog'ona kichik — kompyuterda ikki, telefonda to'rt qatordan oshmaydi
+   (ikkinchi qatori ustun enining 96 foizini oladi). cqi qiymati @supports ichida: ketma-ket yozilganda uslubni siqadigan dastur
+   vw li zaxira qatorni tashlab yuborardi */
+:lang(ru) .lp-h1 {
+  font-size: clamp(2rem, 3.05vw, 2.75rem);
+}
+@supports (font-size: 1cqi) {
+  :lang(ru) .lp-h1 {
+    font-size: clamp(2rem, 6.65cqi, 4.4rem);
+  }
+}
+.lp-h2 {
+  font: 600 clamp(1.8rem, 3.2vw, 2.8rem) / 1.1 var(--lp-serif);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.lp-h3 {
+  font: 600 clamp(1.4rem, 2.2vw, 1.8rem) / 1.18 var(--lp-serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+/* Ruscha sahifada bosh sarlavha kichraygani uchun qolgan sarlavhalar ham keng ekranda shu nisbatda kichrayadi:
+   h1 sahifadagi eng katta yozuv bo'lib qoladi. Telefondagi eng kichik o'lchamlarga deyarli tegilmaydi */
+:lang(ru) .lp-h2 {
+  font-size: clamp(1.7rem, 2.6vw, 2.25rem);
+}
+:lang(ru) .lp-h3 {
+  font-size: clamp(1.3rem, 1.9vw, 1.55rem);
+}
+.lp-accent {
+  color: var(--lp-leaf);
+}
+.lp-head {
+  max-width: 46rem;
+}
+.lp-head .lp-h2 {
+  margin-top: 12px;
+}
+
+/* ---------- tugma va havola ---------- */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 26px;
+  border-radius: 14px;
+  background: var(--lp-gold);
+  color: var(--lp-ink);
+  font: 700 1.05rem/1.2 var(--lp-sans);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 16px 28px -18px rgba(120, 86, 4, 0.75);
+  transition: transform 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.lp-btn:hover {
+  transform: translateY(-2px);
+}
+.lp-btn:active {
+  transform: none;
+}
+/* Sarlavhadagi kichik tugma: oltin emas — ekranda bitta asosiy tugma qolsin */
+.lp-btn-ink {
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--lp-ink);
+  color: var(--lp-paper);
+  font-size: 0.92rem;
+  box-shadow: none;
+}
+.lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.lp-link span {
+  text-decoration: underline;
+  text-decoration-color: rgba(11, 61, 46, 0.3);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+.lp-link .lp-ico {
+  transition: transform 0.18s ease;
+}
+.lp-link:hover .lp-ico,
+.lp-btn:hover .lp-ico:last-child {
+  transform: translateX(4px);
+}
+
+/* ---------- sarlavha ---------- */
+.lp-skip {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  z-index: 30;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--lp-ink);
+  color: var(--lp-paper);
+  font-weight: 700;
+  transform: translateY(-120%);
+}
+.lp-skip:focus {
+  transform: translateY(12px);
+}
+.lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid rgba(227, 230, 219, 0.9);
+  background: rgba(245, 244, 238, 0.86);
+  -webkit-backdrop-filter: saturate(1.5) blur(14px);
+  backdrop-filter: saturate(1.5) blur(14px);
+}
+.lp-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--lp-header);
+}
+.lp-brand {
+  display: inline-flex;
+  flex: none; /* qator tor kelganda nom siqilib, navigatsiyaga yopishib qolmasin */
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font: 700 1.5rem/1 var(--lp-serif);
+  letter-spacing: -0.01em;
+}
+.lp-brand img {
+  width: 36px;
+  height: 36px;
+}
+.lp-nav {
+  display: none;
+  gap: 2px;
+  margin-left: 28px;
+}
+.lp-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--lp-ink-2);
+}
+.lp-nav a:hover {
+  color: var(--lp-ink);
+}
+.lp-header-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.lp-langs {
+  display: flex;
+  align-items: center;
+}
+.lp-langs a {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font: 700 0.84rem/1 var(--lp-sans);
+  letter-spacing: 0.06em;
+  color: var(--lp-ink-2);
+}
+.lp-langs a + a::before {
+  content: '·';
+  position: absolute;
+  left: -2px;
+  color: var(--lp-ink-2);
+}
+.lp-langs a[aria-current] {
+  color: var(--lp-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--lp-gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.lp-langs a:hover {
+  color: var(--lp-leaf);
+}
+
+/* ---------- 1. birinchi ekran ---------- */
+.lp-hero {
+  padding-top: 32px;
+  overflow: hidden; /* nur yon tomonga chiqib, eski Safari'da (overflow: clip yo'q) gorizontal surilish paydo qilmasin */
+}
+.lp-hero-grid {
+  display: grid;
+  gap: 36px;
+}
+.lp-hero-text {
+  container-type: inline-size;
+}
+.lp-h1 {
+  margin-top: 14px;
+}
+.lp-lead {
+  max-width: 33em;
+  margin-top: 20px;
+  font-size: 1.12rem;
+  line-height: 1.55;
+  color: var(--lp-ink-2);
+}
+.lp-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 28px;
+}
+.lp-caption {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  color: var(--lp-ink-2);
+}
+/* Telefonda matn va tugma to'liq ko'rinadi, telefon rasmining esa tepasi chiqib turadi: pasti asta-sekin yo'qoladi
+   (niqob telefonning o'zida: ustidan rang bosilsa, qirqilgan chetda ingichka chiziq qolardi). Ortig'ini .lp-hero qirqadi */
+.lp-hero-art {
+  --lp-art: clamp(280px, 44vh, 400px);
+  /* Nur rasm balandligiga ham bog'langan (0.42·H + 0.53·D ≤ H): planshet enida uning pastki qismi to'g'ri chiziq bo'lib qirqilib qolardi */
+  --lp-glow: min(620px, 130%, var(--lp-art) * 1.09);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  height: var(--lp-art);
+  padding-top: 20px;
+}
+.lp-glow {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: var(--lp-glow);
+  aspect-ratio: 1;
+  margin: calc(var(--lp-glow) / -2) 0 0 calc(var(--lp-glow) / -2);
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side at 64% 32%, rgba(246, 231, 184, 0.85), rgba(246, 231, 184, 0) 60%),
+    radial-gradient(closest-side, rgba(23, 112, 79, 0.42), rgba(23, 112, 79, 0.16) 56%, rgba(23, 112, 79, 0) 100%);
+}
+.lp-orb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(640px, 150%);
+  max-width: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Telefon: CSS bilan chizilgan ramka, ichida ilovaning haqiqiy skrinshoti */
+.lp-phone {
+  position: relative;
+  width: min(300px, 72vw);
+  padding: 10px;
+  border-radius: 44px;
+  background: #0a1512;
+  box-shadow: 0 40px 80px -30px rgba(11, 61, 46, 0.45);
+}
+.lp-phone img {
+  width: 100%;
+  aspect-ratio: 692 / 1498; /* rasm hali yuklanmagan bo'lsa ham joyi saqlanadi */
+  border-radius: 34px;
+  /* Fon ramka rangida: och fon qiyshaygan rasmning chetida oq chiziq bo'lib ko'rinib qolardi. Rasm yuklanmasa — o'chiq ekran va tavsif matni */
+  background: #0a1512;
+  color: var(--lp-mint);
+  font-size: 0.8rem;
+  object-fit: cover;
+}
+.lp-phone-tilt {
+  transform: rotate(-4deg);
+  -webkit-mask-image: linear-gradient(#000 calc(var(--lp-art) - 170px), transparent calc(var(--lp-art) - 40px));
+  mask-image: linear-gradient(#000 calc(var(--lp-art) - 170px), transparent calc(var(--lp-art) - 40px));
+}
+.lp-phone-sm {
+  width: min(248px, 64vw);
+  padding: 8px;
+}
+.lp-phone-sm img {
+  border-radius: 36px;
+}

@@ -15,20 +15,36 @@
         } catch (e) {}
       })();
     </script>
-    <meta name="description" content="Davo — huquqiy muammoingizga ovoz bilan yechim. O'zbekcha gapiring, Davo hisoblaydi, ariza yozadi va kerakli joyga yo'naltiradi." />
+    <!-- Bitta sahifa, ikki ko'rinish. Quyidagi skript (build vaqtida src/landing/mode.ts dan yig'iladi) sahifa chizilishidan oldin
+         html tegiga data-mode qo'yadi: Telegram ichida va /app, /admin, /shartlar manzillarida "app", brauzerda davoai.uz ochilganda "landing".
+         JavaScript o'chiq bo'lsa hech biri qo'yilmaydi va tanishtiruv sahifasi ko'rinadi (qidiruv tizimlari ham shuni o'qiydi). -->
+    <!--landing:mode-->
+    <style>
+      html[data-mode='app'] #landing { display: none; }
+      html[data-mode='landing'] #root { display: none; }
+      /* Ilova uslubi endi JS bilan birga keladi. Ungacha sahifa oq emas, ilovaning o'z fonida turadi; body rangi oldindan
+         qo'yiladi — aks holda uslub kelganda body'dagi 0.3s o'tish ishga tushib, matn rangi sekin almashardi.
+         Rang faqat body'ga beriladi, html'ga EMAS: html fonsiz bo'lsa body rangi butun oynaga yoyiladi, body'ning o'zi esa hech narsa
+         chizmaydi. html'ga fon berilsa body o'z rangini chizib, admin paneldagi orqa fon nurini (.aurora, z-index: -1) yopib qo'yadi.
+         Ranglar src/styles.css dagi cream va ink bilan bir xil; :where — ilova uslubi kelgach uning o'z qoidalari ustun turadi */
+      :where(html[data-mode='app']) body { background-color: #f5f4ee; color: #0b3d2e; }
+      :where(html[data-mode='app'][data-theme='dark']) body { background-color: #08120f; color: #e9f3ee; }
+    </style>
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta property="og:title" content="Davo — huquqiy muammoga davo" />
-    <meta property="og:description" content="O'zbekcha gapiring: Davo hisoblaydi, ariza yozadi va kerakli davlat xizmatiga yo'naltiradi." />
-    <meta property="og:image" content="/img/hero.webp" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet" />
-    <title>Davo — huquqiy muammoga davo</title>
+    <!-- Tanishtiruv sahifasining uslubi: kichik va sahifa chizilishini kutdiradi. Ilova uslubi (Tailwind) bu yerda yo'q — u ilova bo'lagi bilan keladi -->
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <!-- Sarlavha, tavsif, til nusxalari, ulashish kartasi va schema.org — har til uchun alohida (src/landing/template.ts: renderHead) -->
+    <!--landing:head-->
   </head>
   <body>
     <div id="root"></div>
+    <!-- Tanishtiruv sahifasi: build vaqtida tayyor HTML bo'lib qo'yiladi (src/landing/template.ts: renderLanding) -->
+    <div id="landing"><!--landing:body--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

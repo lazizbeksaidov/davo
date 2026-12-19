@@ -899,6 +899,10 @@
   "Ваши данные не продаются для рекламы. Третьим лицам они передаются только в случаях, названных в этом разделе (сервисы искусственного интеллекта, запрос адвокату и проверка адвоката по реестру), и в случаях, предусмотренных законом.",
   "Your data is not sold for advertising. It is given to third parties only in the cases named in this section (AI services, a request for a lawyer and checking a lawyer in the registry) and where the law requires it."
  ],
+ "Yana bir holat — tashrif statistikasi: saytning brauzerda ochiladigan tanishtiruv sahifasida u Yandex Metrika va Google Analytics yordamida yig'iladi (bu xizmatlar cookie qo'yadi va IP-manzil, qurilma hamda sahifadagi bosishlar haqidagi ma'lumotni oladi). Ilovaning o'zida — Telegram Mini App va /app manzilida — bu hisoblagichlar yuklanmaydi.": [
+  "Ещё один случай — статистика посещений: на ознакомительной странице сайта, которая открывается в браузере, её собирают Яндекс Метрика и Google Analytics (эти сервисы ставят cookie и получают IP-адрес, сведения об устройстве и о кликах на странице). В самом приложении — в Telegram Mini App и по адресу /app — эти счётчики не загружаются.",
+  "One more case is visit statistics: on the public page of the site, the one opened in a browser, they are collected with Yandex Metrika and Google Analytics (these services set cookies and receive the IP address and details of the device and of clicks on the page). Inside the app itself — the Telegram Mini App and /app — these counters are not loaded."
+ ],
  "Ma'lumotlarni to'ldiring": [
   "Заполните данные",
   "Fill in the details"

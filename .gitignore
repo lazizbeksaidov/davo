@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# worktree'da node_modules papka emas, havola (symlink): yuqoridagi qoida faqat papkaga mos keladi
+node_modules
 
 # Env & secrets
 .env

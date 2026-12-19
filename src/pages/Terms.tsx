@@ -11,9 +11,10 @@ export default function Terms() {
     <div className="grain tg-top min-h-dvh">
       <main className="mx-auto w-full max-w-2xl px-5 pt-4 pb-12">
         <a
-          href="/"
+          // To'g'ridan-to'g'ri ochilgan sahifadan (masalan, botdagi havola) ilovaga qaytiladi: "/" endi oddiy brauzerda tanishtiruv sahifasi
+          href="/app"
           onClick={(e) => {
-            // Ilovadan kelingan bo'lsa — orqaga: Telegram Mini App holati (to'liq ekran, kirish) saqlanadi
+            // Ilovadan (yoki tanishtiruv sahifasidan) kelingan bo'lsa — orqaga: Telegram Mini App holati (to'liq ekran, kirish) saqlanadi
             if (history.length > 1 && document.referrer.startsWith(location.origin)) {
               e.preventDefault();
               history.back();

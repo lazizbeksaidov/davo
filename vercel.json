@@ -1,6 +1,22 @@
 {
   "rewrites": [
     {
+      "source": "/ru",
+      "destination": "/ru/index.html"
+    },
+    {
+      "source": "/ru/",
+      "destination": "/ru/index.html"
+    },
+    {
+      "source": "/en",
+      "destination": "/en/index.html"
+    },
+    {
+      "source": "/en/",
+      "destination": "/en/index.html"
+    },
+    {
       "source": "/((?!api/|img/|assets/).*)",
       "destination": "/index.html"
     }
