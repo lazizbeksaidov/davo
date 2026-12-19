@@ -2,7 +2,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 export const BOT_USERNAME = 'mydavo_bot';
-export const APP_URL = process.env.APP_URL || 'https://davo-rho.vercel.app';
+// Asosiy manzil — o'z domenimiz. Vercel bergan eski manzil (davo-rho.vercel.app) ham ishlayveradi: ikkalasi bitta saytni ochadi.
+export const APP_URL = process.env.APP_URL || 'https://davoai.uz';
 
 // Telegram Mini App'ni qattiq keshlaydi: har deployda manzilga yangi ?v= qo'shiladi, shunda eski ko'rinish qolib ketmaydi.
 const buildId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_URL || 'dev';

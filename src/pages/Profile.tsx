@@ -10,7 +10,7 @@ import { useRole } from '../role';
 import { toggleTheme, useTheme } from '../theme';
 
 const PRICE = "29 000 so'm";
-const SITE = 'https://davo-rho.vercel.app';
+const SITE = 'https://davoai.uz';
 
 const TEXT: Record<Lang, { guest: string; login: string; plan: string; free: string; freeHint: string; pro: string; proHint: string; until: (date: string) => string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
   uz: {
