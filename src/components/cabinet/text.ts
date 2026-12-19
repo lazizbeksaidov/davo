@@ -18,6 +18,8 @@ export interface CabinetText {
     areaHint: string;
     region: string;
     regionAny: string;
+    /** Hudud tanlanganda select ostidagi qator */
+    regionHint: string;
     text: string;
     placeholder: string;
     privacy: string;
@@ -113,6 +115,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       areaHint: "Aniq bilmasangiz, tanlamasangiz ham bo'ladi.",
       region: 'Hudud',
       regionAny: "Farqi yo'q",
+      regionHint: "So'rov avval shu hududdagi advokatlarga boradi.",
       text: 'Muammoingiz',
       placeholder: "Masalan: ish beruvchi ikki oydan beri oylik bermayapti. Nima qilsam bo'ladi?",
       privacy: "Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang. Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi — advokat sizga Telegramda yozadi.",
@@ -221,6 +224,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       areaHint: 'Если не уверены, можно не выбирать.',
       region: 'Регион',
       regionAny: 'Не важно',
+      regionHint: 'Запрос сначала получат адвокаты этого региона.',
       text: 'Ваша проблема',
       placeholder: 'Например: работодатель два месяца не платит зарплату. Что можно сделать?',
       privacy: 'Ваше имя и адрес в Telegram увидит только адвокат, принявший запрос. Не пишите номера паспорта и ПИНФЛ. Номер телефона, @username, ссылка на Telegram и e-mail в тексте скрываются — адвокат напишет вам в Telegram.',
@@ -330,6 +334,7 @@ export const CABINET_TEXT: Record<Lang, CabinetText> = {
       areaHint: 'Not sure? You can leave it empty.',
       region: 'Region',
       regionAny: 'Any region',
+      regionHint: 'The request goes to lawyers in this region first.',
       text: 'Your problem',
       placeholder: 'For example: my employer has not paid my salary for two months. What can I do?',
       privacy: 'Your name and Telegram address are shown only to the lawyer who accepts the request. Do not write passport or PINFL numbers. A phone number, @username, Telegram link or e-mail address in the text is hidden — the lawyer will write to you on Telegram.',

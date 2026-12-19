@@ -1,12 +1,14 @@
-// Profil: hisob, tarif, til va ko'rinish, yordam. Matnlar uch tilda.
+// Profil: hisob, tarif, til va ko'rinish, hudud, yordam. Matnlar uch tilda.
 import { useState } from 'react';
-import { CalendarCheck, Check, ChevronRight, Crown, Languages, ScrollText, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Crown, Languages, MapPin, ScrollText, LogOut, Moon, Send, Share2, Sun, UserCog, UserRound, Zap } from 'lucide-react';
 import { BOT_USERNAME, requestLogin, useAccount } from '../account';
 import { initialOf } from '../components/cabinet/logic';
 import { ROLE_TEXT } from '../components/Onboarding';
+import { RegionPicker } from '../components/RegionPicker';
 import { LANGS, type Lang } from '../domain/lang';
 import { t } from '../i18n';
 import { LANG_LABEL, setLang, UI, useLang } from '../lang';
+import { useRegion } from '../region';
 import { useRole } from '../role';
 import { toggleTheme, useTheme } from '../theme';
 
@@ -15,8 +17,9 @@ export const PRICE = "29 000 so'm";
 const SITE = 'https://davoai.uz';
 
 // Tarif kartasidagi sonlar (2 va 15 daqiqa) serverdagi QUOTA dan: tests/miniapp.test.ts uch tilda solishtiradi.
-// freeList/proList — kartadagi qisqa qatorlar; proHint — bepul tarifdagi odamga PRO nima berishini aytadigan bitta gap
-export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: string; current: string; free: string; freeList: string[]; pro: string; proHint: string; proList: string[]; until: (date: string) => string; upgrade: string; general: string; theme: string; who: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
+// freeList/proList — kartadagi qisqa qatorlar; proHint — bepul tarifdagi odamga PRO nima berishini aytadigan bitta gap;
+// region/regionNone — «Hududim» qatori (hudud tanlash oynasini ochadi)
+export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: string; current: string; free: string; freeList: string[]; pro: string; proHint: string; proList: string[]; until: (date: string) => string; upgrade: string; general: string; theme: string; who: string; region: string; regionNone: string; help: string; how: string; terms: string; bot: string; botHint: string; share: string; shareText: string; copied: string; logout: string; foot: string }> = {
   uz: {
     guest: 'Mehmon',
     login: 'Telegram orqali kirish',
@@ -32,6 +35,8 @@ export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: st
     general: 'Umumiy',
     theme: 'Tungi rejim',
     who: 'Men',
+    region: 'Hududim',
+    regionNone: 'Tanlanmagan',
     help: 'Yordam',
     how: 'Davo qanday ishlaydi',
     terms: 'Foydalanish shartlari',
@@ -58,6 +63,8 @@ export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: st
     general: 'Общее',
     theme: 'Тёмная тема',
     who: 'Я',
+    region: 'Мой регион',
+    regionNone: 'Не выбран',
     help: 'Помощь',
     how: 'Как работает Davo',
     terms: 'Условия использования',
@@ -84,6 +91,8 @@ export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: st
     general: 'General',
     theme: 'Dark mode',
     who: 'I am',
+    region: 'My region',
+    regionNone: 'Not chosen',
     help: 'Help',
     how: 'How Davo works',
     terms: 'Terms of use',
@@ -109,8 +118,10 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
   const dark = useTheme() === 'dark';
   const lang = useLang();
   const role = useRole();
+  const region = useRegion();
   const T = PROFILE_TEXT[lang];
   const [copied, setCopied] = useState(false);
+  const [picking, setPicking] = useState(false);
   const ThemeIcon = dark ? Sun : Moon;
   const pro = !!account?.pro;
 
@@ -227,7 +238,20 @@ export function Profile({ onLogout, onIntro }: { onLogout(): void; onIntro(): vo
           <span className="ml-auto text-right leading-tight text-muted">{role ? ROLE_TEXT[lang][role].title : "—"}</span>
           <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
         </button>
+        {/* Hudud kirishda so'ralmaydi (advokat kerak bo'lganda so'raladi): bu yerda ko'rinadi va o'zgartiriladi.
+            Nomi yorliq ostida (bot qatoridagi kabi): «Ташкентская область» tor ekranda yorliq yonida sig'may, so'z o'rtasidan bo'linardi */}
+        <button type="button" aria-haspopup="dialog" onClick={() => setPicking(true)} className={row}>
+          <span className={badge}>
+            <MapPin size={20} aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block leading-tight">{T.region}</span>
+            <span className="block text-sm font-normal text-muted">{region ? t(region) : T.regionNone}</span>
+          </span>
+          <ChevronRight size={20} className="ml-auto shrink-0 text-muted" aria-hidden />
+        </button>
       </div>
+      <RegionPicker open={picking} onClose={() => setPicking(false)} />
 
       <h2 className={heading}>{T.help}</h2>
       <div className="card divide-y divide-sand px-4 font-semibold">

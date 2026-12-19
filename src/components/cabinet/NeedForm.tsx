@@ -4,12 +4,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Hourglass, Info, LoaderCircle, MessageSquareText, Send, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { BOT_USERNAME, requestLogin, useAccount } from '../../account';
+import { BOT_USERNAME, refreshAccount, requestLogin, useAccount } from '../../account';
 import { LAW_AREAS, LAW_REGIONS } from '../../domain/lawyers';
 import { t } from '../../i18n';
 import { useLang } from '../../lang';
+import { getRegion, setRegion as saveRegion, useRegion } from '../../region';
 import { sendNeed } from './api';
-import { clearsDraft, LEAD_BATCH, NEED_TEXT_MAX, needReady, parseDraft, type NeedDraft, type NeedOutcome } from './logic';
+import { clearsDraft, formRegion, keepsRegion, LEAD_BATCH, NEED_TEXT_MAX, needReady, parseDraft, type NeedDraft, type NeedOutcome } from './logic';
 import { CABINET_TEXT } from './text';
 
 // Qoralama shu oyna yopilguncha saqlanadi: kirish oynasi ochilsa yoki bo'lim almashsa ham yozilgan matn yo'qolmaydi
@@ -23,13 +24,15 @@ const readDraft = (): NeedDraft => {
 };
 const writeDraft = (d: NeedDraft) => {
   try {
-    if (d.area === undefined && !d.region && !d.text) sessionStorage.removeItem(DRAFT_KEY);
+    if (d.area === undefined && d.region === undefined && !d.text) sessionStorage.removeItem(DRAFT_KEY);
     else sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
   } catch {
     /* saqlab bo'lmasa — qoralama faqat shu sahifada turadi */
   }
 };
 /** Blokning boshi ko'rinmay qolgan bo'lsa, sahifa uning boshiga suriladi (ko'rinib turgan bo'lsa sahifa qimirlamaydi) */
+/** Kirgandan keyin hisob javobi shuncha kutiladi: tarmoq sekin bo'lsa so'rov «Yuborilmoqda»da osilib qolmaydi */
+const ACCOUNT_WAIT_MS = 5000;
 const reveal = (el: HTMLElement | null, calm: boolean) => {
   if (!el) return;
   const top = el.getBoundingClientRect().top;
@@ -47,7 +50,9 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
   const [saved] = useState(readDraft);
   // undefined — foydalanuvchi yo'nalishga tegmagan: sahifadagi filtr bo'yicha; null — ataylab tanlanmagan
   const [pick, setPick] = useState<string | null | undefined>(saved.area);
-  const [region, setRegion] = useState(saved.region ?? '');
+  // Hudud ham shunday: undefined — odam tegmagan, formada saqlangan hududi turadi (u o'zgarsa forma ham ergashadi); null — ataylab «Farqi yo'q»
+  const home = useRegion();
+  const [regionPick, setRegionPick] = useState<string | null | undefined>(saved.region);
   const [text, setText] = useState(saved.text ?? '');
   const [phase, setPhase] = useState<'idle' | 'login' | 'sending' | 'done'>('idle');
   const [result, setResult] = useState<Sent | null>(null);
@@ -65,6 +70,8 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
   const waiting = useRef<string | null | undefined>(undefined);
 
   const area = pick === undefined ? (filter ?? null) : pick;
+  const region = formRegion(regionPick, home);
+  // Hudud kaliti doim boradi (null — «Farqi yo'q»): aks holda server hisobdagi hududni qo'yib yuborardi
   const draft: NeedDraft = { area, region, text };
 
   useEffect(() => {
@@ -73,7 +80,7 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
       alive.current = false;
     };
   }, []);
-  useEffect(() => writeDraft({ area: pick, region, text }), [pick, region, text]);
+  useEffect(() => writeDraft({ area: pick, region: regionPick, text }), [pick, regionPick, text]);
 
   const askLogin = (stale: string | null) => {
     waiting.current = stale;
@@ -86,7 +93,9 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     sending.current = true;
     setPhase('sending');
     setProblem(null);
-    const out = await sendNeed(s, draft, lang);
+    // Hudud yuborish paytida o'qiladi, chizish paytidagi qoralamadan emas: kirgandan keyin hisobdagi hudud (botda tanlangan) shu orada kelgan bo'lishi mumkin
+    const sent: NeedDraft = { ...draft, region: formRegion(regionPick, getRegion()) };
+    const out = await sendNeed(s, sent, lang);
     sending.current = false;
     if (!alive.current) return;
     if (out.kind === 'auth') return askLogin(s); // sessiya eskirgan: qayta kirilgach so'rov o'zi ketadi
@@ -98,18 +107,29 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     setPhase('done');
     // Ochiq so'rov bor — yangisi yuborilmadi: yozilgan matn o'chirilmaydi, foydalanuvchi unga qaytishi mumkin
     if (!clearsDraft(out)) return;
+    // Hududi saqlanmagan odam so'rovda hudud tanlagan bo'lsa — endi bu uning hududi (ro'yxat ham shunga qarab tartiblanadi).
+    // Saqlangan hududni bitta so'rov uchun tanlangan boshqa hudud almashtirmaydi
+    if (keepsRegion(sent.region, getRegion())) saveRegion(sent.region);
     setPick(undefined);
-    setRegion('');
+    setRegionPick(undefined);
     setText('');
   };
   const sendLatest = useRef(send);
   sendLatest.current = send;
 
-  // Kirish tugagach (yangi sessiya paydo bo'lgach) so'rov o'zi yuboriladi: tugmani ikkinchi marta bosish shart emas
+  // Kirish tugagach (yangi sessiya paydo bo'lgach) so'rov o'zi yuboriladi: tugmani ikkinchi marta bosish shart emas.
+  // Kirish hisobni saqlab, `me` ni faqat boshlab qo'yadi — hisobdagi hudud hali qurilmaga kelmagan bo'lishi mumkin. U kelmasdan yuborilsa,
+  // «Farqi yo'q» (null) ketib so'rov hisobdagi hududni chetlab o'tardi, bir martalik boshqa hudud esa saqlangan hudud o'rniga yozilib qolardi
   useEffect(() => {
     if (waiting.current === undefined || !session || session === waiting.current) return;
     waiting.current = undefined;
-    void sendLatest.current(session);
+    // Kutish paytida tugma yana bosilsa ikkinchi so'rov ketmasin
+    sending.current = true;
+    setPhase('sending');
+    void Promise.race([refreshAccount(), new Promise((done) => setTimeout(done, ACCOUNT_WAIT_MS))]).then(() => {
+      sending.current = false;
+      if (alive.current) void sendLatest.current(session);
+    });
   }, [session]);
 
   const submit = (e: FormEvent) => {
@@ -260,19 +280,27 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
             <p className="mt-2 text-[0.85rem] leading-snug text-muted">{T.need.areaHint}</p>
           </div>
 
-          <label className="block">
-            <span className={label}>
-              {T.need.region} <span className={hint}>{T.need.optional}</span>
-            </span>
-            <select className="field" value={region} onChange={(e) => setRegion(e.target.value)}>
-              <option value="">{T.need.regionAny}</option>
-              {LAW_REGIONS.map((r) => (
-                <option key={r} value={r}>
-                  {t(r)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div>
+            <label className="block">
+              <span className={label}>
+                {T.need.region} <span className={hint}>{T.need.optional}</span>
+              </span>
+              {/* Bo'sh qiymat — «Farqi yo'q» (null): ataylab tanlangan, keyin forma qayta ochilganda saqlangan hudud uning o'rniga qo'yilmaydi */}
+              <select className="field" value={region ?? ''} aria-describedby={region ? 'need-region-hint' : undefined} onChange={(e) => setRegionPick(e.target.value || null)}>
+                <option value="">{T.need.regionAny}</option>
+                {LAW_REGIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {t(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {region && (
+              <p id="need-region-hint" className="mt-2 text-[0.85rem] leading-snug text-muted">
+                {T.need.regionHint}
+              </p>
+            )}
+          </div>
 
           <div>
             <label htmlFor="need-text" className={label}>

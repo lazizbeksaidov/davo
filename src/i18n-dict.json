@@ -1874,5 +1874,9 @@
  "Qaytarish muddati hali kelmagan — da'vo muddatidan oldin bo'ladi": [
   "Срок возврата ещё не наступил — иск будет подан преждевременно",
   "The repayment date has not come yet — the claim would be premature"
+ ],
+ "Hududingizni tanlasangiz, u hisobingizda saqlanadi va advokatlarni tanlashda ishlatiladi; so'rovingizni olgan advokatlar uni so'rov bilan birga ko'radi.": [
+  "Если вы выбираете свой регион, он сохраняется в вашем аккаунте и учитывается при подборе адвокатов; адвокаты, получившие ваш запрос, видят регион вместе с ним.",
+  "If you choose your region, it is stored on your account and used to match you with lawyers; lawyers who receive your request also see your region."
  ]
 }

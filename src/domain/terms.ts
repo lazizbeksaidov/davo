@@ -65,6 +65,8 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       "Anonim statistika: tashriflar va qaysi vosita ochilgani. Bunda savol matni yozilmaydi.",
       "Saytdagi savollaringiz matni saqlanmaydi. Telegram botdagi suhbat javob berish uchun vaqtincha saqlanadi va bir sutkadan keyin o'chiriladi.",
       "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.",
+      // Hudud: src/region.ts (ilova) va src/server/bot-lead-region.ts (bot) — hisobdagi `region` maydoni; so'rov bilan advokatga boradi (leads.ts)
+      "Hududingizni tanlasangiz, u hisobingizda saqlanadi va advokatlarni tanlashda ishlatiladi; so'rovingizni olgan advokatlar uni so'rov bilan birga ko'radi.",
       "Yuklangan hujjatlar va ovoz yozuvlari Davo serverida saqlanmaydi.",
       "To'lov cheki rasmi tekshirish uchun Davo adminlariga yuboriladi.",
     ],

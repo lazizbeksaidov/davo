@@ -2,7 +2,7 @@
 // Server javobi shu yerda tekshirib olinadi: maydon yetishmasa sahifa buzilmaydi, mijoz kontakti esa faqat
 // advokat o'zi qabul qilgan so'rovda qoladi (server adashib yuborsa ham boshqa holatda ko'rsatilmaydi).
 import type { Lang } from '../../domain/lang';
-import { LAW_AREAS, LAW_REGIONS, type LawyerCard } from '../../domain/lawyers';
+import { LAW_AREAS, LAW_REGIONS, regionKey, type LawyerCard } from '../../domain/lawyers';
 import { maskPII } from '../../domain/pii';
 import type { Cabinet, CabinetLead } from '../../server/leads';
 import type { CabinetText } from './text';
@@ -35,6 +35,22 @@ export const viewOf = (approved: boolean, choice: LawyersView | null): LawyersVi
 const AREA_TINT: Record<string, string> = { oila: 'tint-oila', mehnat: 'tint-mehnat', fuqarolik: 'tint-qarz', uy: 'tint-uy', jinoyat: 'tint-sud', biznes: 'tint-istemolchi' };
 /** Yo'nalishning rangi (styles.css dagi tint-* sinfi); noma'lum yo'nalishga umumiy rang */
 export const tintOf = (area: string | null | undefined): string => (area && Object.hasOwn(AREA_TINT, area) ? AREA_TINT[area] : 'tint-sud');
+
+/**
+ * Ro'yxatni fuqaroning hududi bo'yicha ikkiga ajratadi: shu hududdagilar va qolganlar. Ikkala qismda ham server bergan tartib saqlanadi
+ * (avval reyestr bo'yicha tasdiqlanganlar). Hudud tanlanmagan bo'lsa — null: ro'yxat avvalgidek bitta bo'lib ko'rsatiladi
+ */
+export function splitByRegion<T extends { region: string }>(list: readonly T[], region: string | null | undefined): { near: T[]; far: T[] } | null {
+  const home = regionKey(region);
+  if (!home) return null;
+  return { near: list.filter((l) => l.region === home), far: list.filter((l) => l.region !== home) };
+}
+
+/** Shu hududdagilar oldinda, qolganlari ortidan — har qismda server tartibi o'zgarmaydi (suhbatdagi «Advokatga ulanish» oynasi) */
+export function regionFirst<T extends { region: string }>(list: readonly T[], region: string | null | undefined): T[] {
+  const split = splitByRegion(list, region);
+  return split ? [...split.near, ...split.far] : [...list];
+}
 
 /** Ismning bosh harfi (avatar uchun). Emoji yoki boshqa ikki bo'lakli belgi yarmidan kesilmaydi */
 export const initialOf = (name: string): string => ([...name.trim()][0] ?? '').toUpperCase();
@@ -81,7 +97,8 @@ export function asDirectory(status: number, body: unknown): LawyerCard[] | null 
 export interface NeedDraft {
   /** LAW_AREAS kaliti; null — ataylab tanlanmagan; undefined — foydalanuvchi tegmagan (sahifadagi filtr bo'yicha) */
   area?: string | null;
-  region?: string;
+  /** LAW_REGIONS dan biri; null — ataylab «Farqi yo'q»; undefined — tegilmagan (formada saqlangan hudud ko'rinadi) */
+  region?: string | null;
   text?: string;
 }
 
@@ -89,7 +106,8 @@ export interface NeedBody {
   action: 'need';
   lang: Lang;
   area?: string;
-  region?: string;
+  /** null — «Farqi yo'q»: server hisobdagi hududni ham ishlatmaydi. Kalit umuman bo'lmasa — server hisobdagi hududni oladi */
+  region?: string | null;
   text?: string;
 }
 
@@ -109,11 +127,14 @@ export function cleanText(raw: string): string {
   return text.slice(0, NEED_TEXT_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }
 
-/** POST /api/lawyers tanasi: noma'lum yo'nalish va hudud tashlanadi, bo'sh maydonlar yuborilmaydi */
+/**
+ * POST /api/lawyers tanasi: noma'lum yo'nalish va hudud tashlanadi, bo'sh maydonlar yuborilmaydi. Hudud null bo'lsa kalit null bilan
+ * boradi — odam ataylab «Farqi yo'q»ni tanlagan, server hisobdagi hududni ham qo'ymasligi kerak (forma shuning uchun kalitni doim yuboradi)
+ */
 export function needBody(draft: NeedDraft, lang: Lang): NeedBody {
   const body: NeedBody = { action: 'need', lang };
   if (knownArea(draft.area)) body.area = draft.area;
-  if (knownRegion(draft.region)) body.region = draft.region;
+  if (knownRegion(draft.region) || draft.region === null) body.region = draft.region;
   const text = cleanText(draft.text ?? '');
   if (text) body.text = text;
   return body;
@@ -121,6 +142,15 @@ export function needBody(draft: NeedDraft, lang: Lang): NeedBody {
 
 /** Yuborishga arziydimi: yo'nalish ham, matn ham bo'lmasa advokat so'rov nima haqida ekanini bilmaydi */
 export const needReady = (draft: NeedDraft): boolean => knownArea(draft.area) || cleanText(draft.text ?? '').length > 0;
+
+/** Formadagi hudud: odam tanlamagan bo'lsa (undefined) — saqlangan hududi; «Farqi yo'q» — null. Natija doim aniq: forma kalitni doim yuboradi */
+export const formRegion = (pick: string | null | undefined, saved: string | null): string | null => regionKey(pick === undefined ? saved : pick);
+
+/**
+ * So'rov qabul qilingach, undagi hudud fuqaroning «o'z hududi» bo'lib saqlanadimi: faqat saqlangan hududi hali yo'q bo'lsa.
+ * Bitta so'rov uchun boshqa hudud tanlansa (masalan, qarindoshi uchun), saqlangani almashmaydi
+ */
+export const keepsRegion = (sent: string | null | undefined, saved: string | null): sent is string => !regionKey(saved) && regionKey(sent) !== null;
 
 /** Brauzerda saqlangan qoralama (kirish oynasi ochilganda yoki bo'lim almashganda yozilgan matn yo'qolmasin). Buzilgan yozuv — bo'sh qoralama */
 export function parseDraft(raw: string | null | undefined): NeedDraft {
@@ -133,7 +163,8 @@ export function parseDraft(raw: string | null | undefined): NeedDraft {
   const o = obj(v);
   const out: NeedDraft = {};
   if (o.area === null || knownArea(o.area)) out.area = o.area;
-  if (knownRegion(o.region)) out.region = o.region;
+  // null — odam ataylab «Farqi yo'q»ni tanlagan: forma qayta ochilganda saqlangan hudud uning o'rniga qo'yilmaydi
+  if (o.region === null || knownRegion(o.region)) out.region = o.region;
   if (typeof o.text === 'string' && o.text) out.text = o.text.slice(0, NEED_TEXT_MAX);
   return out;
 }

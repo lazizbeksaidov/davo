@@ -666,3 +666,18 @@ describe('/api/auth: advokat holati', () => {
     expect(await me(1)).toMatchObject({ status: 200, body: { admin: false, lawyer: null } });
   });
 });
+
+describe('/api/auth me: hisob o\'qilmasa hudud maydoni yuborilmaydi', () => {
+  it("baza xato bersa javobda region kaliti yo'q (ilova qurilmadagi tanlovni o'zgartirmaydi); hisob yo'q bo'lsa — null", async () => {
+    const id = 7300;
+    const orig = h.db.doc.bind(h.db);
+    h.db.doc = ((p: string) => (p === `accounts/${id}` ? { ...orig(p), get: () => Promise.reject(Object.assign(new Error('14 UNAVAILABLE'), { code: 14 })) } : orig(p))) as typeof h.db.doc;
+    try {
+      const body = (await me(id)).body;
+      expect(Object.hasOwn(body, 'region')).toBe(false);
+    } finally {
+      h.db.doc = orig;
+    }
+    expect((await me(id)).body.region).toBeNull();
+  });
+});

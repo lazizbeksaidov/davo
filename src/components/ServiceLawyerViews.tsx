@@ -8,8 +8,10 @@ import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
 import { api, track } from '../analytics';
 import { copyText } from '../clipboard';
-import { initialsOf } from './cabinet/logic';
+import { useRegion } from '../region';
+import { initialsOf, regionFirst } from './cabinet/logic';
 import { CABINET_TEXT } from './cabinet/text';
+import { RegionLine } from './RegionPicker';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -56,9 +58,11 @@ export function LawyerView({ ws }: { ws: Workspace }) {
       alive = false;
     };
   }, []);
-  // Yordamchi aytgan soha ro'yxatdagi yo'nalishga to'g'ri kelsa — faqat o'sha yo'nalish; aks holda ("boshqa") barcha advokatlar
+  // Yordamchi aytgan soha ro'yxatdagi yo'nalishga to'g'ri kelsa — faqat o'sha yo'nalish; aks holda ("boshqa") barcha advokatlar.
+  // Hudud tanlangan bo'lsa shu hududdagilar oldinda (har qismda server tartibi saqlanadi), keyin qolganlari
+  const region = useRegion();
   const want = lawyerAreaOf(ws.id);
-  const matched = (want ? lawyers.filter((l) => l.area === want) : lawyers).slice(0, 4);
+  const matched = regionFirst(want ? lawyers.filter((l) => l.area === want) : lawyers, region).slice(0, 4);
   return (
     <div className="grid gap-5">
       <div className="rounded-3xl bg-deep p-6 text-white">
@@ -76,6 +80,8 @@ export function LawyerView({ ws }: { ws: Workspace }) {
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? t('Nusxalandi') : t('Nusxalash')}
         </button>
       </div>
+      {/* Hudud shu yerda ham tanlanadi yoki o'zgartiriladi. Kirilgan bo'lsa u hisobga yoziladi: pastdagi «so'rov qoldirish» botni ochadi, bot esa hisobdagi hududni oladi */}
+      <RegionLine />
       {matched.length > 0 ? (
         <div className="grid gap-2.5">
           <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{want ? t('Shu yo‘nalishdagi advokatlar') : t("Ro'yxatdagi advokatlar")}</p>

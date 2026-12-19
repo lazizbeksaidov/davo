@@ -2,6 +2,7 @@
 import { setupMiniApp } from './miniapp';
 import { useSyncExternalStore } from 'react';
 import { api, uid } from './analytics';
+import { regionWatch } from './region';
 
 export const BOT_USERNAME = 'mydavo_bot';
 
@@ -285,6 +286,8 @@ export function loginFromMiniApp(opts: { switchAccount?: boolean } = {}): Promis
 export async function refreshAccount(): Promise<void> {
   const asked = read();
   if (!asked) return;
+  // Hudud so'rov ketishidan oldin belgilanadi: javob kelguncha shu qurilmada tanlansa, eskirgan javob uni bosib ketmaydi (region.ts)
+  const region = regionWatch();
   try {
     const res = await api('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'me', session: asked.session }) });
     const j = res.ok ? await res.json() : null;
@@ -295,6 +298,8 @@ export async function refreshAccount(): Promise<void> {
     if (!j) return;
     const lawyer = asLawyerState(j.lawyer);
     if (j.pro !== acc.pro || j.proUntil !== acc.proUntil || !!j.admin !== !!acc.admin || lawyer !== acc.lawyer) write({ ...acc, pro: !!j.pro, proUntil: j.proUntil ?? null, admin: !!j.admin, lawyer });
+    // Hudud hisobdagi bilan moslanadi (kirgandan keyin ham shu yo'l: kirish o'zi refreshAccount ni chaqiradi)
+    if (typeof j === 'object') region(j, acc.id);
   } catch {
     /* tarmoq xatosi — keyingi safar */
   }

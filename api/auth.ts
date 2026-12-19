@@ -63,10 +63,14 @@ export async function POST(req: Request) {
     if (!tgId) return Response.json({ error: 'session' }, { status: 401 });
     if (await limited(tgId, ME_LIMIT)) return tooMany();
     // Uchala o'qish birga ketadi: ilova har ochilganda shu so'rovni kutadi
-    const [acc, admins, lawyer] = await Promise.all([getAccount(tgId).catch(() => undefined), adminIds().catch(() => [] as number[]), lawyerOf(tgId)]);
+    let readFailed = false;
+    const [acc, admins, lawyer] = await Promise.all([getAccount(tgId).catch(() => ((readFailed = true), undefined)), adminIds().catch(() => [] as number[]), lawyerOf(tgId)]);
     // admin: sinovdagi vositalar (AI ariza, stenogramma) faqat adminlarga ochiq; ular PRO imkoniyatlarini ham ko'radi
     const admin = admins.includes(tgId);
-    return Response.json({ pro: isPro(acc) || admin, proUntil: isPro(acc) ? acc!.proUntil : null, admin, lawyer, region: regionKey(acc?.region) }, { headers: { 'Cache-Control': 'no-store' } });
+    // Hisob o'qilmagan bo'lsa (baza javob bermadi) hudud maydoni umuman yuborilmaydi: ilova buni «hudud yo'q» deb olib,
+    // qurilmadagi tanlovni bazaga qayta yozmasin yoki ko'rsatmay qo'ymasin — maydon yo'q bo'lsa ilova hech narsani o'zgartirmaydi
+    const region = readFailed ? {} : { region: regionKey(acc?.region) };
+    return Response.json({ pro: isPro(acc) || admin, proUntil: isPro(acc) ? acc!.proUntil : null, admin, lawyer, ...region }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body.action === 'region') {
     // Fuqaro hududini tanladi (yoki tanlovni olib tashladi): advokat so'rovi avval shu hududdagi advokatlarga boradi
