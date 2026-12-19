@@ -9,7 +9,7 @@ import { adminIds } from './billing.js';
 import { budget, voiceByteLimit } from './bot-chat.js';
 import { langRow } from './bot-lang.js';
 import { cabinetKeyboard } from './bot-lawyers.js';
-import { areaKey, changeState, live, peekState, readState, saveDraft, takeDraft, takeStored, type LeadDraft, type Stored } from './bot-lead-draft.js';
+import { areaKey, changeState, live, peekState, readState, saveDraft, soon, takeDraft, takeStored, type LeadDraft, type Stored } from './bot-lead-draft.js';
 import { REGION_CB, REGION_T, regionAskKeyboard, regionListKeyboard, regionName, regionStep, regionTap, type RegionTap } from './bot-lead-region.js';
 import { LEAD_CB_RE, acceptLead, resendLead, submitLead } from './lead-flow.js';
 import { LEAD_BATCH, LEAD_TAKE_DAILY, openLeadOf, type NewLead, type TakeResult } from './leads.js';
@@ -215,7 +215,8 @@ async function sendLead(chatId: number, who: LeadFrom, lang: Lang, area: string 
 async function ask(chatId: number, who: LeadFrom, lang: Lang, area: string | null, again = false, prev: LeadDraft | null = null): Promise<void> {
   const t = T[lang];
   // Ochiq so'rov va hisobdagi hudud birga o'qiladi: hudud qadami javobni kechiktirmaydi
-  const [open, state] = await Promise.all([attempt('open check', () => openLeadOf(who.tgId)), readState(who.tgId)]);
+  // Ochiq so'rov tekshiruvi ham qisqa kutiladi: baza osilib qolsa tekshirib bo'lmagandek davom etiladi
+  const [open, state] = await Promise.all([attempt('open check', () => soon(openLeadOf(who.tgId))), readState(who.tgId)]);
   // Ochiq so'rovi bor odamdan tavsif so'ralmaydi: yangi so'rov baribir yaratilmas, yozgani esa hech kimga bormay yo'qolar edi.
   // Tekshirib bo'lmasa so'rayveramiz — so'rov yaratilayotganda bu qoida yana tekshiriladi.
   if (open) {
@@ -229,8 +230,11 @@ async function ask(chatId: number, who: LeadFrom, lang: Lang, area: string | nul
   // bo'lmasa, savol har so'rovda qaytadan chiqaverardi. Til almashganda — oldin turgan qadam: o'tkazib yuborilgan savol qaytmaydi
   const pick = !!state && !region && (!prev || prev.pick === true);
   const draft: LeadDraft = { area, at: Date.now(), ...(pick ? { pick: true as const } : {}) };
-  // Holatni eslab qolib bo'lmasa keyingi xabarni tavsif deb taniy olmaymiz: so'rov yo'qolmasligi uchun tavsifsiz darhol yuboriladi
-  if (!(await saveDraft(who.tgId, draft)) && !again) return void (await sendLead(chatId, who, lang, area, region, ''));
+  // Holatni eslab qolib bo'lmasa keyingi xabarni tavsif deb taniy olmaymiz: baza ulanmagan bo'lsa so'rov yo'qolmasligi uchun tavsifsiz darhol
+  // yuboriladi. Baza bor, lekin javob bermayapti (kvota tugagan) — so'rovni yaratish ham osilib qolardi: halol «hozir yuborib bo'lmadi»
+  const saved = await saveDraft(who.tgId, draft);
+  if (saved === null && !again) return void (await say(chatId, t.failed, { reply_markup: { inline_keyboard: [[{ text: t.retry, callback_data: area ? `need:${area}` : 'need' }]] } }));
+  if (!saved && !again) return void (await sendLead(chatId, who, lang, area, region, ''));
   if (pick) return void (await say(chatId, `${heading(lang, area)}\n\n${REGION_T[lang].ask}`, { reply_markup: regionAskKeyboard(lang) }));
   await say(chatId, promptText(lang, area, region), { reply_markup: promptKeyboard(lang, area, !!region) });
 }

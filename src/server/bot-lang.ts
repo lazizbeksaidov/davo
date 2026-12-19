@@ -55,14 +55,23 @@ export async function langFor(id: number): Promise<Lang> {
   return (await storedPick(id)) ?? botLang(id);
 }
 
-/** Foydalanuvchi tilni tanladi: darhol kuchga kiradi va hisobga yoziladi. `lang` ham birga yangilanadi — eski maydon tanlovga zid bo'lib qolmasin */
+/**
+ * Foydalanuvchi tilni tanladi: darhol kuchga kiradi va hisobga yoziladi. `lang` ham birga yangilanadi — eski maydon tanlovga zid bo'lib qolmasin.
+ * Yozuv READ_MS dan ortiq kutilmaydi: baza osilib qolsa ham salomlashuv yangi tilda darhol chiqadi (til shu server xotirasida turibdi)
+ */
 export async function pickLang(id: number, lang: Lang): Promise<void> {
   current.set(id, lang);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const d = await getDb();
-    if (d) await d.doc(`accounts/${id}`).set({ langPick: lang, lang }, { merge: true });
+    if (!d || !dbHealthy()) return;
+    const write = d.doc(`accounts/${id}`).set({ langPick: lang, lang }, { merge: true });
+    write.catch((e) => console.error('bot lang save', String(e).slice(0, 120)));
+    await Promise.race([write.catch(() => {}), new Promise<void>((resolve) => (timer = setTimeout(resolve, READ_MS)))]);
   } catch (e) {
     console.error('bot lang save', String(e).slice(0, 120));
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -10,7 +10,7 @@ const READ_MS = 1_500;
 /** Hudud tugmasining o'qish va yozuvi shuncha kutiladi (store.ts dagi hisob yozuvlari muddati bilan bir xil) */
 const WRITE_MS = 3_000;
 /** `p` ni ko'pi bilan `ms` kutadi; ulgurmasa yoki xato bersa — null (kechikkan xato «ushlanmagan» bo'lib chiqmaydi) */
-function soon<R>(p: Promise<R>, ms = READ_MS): Promise<R | null> {
+export function soon<R>(p: Promise<R>, ms = READ_MS): Promise<R | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), ms);
     p.then(resolve, (e) => (console.error('lead draft', String(e).slice(0, 160)), resolve(null))).finally(() => clearTimeout(timer));
@@ -56,22 +56,31 @@ const draftDoc = (draft: LeadDraft) => ({ area: draft.area, at: draft.at, pick: 
 /** Muddati o'tmagan holat; `ttl` cheksiz bo'lsa — saqlangan har qanday holat */
 export const live = (draft: LeadDraft | null, ttl = DRAFT_TTL_MS): LeadDraft | null => (draft && Date.now() - draft.at < ttl ? draft : null);
 
-/** Tavsif kutilayotganini hisob hujjatiga yozadi. false — eslab qolib bo'lmadi (baza ulanmagan yoki javob bermadi). */
-export async function saveDraft(tgId: number, draft: LeadDraft): Promise<boolean> {
+/**
+ * Tavsif kutilayotganini hisob hujjatiga yozadi. true — saqlandi; false — eslab qolib bo'lmadi (baza ulanmagan yoki yozuvni rad etdi);
+ * null — baza WRITE_MS ichida javob bermadi: bepul kvota tugaganda yozuv daqiqalab osilib qoladi, odam esa javobsiz qolardi.
+ */
+export async function saveDraft(tgId: number, draft: LeadDraft): Promise<boolean | null> {
   const saved = await attempt('draft save', async () => {
     const d = await getDb();
     if (!d) return false;
-    await d.doc(`accounts/${tgId}`).set({ leadDraft: draftDoc(draft) }, { merge: true });
-    return true;
+    const write = d.doc(`accounts/${tgId}`).set({ leadDraft: draftDoc(draft) }, { merge: true }).then(
+      () => true,
+      (e) => (console.error('lead draft save', String(e).slice(0, 160)), false),
+    );
+    return soon(write, WRITE_MS);
   });
-  return saved ?? false;
+  return saved === undefined ? false : saved;
 }
 
 /** Holatni o'chirmasdan o'qiydi. Muddati o'tgani ham qaytadi: yo'nalishi hali kerak bo'lishi mumkin (muddatni `live` tekshiradi). */
 export async function peekState(tgId: number): Promise<Stored | null> {
+  // Bu o'qish har bir ovozli xabar oldida turadi: baza hozirgina javob bermagan bo'lsa o'qilmaydi, osilib qolsa READ_MS dan ortiq kutilmaydi
+  // (ovoz oddiy savol bo'lib Davoga o'tadi)
+  if (!dbHealthy()) return null;
   const snap = await attempt('draft read', async () => {
     const d = await getDb();
-    return d ? d.doc(`accounts/${tgId}`).get() : null;
+    return d ? soon(d.doc(`accounts/${tgId}`).get()) : null;
   });
   return snap ? stored(snap) : null;
 }

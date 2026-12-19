@@ -1,12 +1,15 @@
 // Obuna to'lovlari: foydalanuvchi kartaga o'tkazadi → chek rasmini botga yuboradi → admin tasdiqlaydi → obuna yoqiladi.
 // Bu yerda faqat ma'lumotlar bilan ishlash (Firestore) va sof hisob-kitob; Telegram bilan muloqot bot.ts da.
 import { createHash, randomBytes } from 'node:crypto';
+import type { Lang } from '../domain/lang.js';
 import { getDb, toshkentDay } from './store.js';
 
 export const SUB_PRICE = Number(process.env.SUB_PRICE || 29_000);
 export const SUB_DAYS = 30;
 const DAY_MS = 86_400_000;
-const AWAIT_MS = 48 * 3_600_000; // "Obuna" bosilgandan keyin chek shuncha vaqt ichida qabul qilinadi
+// "Obuna" bosilgandan keyin chek shuncha vaqt kutiladi. Odam pulni bir-ikki kundan keyin o'tkazishi mumkin: 48 soatdan keyin yuborilgan chek
+// shartnoma deb tahlil qilinib, adminlarga yetmay qolardi. Shu muddatda kelgan har bir fayl haqida «chekmi yoki hujjatmi» deb so'raladi
+const AWAIT_MS = 7 * DAY_MS;
 
 export type PaymentStatus = 'pending' | 'approved' | 'rejected';
 export interface Payment {
@@ -43,7 +46,9 @@ export const formatDate = (ms: number) => {
   const [y, m, d] = toshkentDay(ms).split('-');
   return `${d}.${m}.${y}`;
 };
-export const formatSum = (n: number) => `${Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0\u202f,]/g, ' ')} so'm`;
+/** Pul birligi odam tilida (ilovadagidek): adminlarga boradigan xabarlar o'zbekcha qoladi */
+const CURRENCY: Record<Lang, string> = { uz: "so'm", ru: 'сум', en: 'UZS' };
+export const formatSum = (n: number, lang: Lang = 'uz') => `${Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0\u202f,]/g, ' ')} ${CURRENCY[lang]}`;
 
 // ---------- Firestore ----------
 
@@ -51,18 +56,69 @@ export interface PendingFile {
   fileId: string;
   uniqueId: string;
   isPhoto: boolean;
+  /** Tugma bosilib, fayl chek yoki hujjat sifatida ishlangan: ikkinchi bosish (ikki marta tez bosish) jim o'tadi */
+  taken?: boolean;
 }
 
+/** Shuncha oxirgi fayl eslab qolinadi: ketma-ket yuborilgan skrinshotlar yoki albomning har biri o'z «Bu nima?» savoliga ega */
+const PENDING_FILES = 3;
+/** Kutilayotgan fayllar ro'yxatiga yangisini qo'shadi (o'sha faylning eski yozuvi o'rniga) */
+export const withFile = (list: PendingFile[] | null | undefined, f: PendingFile): PendingFile[] => [...(list ?? []).filter((x) => x.uniqueId !== f.uniqueId), f].slice(-PENDING_FILES);
+
+/**
+ * Tugma bosildi: qaysi fayl ishlanadi. `uid` — tugmadagi fayl belgisi; yo'q bo'lsa — eski tugma (bitta `pendingFile`).
+ * Natija: fayl, 'taken' (shu fayl allaqachon ishlangan) yoki null (fayl topilmadi); `patch` — hisobga yoziladigan o'zgarish.
+ */
+export function claimFile(acc: { pendingFile?: PendingFile | null; pendingFiles?: PendingFile[] | null } | undefined, uid?: string): { file: PendingFile | 'taken' | null; patch: Record<string, unknown> | null } {
+  if (!uid) return acc?.pendingFile ? { file: acc.pendingFile, patch: { pendingFile: null } } : { file: null, patch: null };
+  const list = acc?.pendingFiles ?? [];
+  const f = list.find((x) => x.uniqueId === uid);
+  if (!f) return { file: null, patch: null };
+  if (f.taken) return { file: 'taken', patch: null };
+  return { file: { fileId: f.fileId, uniqueId: f.uniqueId, isPhoto: f.isPhoto }, patch: { pendingFiles: list.map((x) => (x === f ? { ...x, taken: true } : x)) } };
+}
 /** `region` — fuqaro tanlagan hudud (LAW_REGIONS dan biri); tanlanmagan bo'lsa yo'q yoki null. O'qigan joy regionKey bilan tekshiradi. */
-export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null; refCount?: number; refDiscountUsed?: boolean; lang?: string; region?: string | null } | undefined> {
+export async function getAccount(tgId: number): Promise<{ plan?: string; proUntil?: number; awaitingReceipt?: number; name?: string; role?: string; pendingFile?: PendingFile | null; pendingFiles?: PendingFile[] | null; pendingPayment?: string | null; refCount?: number; refDiscountUsed?: boolean; lang?: string; region?: string | null } | undefined> {
   const d = await getDb();
   return d ? ((await d.doc(`accounts/${tgId}`).get()).data() as never) : undefined;
 }
 
-/** To'lov kutilayotgan paytda kelgan fayl: chekmi yoki tekshiriladigan hujjatmi — foydalanuvchi tanlaguncha saqlanadi */
-export async function setPendingFile(tgId: number, f: PendingFile | null) {
+/**
+ * To'lov kutilayotgan paytda kelgan fayl: chekmi yoki tekshiriladigan hujjatmi — foydalanuvchi tanlaguncha saqlanadi. Har fayl ro'yxatda
+ * alohida turadi (tugmada uning belgisi bor); `pendingFile` — eski tugmalar uchun (oxirgi fayl). Tranzaksiya: albomdagi rasmlar bir vaqtda kelsa
+ * ham biri ikkinchisini o'chirib yubormaydi
+ */
+export async function keepPendingFile(tgId: number, f: PendingFile): Promise<void> {
   const d = await getDb();
-  if (d) await d.doc(`accounts/${tgId}`).set({ pendingFile: f }, { merge: true });
+  if (!d) return;
+  const ref = d.doc(`accounts/${tgId}`);
+  await d.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    tx.set(ref, { pendingFile: f, pendingFiles: withFile(s.get('pendingFiles') as PendingFile[] | undefined, f) }, { merge: true });
+  });
+}
+
+/** Tugma bosilganda faylni oladi (claimFile). O'qish va belgilash bitta tranzaksiyada: bir vaqtda kelgan ikki bosishdan faqat biri faylni oladi */
+export async function takePendingFile(tgId: number, uid?: string): Promise<PendingFile | 'taken' | null> {
+  const d = await getDb();
+  if (!d) return null;
+  const ref = d.doc(`accounts/${tgId}`);
+  return d.runTransaction(async (tx) => {
+    const c = claimFile((await tx.get(ref)).data() as never, uid);
+    if (c.patch) tx.set(ref, c.patch, { merge: true });
+    return c.file;
+  });
+}
+
+/**
+ * Tekshirilayotgan chek raqami: hisobdagi belgi va to'lovning o'zi hali «kutilmoqda» bo'lsa. Belgi qolib ketgan (to'lov yo'q yoki
+ * qaror chiqqan) bo'lsa — null: odam «chekingiz tekshirilyapti» degan gapda qamalib qolmaydi
+ */
+export async function openPayment(acc: { pendingPayment?: string | null } | undefined): Promise<string | null> {
+  const id = acc?.pendingPayment;
+  if (!id || !/^[0-9a-f]{12}$/.test(id)) return null;
+  const d = await getDb();
+  return d && (await d.doc(`payments/${id}`).get()).get('status') === 'pending' ? id : null;
 }
 
 export async function setAwaiting(tgId: number, on: boolean) {

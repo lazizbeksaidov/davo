@@ -190,3 +190,24 @@ describe('F18: Word fayl nomi', () => {
     expect(docFileName(zakalatTalab)).toBe('Zakalatni garov pulini qaytarish togrisida talabnoma.doc');
   });
 });
+
+describe("«Qayerga topshiraman?»: talabnoma sudga emas, egasiga", async () => {
+  const { fallbackAgent } = await import('../src/agent/fallback');
+  it("zakalat talabnomasi — sud oynasi ochilmaydi, uy egasiga berilishi aytiladi", () => {
+    const r = fallbackAgent('qayerga topshiraman', 'qayerga topshiraman', { kind: 'document', id: 'zakalat_talab', values: {} } as never);
+    expect(r.reply).toMatch(/sudga emas/);
+    expect(JSON.stringify(r.actions)).not.toContain('e_sud');
+  });
+  it('sotuvchiga pretenziya — yuridik yordam portali ham, sud ham ochilmaydi', () => {
+    const r = fallbackAgent('qayerga topshiraman', 'qayerga topshiraman', { kind: 'document', id: 'istemolchi_pretenziya', values: {} } as never);
+    expect(r.actions).toEqual([]);
+  });
+  it("ish haqi talabnomasi — mehnat inspeksiyasi oynasi", () => {
+    const r = fallbackAgent('qayerga topshiraman', 'qayerga topshiraman', { kind: 'document', id: 'ish_haqi_talab', values: {} } as never);
+    expect(JSON.stringify(r.actions)).toContain('mehnat');
+  });
+  it("aliment da'vosi — avvalgidek sudga onlayn", () => {
+    const r = fallbackAgent('qayerga topshiraman', 'qayerga topshiraman', { kind: 'document', id: 'aliment_davo', values: {} } as never);
+    expect(JSON.stringify(r.actions)).toContain('e_sud');
+  });
+});

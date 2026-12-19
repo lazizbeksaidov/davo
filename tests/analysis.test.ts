@@ -43,6 +43,19 @@ describe('hujjat tahlili', () => {
     expect(t).toContain('🔒');
     expect(analysisToText(a, 'uz')).not.toContain('🔒');
   });
+  it('bot matni: uzun tahlil butun qatorda kesiladi, ogohlantirish har doim oxirida (uch tilda)', () => {
+    const long = 'Bu band ijarachining majburiyatlarini juda keng belgilaydi va ularni bir tomonlama o‘zgartirishga yo‘l qo‘yadi. '.repeat(4);
+    const big: Analysis = { ...a, facts: Array.from({ length: 6 }, (_, i) => ({ label: `Fakt ${i}`, value: long })), risks: Array.from({ length: 6 }, (_, i) => ({ level: 'high' as const, title: `Xavf ${i}`, detail: long })), missing: [long, long, long, long], advice: [long, long, long, long] };
+    for (const lang of ['uz', 'ru', 'en'] as const) {
+      const t = analysisToText(big, lang);
+      expect(t.length).toBeLessThanOrEqual(3902);
+      expect(t).toContain('\n…\n\n');
+      expect(t.endsWith({ uz: 'yuridik maslahat emas. Imzolashdan yoki javob berishdan oldin advokat bilan tekshiring.', ru: 'Перед подписанием или ответом проверьте у адвоката.', en: 'Check with a lawyer before you sign or reply.' }[lang])).toBe(true);
+      // Kesilgan joydan oldingi qator to'liq (so'z o'rtasida uzilmagan)
+      expect(t.split('\n…')[0]).toMatch(/(qo‘yadi\. |:|\n)$/);
+    }
+    expect(analysisToText(a, 'uz')).not.toContain('…');
+  });
   it('fayl turi birinchi baytlardan aniqlanadi', () => {
     expect(sniffMime(new TextEncoder().encode('%PDF-1.7 ...'))).toBe('application/pdf');
     expect(sniffMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');

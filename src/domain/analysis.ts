@@ -198,6 +198,9 @@ export function analysisToText(a: Analysis, lang: Lang): string {
   if (a.advice.length) out.push('', `${L.advice}:`, ...a.advice.map((m, i) => `${i + 1}. ${m}`));
   const n = lockedCount(a);
   if (n) out.push('', `🔒 ${L.lockedTitle}. ${L.lockedHint(n)}`);
-  out.push('', L.notice);
-  return out.join('\n').slice(0, 3900);
+  // Telegram xabari 4096 belgigacha. Uzun tahlil butun qatorda kesiladi, ogohlantirish esa har doim oxirida qoladi
+  const room = 3900 - L.notice.length - 2;
+  const body = out.join('\n');
+  const cut = body.lastIndexOf('\n', room);
+  return `${body.length > room ? `${body.slice(0, cut > 0 ? cut : room)}\n…` : body}\n\n${L.notice}`;
 }

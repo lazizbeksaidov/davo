@@ -467,6 +467,29 @@ describe("to'lov", () => {
     expect(await receipt('a')).toMatchObject({ ok: true });
   });
 
+  it('tekshirilayotgan chek: faqat to‘lov haqiqatan kutilayotgan bo‘lsa (qolib ketgan belgi hisobga olinmaydi)', async () => {
+    const p = (await receipt('a')) as { ok: true; payment: { id: string } };
+    expect(await B.openPayment(doc('accounts/9'))).toBe(p.payment.id);
+    await B.decidePayment(p.payment.id, true, 900);
+    expect(await B.openPayment(doc('accounts/9'))).toBeNull();
+    expect(await B.openPayment({ pendingPayment: 'aaaaaaaaaaaa' })).toBeNull();
+    expect(await B.openPayment({ pendingPayment: '../x' })).toBeNull();
+  });
+
+  it("«Bu nima?» fayllari: har biri o'z belgisi bilan, oxirgi 3 tasi; bir vaqtda kelgan ikki bosishdan faqat biri faylni oladi", async () => {
+    const f = (n: number) => ({ fileId: `F${n}`, uniqueId: `U${n}`, isPhoto: true });
+    await Promise.all([1, 2].map((n) => B.keepPendingFile(9, f(n)))); // albom: ikki rasm bir vaqtda
+    for (const n of [3, 4]) await B.keepPendingFile(9, f(n));
+    expect(doc('accounts/9').pendingFiles.map((x: { uniqueId: string }) => x.uniqueId)).toEqual(['U2', 'U3', 'U4']);
+    const taps = await Promise.all([B.takePendingFile(9, 'U3'), B.takePendingFile(9, 'U3')]);
+    expect(taps).toEqual([f(3), 'taken']);
+    expect(await B.takePendingFile(9, 'U1')).toBeNull(); // ro'yxatdan chiqib ketgan
+    expect(await B.takePendingFile(9, 'U2')).toEqual(f(2));
+    // Eski tugma (belgisiz): oxirgi fayl, bir marta
+    expect(await B.takePendingFile(9)).toEqual(f(4));
+    expect(await B.takePendingFile(9)).toBeNull();
+  });
+
   it('admin ham PRO imkoniyatlariga ega', async () => {
     await h.db.doc('config/admin').set({ tgIds: [900] });
     expect(await B.hasPro(900, undefined)).toBe(true);

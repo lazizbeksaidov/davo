@@ -5,6 +5,7 @@ import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS } from '../domain/lawyers.js';
 import { adminIds, getAccount } from './billing.js';
 import { publicName, type LawyerDoc } from './lawyers.js';
+import { regionName } from './bot-lead-region.js';
 import { LEAD_BATCH, claimWaiting, createLead, dispatchLead, draftLead, takeLead, type Lead, type NewLead, type TakeResult } from './leads.js';
 import { APP_URL, BUILD_TAG, tg } from './telegram.js';
 
@@ -134,7 +135,8 @@ const writeButton = (text: string, username: string | null) => (username && USER
 function details(lead: Lead, lang: Lang): string {
   const t = T[lang];
   const rows = [`${t.area}: ${areaName(lead.area, lang)}`];
-  if (lead.region) rows.push(`${t.region}: ${esc(lead.region)}`);
+  // Hudud nomi o'quvchi tilida (ilovadagidek)
+  if (lead.region) rows.push(`${t.region}: ${esc(regionName(lead.region, lang))}`);
   return [...rows, '', lead.text ? t.quote(esc(lead.text)) : `<i>${t.noText}</i>`].join('\n');
 }
 
@@ -204,7 +206,7 @@ function checkLine(lawyer: LawyerDoc, lang: Lang): string {
  */
 function foundText(lead: Lead, lawyer: LawyerDoc): string {
   const t = T[lead.lang];
-  const about = [areaName(lawyer.area, lead.lang), esc(lawyer.region || '')].filter(Boolean).join(' · ');
+  const about = [areaName(lawyer.area, lead.lang), esc(regionName(lawyer.region || '', lead.lang))].filter(Boolean).join(' · ');
   const name = lawyer.verified === true ? lawyer.name : publicName(lawyer.name);
   return `${t.found}\n${t.accepted(`<b>${esc(name)}</b> (@${esc(lawyer.username)})`)}\n${about}\n\n${t.next}\n<i>${t.terms}</i>\n\n${checkLine(lawyer, lead.lang)}`;
 }

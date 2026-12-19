@@ -2,7 +2,7 @@
 // Foydalanuvchiga boradigan matnlar u botda tanlagan tilda (./bot-lang.ts); adminlarga boradigan xabarlar o'zbekcha.
 import type { Lang } from '../domain/lang.js';
 import { sniffMime } from './analyze.js';
-import { SUB_DAYS, SUB_PRICE, adminIds, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, pendingPayments, setAwaiting, type Payment, type PendingFile } from './billing.js';
+import { SUB_DAYS, SUB_PRICE, adminIds, contentKey, createPayment, decidePayment, fileKey, formatDate, formatSum, getAccount, isPro, openPayment, pendingPayments, setAwaiting, type Payment, type PendingFile } from './billing.js';
 import { BOT_LIMITS } from './bot-chat.js';
 import { langFor } from './bot-lang.js';
 import { REF_NEEDED, hasDiscount, priceFor } from './referral.js';
@@ -35,6 +35,10 @@ interface Texts {
   accountFree: string;
   notReceipt: string;
   pending: string;
+  /** Chek yuborilgan va tekshirilyapti: karta qayta ko'rsatilmaydi */
+  checking: (id: string) => string;
+  /** Hisob matnidagi qator: tekshirilayotgan chek */
+  accountPending: (id: string) => string;
   duplicate: string;
   failed: string;
   accepted: (id: string) => string;
@@ -61,6 +65,8 @@ const T: Record<Lang, Texts> = {
     accountFree: "👤 <b>Hisobingiz</b>\n\nObuna: yo'q (bepul tarif).\n15 daqiqa jonli suhbat va ko'proq savol uchun obunani yoqing.",
     notReceipt: "Chekni o'qib bo'lmadi: u rasm yoki PDF bo'lishi kerak (6 MB gacha). Chek rasmini (skrinshot) qayta yuboring.",
     pending: 'Oldingi chekingiz hali tekshirilyapti. Natijasini shu yerga yozamiz — yana yuborish shart emas.',
+    checking: (id) => `Chekingiz (№${id}) tekshirilyapti ⏳ Natijasini shu yerga yozamiz — qayta to'lash yoki chekni yana yuborish shart emas.\nYana bir marta to'lagan bo'lsangiz, adminga yozing: /murojaat`,
+    accountPending: (id) => `\n\nChek №${id} tekshirilyapti ⏳`,
     duplicate: "Bu chek oldin yuborilgan. Yangi to'lov qilgan bo'lsangiz, o'sha to'lovning chekini yuboring.",
     failed: 'Chekni hozir qabul qila olmadik. Birozdan keyin qayta yuboring.',
     accepted: (id) => `Chek qabul qilindi ✅ (№${id})\nTekshirib, obunani yoqamiz — odatda 10–30 daqiqa ichida. Natijasini shu yerga yozamiz.`,
@@ -84,6 +90,8 @@ const T: Record<Lang, Texts> = {
     accountFree: '👤 <b>Ваш аккаунт</b>\n\nПодписка: нет (бесплатный тариф).\nПодключите подписку — это 15 минут живого разговора и больше вопросов.',
     notReceipt: 'Не удалось прочитать чек: это должно быть фото или PDF (до 6 МБ). Отправьте фото (скриншот) чека ещё раз.',
     pending: 'Ваш предыдущий чек ещё проверяется. Результат напишем сюда — отправлять ещё раз не нужно.',
+    checking: (id) => `Ваш чек (№${id}) проверяется ⏳ Результат напишем сюда — платить ещё раз или снова отправлять чек не нужно.\nЕсли вы оплатили ещё раз, напишите администратору: /murojaat`,
+    accountPending: (id) => `\n\nЧек №${id} проверяется ⏳`,
     duplicate: 'Этот чек уже отправляли. Если вы сделали новый платёж, отправьте чек именно этого платежа.',
     failed: 'Сейчас не удалось принять чек. Отправьте его чуть позже.',
     accepted: (id) => `Чек принят ✅ (№${id})\nПроверим и включим подписку — обычно за 10–30 минут. Результат напишем сюда.`,
@@ -107,6 +115,8 @@ const T: Record<Lang, Texts> = {
     accountFree: '👤 <b>Your account</b>\n\nSubscription: none (free plan).\nSubscribe for 15 minutes of live voice and more questions.',
     notReceipt: 'We could not read the receipt: it must be a photo or a PDF (up to 6 MB). Please send a photo (screenshot) of the receipt again.',
     pending: 'Your previous receipt is still being checked. We will write the result here — no need to send it again.',
+    checking: (id) => `Your receipt (No. ${id}) is being checked ⏳ We will write the result here — no need to pay again or resend the receipt.\nIf you paid a second time, write to the admin: /murojaat`,
+    accountPending: (id) => `\n\nReceipt No. ${id} is being checked ⏳`,
     duplicate: 'This receipt was already sent. If you made a new payment, send the receipt for that payment.',
     failed: 'We could not accept the receipt right now. Please send it again a little later.',
     accepted: (id) => `Receipt received ✅ (No. ${id})\nWe will check it and turn the subscription on — usually within 10–30 minutes. We will write the result here.`,
@@ -122,17 +132,18 @@ export function subscriptionText(card: string, owner: string, price = SUB_PRICE,
   const t = T[lang];
   if (!card) return t.offline;
   return (
-    `${t.offer(formatSum(price))}\n` +
-    (discount ? `${t.discount(formatSum(SUB_PRICE))}\n\n` : '\n') +
+    `${t.offer(formatSum(price, lang))}\n` +
+    (discount ? `${t.discount(formatSum(SUB_PRICE, lang))}\n\n` : '\n') +
     `${t.perks}\n\n${t.soon}\n\n` +
     (invite && !discount ? `${t.invite}\n\n` : '') +
-    `${t.pay(formatSum(price))}\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
+    `${t.pay(formatSum(price, lang))}\n<code>${esc(card)}</code>${owner ? `\n${esc(owner)}` : ''}\n` +
     t.send
   );
 }
 
-export function accountText(acc: { plan?: string; proUntil?: number } | undefined, now = Date.now(), lang: Lang = 'uz'): string {
-  return isPro(acc, now) ? T[lang].accountPro(formatDate(acc!.proUntil!)) : T[lang].accountFree;
+/** `open` — tekshirilayotgan chek raqami (openPayment): bo'lsa, hisob matnida ham aytiladi */
+export function accountText(acc: { plan?: string; proUntil?: number } | undefined, now = Date.now(), lang: Lang = 'uz', open: string | null = null): string {
+  return (isPro(acc, now) ? T[lang].accountPro(formatDate(acc!.proUntil!)) : T[lang].accountFree) + (open ? T[lang].accountPending(open) : '');
 }
 
 export function adminCaption(p: Payment): string {
@@ -150,9 +161,21 @@ export function parseDecision(data: string | undefined): { approve: boolean; id:
 
 // ---------- foydalanuvchi: obuna va chek ----------
 
+/** Tekshirilayotgan chek raqami; o'qib bo'lmasa — null (hisob va obuna oynasi baribir ko'rsatiladi) */
+const openOf = (acc: Parameters<typeof openPayment>[0]) => openPayment(acc).catch((e) => (oops("kutilayotgan to'lov", e), null));
+
+/** /hisob va «Hisobim»: tarif va (bo'lsa) tekshirilayotgan chek */
+export async function showAccount(chatId: number, tgId: number, lang: Lang) {
+  const acc = await getAccount(tgId);
+  return say(chatId, accountText(acc, Date.now(), lang, await openOf(acc)), { reply_markup: mainKeyboard(lang) });
+}
+
 export async function showSubscription(chatId: number, tgId: number, lang: Lang) {
   const acc = await getAccount(tgId);
-  if (isPro(acc)) return say(chatId, accountText(acc, Date.now(), lang), { reply_markup: mainKeyboard(lang) });
+  const open = await openOf(acc);
+  if (isPro(acc)) return say(chatId, accountText(acc, Date.now(), lang, open), { reply_markup: mainKeyboard(lang) });
+  // Chek yuborilgan va hali tekshirilyapti: karta qayta ko'rsatilmaydi — odam o'sha obuna uchun ikkinchi marta to'lab qo'ymasin
+  if (open) return say(chatId, T[lang].checking(open), { reply_markup: mainKeyboard(lang) });
   await setAwaiting(tgId, !!PAY_CARD());
   if (!PAY_CARD()) await recordEvent('sub_interest').catch(() => {});
   return say(chatId, subscriptionText(PAY_CARD(), PAY_OWNER(), priceFor(acc), hasDiscount(acc), !acc?.refDiscountUsed, lang));
@@ -196,7 +219,9 @@ export async function onReceipt(chatId: number, who: { tgId: number; name: strin
   if (!bytes || !receiptKind(bytes)) return say(chatId, t.notReceipt);
   const acc = await getAccount(who.tgId);
   const r = await createPayment({ ...who, fileId: f.fileId, isPhoto: f.isPhoto, keys: [fileKey(f.uniqueId), contentKey(bytes)], amount: priceFor(acc), discount: hasDiscount(acc) });
-  if (!r.ok) return say(chatId, r.reason === 'pending' ? t.pending : r.reason === 'duplicate' ? t.duplicate : t.failed);
+  // Chek tekshirilyapti: raqami bilan aytiladi va ikkinchi to'lov bo'lsa adminga qanday yetkazish ko'rsatiladi
+  const open = acc?.pendingPayment && /^[0-9a-f]{12}$/.test(acc.pendingPayment) ? acc.pendingPayment : null;
+  if (!r.ok) return say(chatId, r.reason === 'pending' ? (open ? t.checking(open) : t.pending) : r.reason === 'duplicate' ? t.duplicate : t.failed);
   // To'lov yozildi. Adminlarga yetkazishdagi xato foydalanuvchini javobsiz qoldirmaydi: chek navbatda turadi (/admin → to'lovlar navbati)
   const delivered = await sendReceiptToAdmins(r.payment).catch((e) => (oops('chekni yuborish', e), 0));
   if (!delivered) oops("chek hech bir adminga yetmadi, to'lov navbatda kutmoqda", r.payment.id);

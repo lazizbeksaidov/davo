@@ -8,6 +8,8 @@ const db = {
   payments: new Map<string, Record<string, any>>(),
   receipts: new Set<string>(),
   admins: [900] as number[],
+  /** Hisobni o'qish: 'hang' — baza osilib qolgan, 'fail' — kvota tugagan (xato) */
+  accountMode: 'ok' as 'ok' | 'hang' | 'fail',
 };
 
 vi.mock('../src/server/telegram.js', () => ({
@@ -200,15 +202,29 @@ vi.mock('../src/server/billing.js', async (orig) => {
   return {
     ...real,
     adminIds: async () => db.admins,
-    getAccount: async (id: number) => db.accounts.get(id),
-    setPendingFile: async (id: number, f: unknown) => void db.accounts.set(id, { ...db.accounts.get(id), pendingFile: f }),
+    getAccount: async (id: number) => (db.accountMode === 'hang' ? new Promise(() => {}) : db.accountMode === 'fail' ? Promise.reject(new Error('8 RESOURCE_EXHAUSTED')) : db.accounts.get(id)),
+    // Kutilayotgan fayllar va tugma bosilganda faylni olish — haqiqiy qoidalar (withFile, claimFile) bilan, xotiradagi hisobda
+    keepPendingFile: async (id: number, f: any) => {
+      const acc = db.accounts.get(id) ?? {};
+      db.accounts.set(id, { ...acc, pendingFile: f, pendingFiles: real.withFile(acc.pendingFiles, f) });
+    },
+    takePendingFile: async (id: number, uid?: string) => {
+      const c = real.claimFile(db.accounts.get(id) as never, uid);
+      if (c.patch) db.accounts.set(id, { ...db.accounts.get(id), ...c.patch });
+      return c.file;
+    },
+    openPayment: async (acc: any) => (acc?.pendingPayment && db.payments.get(acc.pendingPayment)?.status === 'pending' ? acc.pendingPayment : null),
     setAwaiting: async (id: number, on: boolean) => void db.accounts.set(id, { ...db.accounts.get(id), awaitingReceipt: on ? Date.now() : null }),
     claimAdmin: async (code: string, id: number) => (code === 'a'.repeat(24) ? (db.admins.push(id), true) : false),
     createPayment: async (p: any) => {
+      // Haqiqiy createPayment kabi: bir odamdan bir vaqtda bitta tekshirilmagan chek
+      const open = db.accounts.get(p.tgId)?.pendingPayment;
+      if (open && db.payments.get(open)?.status === 'pending') return { ok: false, reason: 'pending' };
       if (p.keys.some((k: string) => db.receipts.has(k))) return { ok: false, reason: 'duplicate' };
       p.keys.forEach((k: string) => db.receipts.add(k));
       const payment = { id: String(++n).padStart(12, '0'), tgId: p.tgId, name: p.name, username: p.username, amount: p.amount ?? real.SUB_PRICE, discount: p.discount || undefined, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
       db.payments.set(payment.id, payment);
+      db.accounts.set(p.tgId, { ...db.accounts.get(p.tgId), awaitingReceipt: null, pendingPayment: payment.id });
       return { ok: true, payment };
     },
     decidePayment: async (id: string, approve: boolean, adminId: number) => {
@@ -216,6 +232,7 @@ vi.mock('../src/server/billing.js', async (orig) => {
       if (!p) return null;
       if (p.status !== 'pending') return { payment: p, changed: false };
       Object.assign(p, { status: approve ? 'approved' : 'rejected', decidedBy: adminId });
+      db.accounts.set(p.tgId, { ...db.accounts.get(p.tgId), pendingPayment: null, ...(approve ? {} : { awaitingReceipt: Date.now() }) });
       if (!approve) return { payment: p, changed: true };
       const proUntil = real.extendUntil(db.accounts.get(p.tgId)?.proUntil, Date.now());
       db.accounts.set(p.tgId, { ...db.accounts.get(p.tgId), plan: 'pro', proUntil });
@@ -252,6 +269,7 @@ beforeEach(() => {
   db.payments.clear();
   db.receipts.clear();
   db.admins = [900];
+  db.accountMode = 'ok';
   statsCalls.n = 0;
   statsCalls.fail = false;
   lawyers.clear();
@@ -282,9 +300,10 @@ describe('sof hisob-kitob', () => {
     expect(isPro({ plan: 'pro', proUntil: 500 }, 1000)).toBe(false);
     expect(isPro(undefined, 1000)).toBe(false);
   });
-  it('chek 48 soat ichida kutiladi', () => {
+  it('chek 7 kun ichida kutiladi (pulni bir-ikki kundan keyin o‘tkazgan odamning cheki ham chek deb so‘raladi)', () => {
     expect(awaiting(Date.now() - 3_600_000)).toBe(true);
-    expect(awaiting(Date.now() - 49 * 3_600_000)).toBe(false);
+    expect(awaiting(Date.now() - 49 * 3_600_000)).toBe(true);
+    expect(awaiting(Date.now() - 8 * 24 * 3_600_000)).toBe(false);
     expect(awaiting(undefined)).toBe(false);
   });
   it('bir xil fayl tarkibi — bir xil kalit', () => {
@@ -894,6 +913,98 @@ describe('bot oqimi', () => {
     expect(lastText()).toContain("Statistikani o'qib bo'lmadi");
   });
 
+  it("chek tekshirilayotganda: /obuna va «⭐ Obuna» kartani qayta ko'rsatmaydi, hisob chek raqamini aytadi; qayta yuborilgan chek tahlil qilinmaydi", async () => {
+    const admin: U = { id: 900, first_name: 'Admin' };
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'R1', file_unique_id: 'UR1' }] }));
+    await handleUpdate(cb('file:pay:UR1'));
+    expect(lastText()).toContain('Chek qabul qilindi');
+    const id = [...db.payments.keys()][0];
+    for (const u of [msg({ text: '/obuna' }), cb('sub'), msg({ text: '/obuna@mydavo_bot' })]) {
+      sent.length = 0;
+      await handleUpdate(u);
+      expect(lastText()).toContain(`Chekingiz (№${id}) tekshirilyapti`);
+      expect(lastText()).toContain('/murojaat');
+      expect(lastText()).not.toContain('0000 1111 2222 3333');
+    }
+    for (const u of [msg({ text: '/hisob' }), cb('me')]) {
+      await handleUpdate(u);
+      expect(lastText()).toContain(`Chek №${id} tekshirilyapti`);
+    }
+    // Xuddi shu chek yana yuborildi: shartnoma deb tahlil qilinmaydi — so'raladi; 💳 → «tekshirilyapti», ikkinchi to'lov yozilmaydi
+    await handleUpdate(msg({ photo: [{ file_id: 'R1', file_unique_id: 'UR1' }] }));
+    expect(lastText()).toBe('Bu nima?');
+    expect(chat.docs).toEqual([]);
+    await handleUpdate(cb('file:pay:UR1'));
+    expect(lastText()).toContain(`Chekingiz (№${id}) tekshirilyapti`);
+    expect(db.payments.size).toBe(1);
+    // Admin tasdiqladi: hisobda chek qatori yo'q, keyingi rasm — tahlil uchun hujjat
+    await handleUpdate(cb(`pay:ok:${id}`, admin));
+    await handleUpdate(msg({ text: '/hisob' }));
+    expect(lastText()).toContain('faol');
+    expect(lastText()).not.toContain('tekshirilyapti');
+    await handleUpdate(msg({ photo: [{ file_id: 'D9', file_unique_id: 'UD9' }] }));
+    expect(chat.docs).toEqual(['D9']);
+  });
+
+  it("ikki skrinshot ketma-ket: har savol o'z fayliga tegishli; tugmani ikki marta bosish bitta javob beradi", async () => {
+    await handleUpdate(cb('sub'));
+    await handleUpdate(msg({ photo: [{ file_id: 'T1', file_unique_id: 'UT1' }] }));
+    await handleUpdate(msg({ photo: [{ file_id: 'T2', file_unique_id: 'UT2' }] }));
+    const asks = sent.filter((x) => x.body.text === 'Bu nima?').map((x) => JSON.stringify(x.body.reply_markup));
+    expect(asks[0]).toContain('"file:pay:UT1"');
+    expect(asks[1]).toContain('"file:doc:UT2"');
+    sent.length = 0;
+    await handleUpdate(cb('file:pay:UT1')); // birinchi savol ostidagi tugma — birinchi fayl
+    expect([...db.payments.values()].map((p) => p.fileId)).toEqual(['T1']);
+    await handleUpdate(cb('file:pay:UT1')); // ikkinchi (tez) bosish: jim
+    expect(sent.filter((x) => x.method === 'sendMessage').map((x) => x.body.text)).toEqual([expect.stringContaining('Chek qabul qilindi')]);
+    await handleUpdate(cb('file:doc:UT2'));
+    expect(chat.docs).toEqual(['T2']);
+    await handleUpdate(cb('file:pay:UNKNOWN1')); // eslab qolinmagan fayl
+    expect(lastText()).toBe('Faylni qayta yuboring.');
+  });
+
+  it("Obuna bosilganidan 3 kun keyin yuborilgan chek ham so'raladi (shartnoma deb tahlil qilinmaydi)", async () => {
+    await handleUpdate(cb('sub'));
+    db.accounts.get(101)!.awaitingReceipt -= 3 * 86_400_000;
+    await handleUpdate(msg({ photo: [{ file_id: 'L1', file_unique_id: 'UL1' }] }));
+    expect(lastText()).toBe('Bu nima?');
+    expect(chat.docs).toEqual([]);
+  });
+
+  it('buyruqlar @mydavo_bot qo‘shimchasi bilan ham ishlaydi', async () => {
+    await handleUpdate(msg({ text: '/obuna@mydavo_bot' }));
+    expect(lastText()).toContain('0000 1111 2222 3333');
+    await handleUpdate(msg({ text: '/hisob@mydavo_bot' }));
+    expect(lastText()).toContain('Hisobingiz');
+    await handleUpdate(msg({ text: '/yangi@mydavo_bot' }));
+    expect(chat.reset).toBe(1);
+    await handleUpdate(msg({ text: '/taklif@mydavo_bot' }));
+    expect(lastText()).toContain("do'stni taklif qiling");
+    await handleUpdate(msg({ text: '/admin@mydavo_bot' }));
+    expect(lastText()).toBe('Bu buyruq faqat admin uchun.');
+    expect(sent.some((x) => String(x.body.text).includes("Bunday buyruq yo'q"))).toBe(false);
+  });
+
+  it("baza javob bermasa ham hujjat rasmi tahlilga ketadi (ko'pi bilan 2 soniyada); /start dan keyin «Siz kimsiz?» ham chiqadi", async () => {
+    db.accountMode = 'fail'; // kvota tugagan: o'qish xato beradi
+    await handleUpdate(msg({ photo: [{ file_id: 'Q1', file_unique_id: 'UQ1' }] }));
+    expect(chat.docs).toEqual(['Q1']);
+    db.accountMode = 'hang'; // baza osilib qolgan
+    vi.useFakeTimers();
+    try {
+      void handleUpdate(msg({ photo: [{ file_id: 'H1', file_unique_id: 'UH1' }] }));
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(chat.docs).toEqual(['Q1', 'H1']);
+      void handleUpdate(msg({ text: '/start' }));
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(lastText()).toContain('Siz kimsiz?');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("guruhdagi xabarlarga javob bermaydi", async () => {
     await handleUpdate({ message: { message_id: 1, chat: { id: -5, type: 'group' }, from: user, text: '/start' } });
     expect(sent.length).toBe(0);
@@ -1398,6 +1509,30 @@ describe("advokat so'rovi va kabinet", () => {
       expect(submits()).toEqual([]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("baza osilib qolsa ham ovozli savol, til tugmasi va advokat havolasi bir necha soniyada javob oladi", async () => {
+    const hang = { doc: () => ({ get: () => new Promise<never>(() => {}), set: () => new Promise<never>(() => {}), create: () => new Promise<never>(() => {}) }) };
+    vi.mocked(store.getDb).mockResolvedValue(hang as never);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      void handleUpdate(msg({ voice: { file_id: 'V1', duration: 5 } }));
+      await vi.advanceTimersByTimeAsync(3200); // til (1,5 s) + kutilayotgan tavsif (1,5 s)
+      expect(chat.voice).toEqual(['V1']);
+      void handleUpdate(cb('lang:ru'));
+      await vi.advanceTimersByTimeAsync(4700); // til o'qish, yozish va tavsif — har biri 1,5 soniyagacha
+      expect(lastText()).toContain('Язык: русский ✅');
+      void handleUpdate(msg({ text: '/start need_mehnat' }));
+      await vi.advanceTimersByTimeAsync(8000);
+      // Kutishni yozib bo'lmadi va baza javob bermayapti: so'rov yaratilmaydi (u ham osilib qolardi) — halol xabar va qayta urinish tugmasi
+      expect(lastText()).toBe('Сейчас не удалось отправить запрос. Попробуйте чуть позже.');
+      expect(JSON.stringify(sent.at(-1)?.body.reply_markup)).toContain('need:mehnat');
+      expect(submits()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      err.mockRestore();
     }
   });
 

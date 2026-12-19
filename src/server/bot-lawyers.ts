@@ -12,6 +12,7 @@ import type { JoinResult, LawyerAction, LawyerDoc, VerifyOutcome } from './lawye
 import { markLawyerLead, setAccountRole } from './store.js';
 import { tg } from './telegram.js';
 import { LAWYER_T } from './bot-lawyers-text.js';
+import { regionName } from './bot-lead-region.js';
 
 /** Advokat oqimidagi odam: Telegram ismi va username'i (ro'yxatdagi ism tasdiqlangach reyestrdan olinadi) */
 export interface Who {
@@ -352,7 +353,7 @@ export async function onLawyerCallback(cb: LawyerCallback, chatId: number, who: 
   if (area) {
     if (!who.username) return (await needUsername(chatId, lang), true);
     const st = await startLawyer(who.tgId, who.name, who.username, area[1]);
-    if (st === 'ok') await say(chatId, t.region, { reply_markup: { inline_keyboard: rows2(LAW_REGIONS.map((r, i) => ({ text: r, callback_data: `lr:${i}` }))) } });
+    if (st === 'ok') await say(chatId, t.region, { reply_markup: { inline_keyboard: rows2(LAW_REGIONS.map((r, i) => ({ text: regionName(r, lang), callback_data: `lr:${i}` }))) } });
     else if (st === 'verify') await askVerify(chatId, lang);
     else if (st === 'bad') await say(chatId, t.again);
     // Ro'yxatda, kutmoqda yoki rad etilgan: eski tugma /advokat bilan bir xil javob beradi (yashirin profilga «ro'yxatdasiz» deyilmaydi)

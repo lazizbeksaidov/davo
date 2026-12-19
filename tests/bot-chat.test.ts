@@ -259,7 +259,7 @@ describe('bot: kunlik umumiy chegaralar (sayt bilan bitta hisob)', () => {
     fdb.docs.clear();
     h.counters.set(`botq:text:${USER}:${today()}`, BOT_LIMITS.free.text + 5);
     await chatText(CHAT, USER, QUESTION);
-    expect(texts()[1]).toContain('Bugungi bepul savollar tugadi');
+    expect(texts()[1]).toContain("Bugun javob chiqmagan urinishlar juda ko'p bo'ldi");
     expect(h.budgetCalls).toEqual([]);
     expect(answer).not.toHaveBeenCalled();
   });
@@ -339,7 +339,10 @@ describe('bot: javobsiz qolgan savol hisobga olinmaydi', () => {
     expect(answer).toHaveBeenCalledTimes(BOT_LIMITS.free.text + 5);
     await chatText(CHAT, USER, QUESTION);
     expect(answer).toHaveBeenCalledTimes(BOT_LIMITS.free.text + 5); // model endi chaqirilmaydi
-    expect(texts().at(-1)).toContain('Bugungi bepul savollar tugadi');
+    // Birorta ham javob yetmagan: «bepul savollar tugadi, obuna oling» emas — halol gap, obuna tugmasisiz
+    expect(texts().at(-1)).toContain("Bugun javob chiqmagan urinishlar juda ko'p bo'ldi");
+    expect(texts().at(-1)).not.toContain('obuna');
+    expect(buttons(last()).map((b) => b.callback_data ?? 'app')).toEqual(['app', 'new']);
   });
 
   it('ovozli savolga model javob bermasa: ovozli savollar kamaymaydi, ovoz ham chiqarilmaydi', async () => {
@@ -431,7 +434,7 @@ describe('bot: baza javob bermasa ham savol javobsiz qolmaydi', () => {
     const tries = BOT_LIMITS.free.text + 5;
     for (let i = 0; i < tries + 2; i++) await chatText(CHAT, USER, QUESTION);
     expect(answer).toHaveBeenCalledTimes(tries);
-    expect(texts().at(-1)).toContain('Bugungi bepul savollar tugadi');
+    expect(texts().at(-1)).toContain("Bugun javob chiqmagan urinishlar juda ko'p bo'ldi");
   });
 
   it('/yangi: bazaga yozish osilib qolsa ham bot javob beradi', async () => {
@@ -489,7 +492,14 @@ describe('bot: ovozli xabar uzunligi yuboruvchi aytgan soniyaga emas, fayl hajmi
     vi.mocked(speech.transcribe).mockResolvedValue({ text: '' });
     for (let i = 0; i < 10; i++) await chatVoice(CHAT, USER, VOICE);
     expect(speech.transcribe).toHaveBeenCalledTimes(BOT_LIMITS.free.voice + 3);
+    // Ovozli savollar limiti hali bor (birorta javob yetmagan): obuna taklifi emas, yozib yuborish so'raladi
+    expect(texts().at(-1)).toBe("Bugun javob chiqmagan ovozli urinishlar juda ko'p bo'ldi. Savolingizni yozib yuboring.");
+    expect(buttons(last()).some((b) => b.callback_data === 'sub')).toBe(false);
+    // Javoblar yetkazilib, limit haqiqatan tugagan bo'lsa — avvalgidek «bepul ovozli xabarlar tugadi» va obuna
+    fdb.docs.set(`botChats/${USER}`, { messages: [], updated: Date.now(), day: today(), text: 0, voice: BOT_LIMITS.free.voice });
+    await chatVoice(CHAT, USER, VOICE);
     expect(texts().at(-1)).toContain('Bugungi bepul ovozli xabarlar tugadi');
+    expect(buttons(last()).some((b) => b.callback_data === 'sub')).toBe(true);
   });
 });
 
@@ -659,5 +669,61 @@ describe('bot: hujjat tahlili', () => {
     expect(texts().at(-1)).toBe('Tahlil qilib bo‘lmadi. Qayta urinib ko‘ring.');
     expect(run.answered).toBe(true);
     expect(state()?.doc ?? 0).toBe(0);
+  });
+});
+
+describe('bot: uzun matn', () => {
+  it("1200 belgidan uzun matn: javobda «faqat boshini o'qidim» va rasm/PDF yuborish taklifi; ogohlantirish oxirida qoladi", async () => {
+    await chatText(CHAT, USER, 'Shartnoma matni. '.repeat(100));
+    const text = texts()[0];
+    expect(text).toContain("faqat boshini o'qidim");
+    expect(text).toContain('rasm yoki PDF');
+    expect(text.endsWith("Bu ma'lumot uchun, yuridik maslahat emas.")).toBe(true);
+    h.sent.length = 0;
+    await chatText(CHAT, USER, QUESTION);
+    expect(texts()[0]).not.toContain("faqat boshini o'qidim");
+  });
+});
+
+describe('zaxira javob (model ishlamaganda yoki javoblar chegarasi tugaganda)', async () => {
+  const { answerOffline } = await import('../src/server/answer');
+  type Turn = { role: 'user' | 'assistant'; text: string };
+  /** Bir odam ketma-ket so'raydi: har javobdan keyin ochiq vosita botdagidek yangilanadi */
+  const talk = (questions: string[], lang: 'uz' | 'ru' | 'en' = 'uz') => {
+    const turns: Turn[] = [];
+    let ws: ReturnType<typeof applyActions>;
+    return questions.map((q) => {
+      turns.push({ role: 'user', text: q });
+      const out = answerOffline(turns, ws, lang);
+      ws = applyActions(ws, out.actions);
+      turns.push({ role: 'assistant', text: out.reply });
+      return out;
+    });
+  };
+
+  it("har savol o'z so'zlari bo'yicha yo'naltiriladi: kun boshidagi «aliment» keyingi savollarni o'ziga tortmaydi", () => {
+    const outs = talk(['Aliment qancha bo‘ladi?', 'Qarzimni qaytarmayapti', 'Ikki oylik maoshimni bermayapti, talabnoma yozib bering', 'Davlat boji qancha?']);
+    expect(outs.map((o) => (o.actions[0] as { id?: string } | undefined)?.id)).toEqual(['aliment', 'qarz_foiz', 'ish_haqi_talab', 'davlat_boji']);
+  });
+
+  it("mavzusiz davom xabari suhbat mavzusida qoladi; «ha, yozib bering» ochiq kalkulyatordan arizaga o'tadi", () => {
+    const outs = talk(['Aliment qancha bo‘ladi?', 'Oyligi 5 million, 2 ta bola', 'Ha, yozib bering']);
+    expect(outs[1].actions[0]).toMatchObject({ type: 'open_calculator', id: 'aliment', values: { income: 5_000_000, children: 2 } });
+    expect(outs[2].actions[0]).toMatchObject({ type: 'draft_document', id: 'aliment_davo' });
+  });
+
+  it("rus va ingliz tilidagi odam zaxira javobni o'z tilida oladi (o'zbekcha emas)", () => {
+    const ru = talk(['Сколько алиментов при доходе 5 миллионов и 2 детях? aliment', 'Подготовить заявление', 'Куда подавать?'], 'ru');
+    expect(ru.map((o) => o.actions[0]?.type)).toEqual(['open_calculator', 'draft_document', 'open_service']);
+    expect(ru.map((o) => o.lang)).toEqual(['ru', 'ru', 'ru']);
+    expect(ru[1].reply).toContain('черновик заявления');
+    expect(ru[2].reply).toContain('официальный сайт');
+    for (const o of ru) expect(o.reply).not.toMatch(/ochdim|topshirasiz/);
+    const en = talk(['How much alimony? aliment', 'Prepare the application', 'Where do I submit?'], 'en');
+    expect(en.map((o) => o.reply)).toEqual([
+      'I opened the calculator. If any details are missing, tell me and I will calculate.',
+      'I opened a draft of the application. If any details are missing, tell me and I will fill them in.',
+      'You submit the finished application through this official website.',
+    ]);
   });
 });

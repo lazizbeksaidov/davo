@@ -305,6 +305,17 @@ describe('tugmalar', () => {
     expect(await bl.onLawyerCallback(cb('la:oila'), CHAT, ME, 'uz', false)).toBe(true);
     expect(last().body.text).toBe(T.uz.verify);
   });
+  it('la: — hudud tugmalari advokat tilida (tugma ma’lumoti — tartib raqami, o‘zgarmaydi)', async () => {
+    startLawyer.mockResolvedValue('ok');
+    const regions = () => (last().body.reply_markup.inline_keyboard as { text: string; callback_data: string }[][]).flat();
+    await bl.onLawyerCallback(cb('la:oila'), CHAT, ME, 'ru', false);
+    expect(regions()[0]).toEqual({ text: 'г. Ташкент', callback_data: 'lr:0' });
+    expect(regions().map((b) => b.text)).toContain('Каракалпакстан');
+    await bl.onLawyerCallback(cb('la:oila'), CHAT, ME, 'en', false);
+    expect(regions().map((b) => b.text)).toContain('Karakalpakstan');
+    await bl.onLawyerCallback(cb('la:oila'), CHAT, ME, 'uz', false);
+    expect(regions().map((b) => b.text)).toContain("Qoraqalpog'iston");
+  });
   it('lr: — tasdiqlangan: ro‘yxatda; telefon mos kelmagan: adminga karta, advokatga «qo‘lda ko‘riladi»', async () => {
     joinLawyer.mockResolvedValueOnce({ doc: doc({ status: 'approved', reg: reg(), verified: true }), notify: true, auto: true, gifted: true });
     await bl.onLawyerCallback(cb('lr:0'), CHAT, ME, 'uz', false);

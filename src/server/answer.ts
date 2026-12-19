@@ -15,7 +15,9 @@ export interface OpenTool {
 const MAX_TURNS = 10;
 // "Qayerga topshiraman?" savoli (uch tilda). So'zning o'zi emas, savol shakli qidiriladi: "The shop where I bought..." kabi gaplar bunga kirmaydi.
 const ASKS_WHERE = /qa(?:y)?erga|topshir(?:a|sa|ish|il)|(^|[^а-яё])куда\s+(?:[а-яё]+\s+){0,2}(подать|подавать|обращаться|обратиться|нести|отправить|отправлять|сдать|сдавать|идти)|\bwhere (do|can|should|must) (i|we) (?:need to |have to )?(submit|file|send|take|bring|go|apply|hand|lodge)|\bwhere to (submit|file|send|go|apply)|\bhow (do|can|should) (i|we) (submit|file|send)/;
-const MAX_LEN = 1200;
+/** Bitta navbat shu uzunlikkacha o'qiladi: bot uzunroq matnda «faqat boshini o'qidim» deydi */
+export const TURN_MAX_LEN = 1200;
+const MAX_LEN = TURN_MAX_LEN;
 
 /** Kiruvchi yozishmani tozalaydi: faqat matnli navbatlar, oxirgi 10 tasi (har biri 1200 belgigacha), shaxsiy identifikatorlar yashirilgan */
 export function cleanTurns(raw: unknown): ChatTurn[] {
@@ -71,13 +73,33 @@ const SORRY: Record<OfflineReason, Record<Lang, string>> = {
   },
 };
 
+// Zaxira yo'lning gaplari o'zbekcha (kalit so'zlar, maydon nomlari, hisob izohi). Rus va ingliz tilidagi odam o'zbekcha javob olmasin
+// (ovozli savolda u boshqa tildagi ovoz bilan o'qilardi): nima ochilgani uning tilida aytiladi, qiymatlarni vositaning o'zi ko'rsatadi
+const OPENED: Record<Exclude<Lang, 'uz'>, Record<'service' | 'document' | 'calculator', string>> = {
+  ru: {
+    service: 'Готовое заявление подаётся через этот официальный сайт.',
+    document: 'Открыл черновик заявления. Если каких-то данных не хватает, напишите их — я заполню.',
+    calculator: 'Открыл калькулятор. Если каких-то данных не хватает, напишите их — я посчитаю.',
+  },
+  en: {
+    service: 'You submit the finished application through this official website.',
+    document: 'I opened a draft of the application. If any details are missing, tell me and I will fill them in.',
+    calculator: 'I opened the calculator. If any details are missing, tell me and I will calculate.',
+  },
+};
+function inLang<T extends { reply: string; actions: Action[] }>(out: T, lang: Lang): T {
+  const a = out.actions[0];
+  if (lang === 'uz' || !a) return out;
+  return { ...out, reply: OPENED[lang][a.type === 'open_service' ? 'service' : a.type === 'draft_document' ? 'document' : 'calculator'] };
+}
+
 const langOf = (messages: ChatTurn[], preferred?: Lang) => chatLang(messages.filter((m) => m.role === 'user').map((m) => m.text), preferred);
 // Qulflangan vosita "ochiq vosita" sifatida modelga aytilmaydi: aks holda model uni har xabarda qayta chaqiraverardi
 const visible = (ws: OpenTool | undefined, pro: boolean) => (!pro && ws?.kind === 'calculator' && ws.id === 'tatil' ? undefined : ws);
 
 function offline(messages: ChatTurn[], ws: OpenTool | undefined, lang: Lang, pro: boolean, why: OfflineReason): Answer {
   const userText = messages.filter((m) => m.role === 'user').map((m) => m.text).join('. ');
-  const out = gate(fallbackAgent(userText, messages[messages.length - 1].text, ws), lang, pro);
+  const out = gate(inLang(fallbackAgent(userText, messages[messages.length - 1].text, ws), lang), lang, pro);
   if (out.actions.length) return { ...out, source: 'fallback', lang };
   return { reply: SORRY[why][lang], actions: [], source: 'fallback', lang, unavailable: true };
 }
@@ -101,8 +123,9 @@ export async function answer(messages: ChatTurn[], ws?: OpenTool, preferred?: La
     const out = await runAgent(messages, context, ws?.id ? { id: ws.id, values: ws.values } : undefined, lang, pro);
     // Model "qayerga topshiraman" savoliga faqat matn bilan javob bergan bo'lsa — xizmat oynasini kod ochadi.
     // Model shu navbatda o'zi biror vosita chaqirgan bo'lsa (masalan, arizani to'ldirishda davom etsa), ustiga oyna ochilmaydi.
-    if (ws?.kind === 'document' && ASKS_WHERE.test(last.toLowerCase()) && !out.actions.length) {
-      const r = executeTool('open_service', { id: SUBMIT_TO[ws.id] ?? 'e_sud' });
+    // Talabnoma va pretenziya (zakalat, ish haqi, sotuvchiga) sudga topshirilmaydi: ular uchun sud oynasi ochilmaydi
+    if (ws?.kind === 'document' && ASKS_WHERE.test(last.toLowerCase()) && !out.actions.length && SUBMIT_TO[ws.id]) {
+      const r = executeTool('open_service', { id: SUBMIT_TO[ws.id] });
       if (r.action) out.actions.push(r.action);
     }
     if (!out.reply && !out.actions.length) throw new Error('empty');

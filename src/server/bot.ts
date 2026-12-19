@@ -2,11 +2,11 @@
 //   foydalanuvchi: /start, Obuna (karta + chek yuborish), Hisobim
 //   advokat: /advokat (ro'yxatga qo'shilish), /kabinet — ./bot-lawyers.ts; fuqaroning advokat so'rovi va uning tugmalari — ./bot-leads.ts
 //   admin: chek ostidagi Tasdiqlash / Rad etish tugmalari, /admin (navbat va hisobot), /stat (jonli statistika)
-import { SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, formatSum, getAccount, setPendingFile } from './billing.js';
+import { SUB_PRICE, adminIds, awaiting, billingSummary, claimAdmin, formatSum, getAccount, keepPendingFile, takePendingFile } from './billing.js';
 import { adminReport, statsText } from './admin-stats.js';
 import { chatText, chatVoice, resetChat, type Run } from './bot-chat.js';
 import { chatDocument } from './bot-docs.js';
-import { accountText, mainKeyboard, onDecision, onReceipt, parseDecision, showQueue, showSubscription } from './bot-pay.js';
+import { mainKeyboard, onDecision, onReceipt, parseDecision, showAccount, showQueue, showSubscription } from './bot-pay.js';
 import { askLead, dropLeadDraft, onLeadCallback, onLeadText, onLeadVoice, reaskLead, type LeadFrom } from './bot-leads.js';
 import { askLawyerArea, beginLawyer, onLawyerCallback, onLawyerContact, onLawyerText, showCabinet, showLawyerCard, showLawyers } from './bot-lawyers.js';
 import { REF_NEEDED, REF_PRICE, addReferral, hasDiscount, markStarted, parseRef, refLink } from './referral.js';
@@ -155,6 +155,8 @@ const FILE_ASK: Record<Lang, { q: string; pay: string; doc: string; again: strin
   ru: { q: 'Что это?', pay: '💳 Чек об оплате', doc: '📄 Документ — проверьте', again: 'Отправьте файл ещё раз.' },
   en: { q: 'What is this?', pay: '💳 Payment receipt', doc: '📄 A document to check', again: 'Please send the file again.' },
 };
+/** «Bu nima?» tugmalari: file:pay|doc[:<file_unique_id>] (belgisiz — eski tugma) */
+const FILE_CB_RE = /^file:(pay|doc)(?::([\w-]{1,48}))?$/;
 const DOC_HINT: Record<Lang, string> = { uz: 'Hujjatni rasm yoki PDF ko‘rinishida yuboring.', ru: 'Отправьте документ как фото или PDF.', en: 'Send the document as a photo or PDF.' };
 /** Qisqa xizmat xabarlari: yangi suhbat, noma'lum buyruq, ruxsat, juda ko'p xabar, javob berilmadi */
 const MISC: Record<Lang, { fresh: string; noCommand: string; hint: string; adminOnly: string; denied: string; slow: string; late: string }> = {
@@ -249,7 +251,7 @@ export async function sayLate(u: Update): Promise<void> {
 async function showInvite(chatId: number, user: TgUser, lang: Lang) {
   const acc = await getAccount(user.id);
   const link = refLink(user.id);
-  const text = REF[lang].invite(link, Math.min(acc?.refCount || 0, REF_NEEDED), formatSum(REF_PRICE), formatSum(SUB_PRICE)) + (hasDiscount(acc) ? REF[lang].ready : acc?.refDiscountUsed ? REF[lang].used : '');
+  const text = REF[lang].invite(link, Math.min(acc?.refCount || 0, REF_NEEDED), formatSum(REF_PRICE, lang), formatSum(SUB_PRICE, lang)) + (hasDiscount(acc) ? REF[lang].ready : acc?.refDiscountUsed ? REF[lang].used : '');
   const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(REF[lang].shareText)}`;
   return say(chatId, text, { reply_markup: { inline_keyboard: [[{ text: REF[lang].share, url: share }], ...(hasDiscount(acc) ? [[{ text: START[lang].sub, callback_data: 'sub' }]] : [])] } });
 }
@@ -264,7 +266,7 @@ async function onReferral(inviterId: number, user: TgUser): Promise<boolean> {
   const l = await langFor(inviterId);
   // Taklif qilgan odam botni to'xtatgan bo'lishi mumkin: xabar yetmasa ham hisob saqlanadi
   if (r.count < REF_NEEDED) await say(inviterId, REF[l].joined(r.count)).catch(() => {});
-  else if (r.reached) await say(inviterId, REF[l].reached(formatSum(REF_PRICE)), { reply_markup: { inline_keyboard: [[{ text: START[l].sub, callback_data: 'sub' }]] } }).catch(() => {});
+  else if (r.reached) await say(inviterId, REF[l].reached(formatSum(REF_PRICE, l)), { reply_markup: { inline_keyboard: [[{ text: START[l].sub, callback_data: 'sub' }]] } }).catch(() => {});
   return false;
 }
 
@@ -338,7 +340,7 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
     // Odam boshqa ishga o'tdi (yangi suhbat, tayyor savol, obuna, hisob, taklif, fayl): kutilayotgan tavsif bekor — keyingi matni
     // advokatlarga emas, Davoga boradi. Til tugmasi bu ro'yxatda yo'q: til almashsa so'rov oynasi yangi tilda qayta yuboriladi.
     // Rol, advokat bo'lib qo'shilish, yo'nalish va hudud tugmalari ham boshqa ish: keyingi xabar so'rov tavsifi bo'lib ketmasin
-    if (/^(new|sub|me|ref|ex:(wage|aliment|debt)|file:(pay|doc)|role:\w+|lawyer:join|la:\w+|lr:\d+)$/.test(cb.data || '')) await dropLeadDraft(cb.from.id);
+    if (/^(new|sub|me|ref|ex:(wage|aliment|debt)|file:(pay|doc)(:[\w-]+)?|role:\w+|lawyer:join|la:\w+|lr:\d+)$/.test(cb.data || '')) await dropLeadDraft(cb.from.id);
     const lang = langOf(cb.from);
     if (cb.data === 'new') {
       await resetChat(cb.from.id);
@@ -382,15 +384,18 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
     if (need) return void (await askLead(chatId, who, lang, need[1]));
     // Advokat oqimi: yo'nalish, hudud va adminning ariza ostidagi qarori
     if (await onLawyerCallback(cb, chatId, who, lang, isAdmin)) return;
-    if (cb.data === 'file:pay' || cb.data === 'file:doc') {
-      const f = (await getAccount(cb.from.id))?.pendingFile;
+    const file = FILE_CB_RE.exec(cb.data || '');
+    if (file) {
+      // Fayl tugmaning o'zida: har «Bu nima?» savoli o'z fayliga tegishli (eski tugmada belgi yo'q — oxirgi fayl). Fayl atomar olinadi:
+      // ikki marta tez bosilsa ikkinchisi jim o'tadi (bir chek — bitta javob)
+      const f = await within(takePendingFile(cb.from.id, file[2]), 4_000).catch((e) => (console.error('bot file', String(e).slice(0, 160)), null));
+      if (f === 'taken') return;
       if (!f) return void (await say(chatId, FILE_ASK[lang].again));
-      await setPendingFile(cb.from.id, null);
       if (cb.message) await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
-      return void (cb.data === 'file:pay' ? await onReceipt(chatId, who, f, lang) : await chatDocument(chatId, cb.from.id, f.fileId, lang, run));
+      return void (file[1] === 'pay' ? await onReceipt(chatId, who, f, lang) : await chatDocument(chatId, cb.from.id, f.fileId, lang, run));
     }
     if (cb.data === 'sub') return void (await showSubscription(chatId, cb.from.id, lang));
-    if (cb.data === 'me') return void (await say(chatId, accountText(await getAccount(cb.from.id), Date.now(), lang), { reply_markup: mainKeyboard(lang) }));
+    if (cb.data === 'me') return void (await showAccount(chatId, cb.from.id, lang));
     if (cb.data === 'adm:queue' && isAdmin) return void (await showQueue(chatId));
     if (cb.data === 'adm:law' && isAdmin) return void (await showLawyers(chatId));
     if ((cb.data === 'adm:stats' || cb.data === 'adm:stats:r') && isAdmin) return void (await showStats(chatId, cb.data === 'adm:stats:r' ? cb.message?.message_id : undefined));
@@ -401,7 +406,8 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
   const user = msg.from;
   const who = leadFrom(user);
   const lang = langOf(user);
-  const text = (msg.text || '').trim();
+  // «/obuna@mydavo_bot» (guruhdan yoki havoladan ko'chirilgan buyruq) — «/obuna» bilan bir xil
+  const text = (msg.text || '').trim().replace(/^(\/[A-Za-z_]+)@\w+/, '$1');
   const langCommand = /^\/(til|lang|language|yazyk)(@\w+)?$/i.test(text);
 
   // Kontaktda matn yo'q: advokat o'z raqamini yuborgan bo'lsa, reyestr tekshiruvi shu yerda. Advokat boshqa ishga o'tdi: ochiq qolgan
@@ -438,7 +444,8 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
     if (!withPhoto.ok) await say(msg.chat.id, hello.caption, { reply_markup: hello.reply_markup });
     run.answered = true; // salom yetdi: bundan keyingi xato «javob bera olmadim» xabarini chiqarmaydi
     // Kimligi hali noma'lum bo'lsa — bitta bosishda so'raymiz (advokat va fuqarolarni ajratish uchun)
-    const known = (await getAccount(user.id))?.role;
+    // Baza javob bermasa 2 soniyadan ortiq kutilmaydi: savol yana ko'rsatiladi (bu zararsiz)
+    const known = (await within(getAccount(user.id), 2_000).catch(() => undefined))?.role;
     if (!known) await say(msg.chat.id, `<b>${START[lang].who}</b>`, { reply_markup: roleKeyboard(lang) });
     return;
   }
@@ -453,7 +460,7 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
   if (lawyerCard && (await adminIds()).includes(user.id)) return void (await showLawyerCard(msg.chat.id, Number(lawyerCard[1])));
   if (text === '/advokat' || lawyerCard) return void (await beginLawyer(msg.chat.id, who, lang));
   if (/^\/(kabinet|cabinet)(@\w+)?$/.test(text)) return void (await showCabinet(msg.chat.id, user.id, lang));
-  if (text === '/hisob') return void (await say(msg.chat.id, accountText(await getAccount(user.id), Date.now(), lang), { reply_markup: mainKeyboard(lang) }));
+  if (text === '/hisob') return void (await showAccount(msg.chat.id, user.id, lang));
   const support = /^\/murojaat(?:@\w+)?(?:\s+([\s\S]+))?$/.exec(text);
   if (support) return void (await onSupport(msg.chat.id, user, (support[1] || '').trim()));
   if (text === '/admin' || text === '/stat' || text === '/statistika') {
@@ -464,12 +471,15 @@ export async function handleUpdate(u: Update, run: Run = { until: Date.now() + 5
     if (msg.document && !/^(image\/|application\/pdf)/.test(msg.document.mime_type || '')) return void (await say(msg.chat.id, DOC_HINT[lang]));
     const photo = msg.photo?.[msg.photo.length - 1];
     const file = photo ?? msg.document!;
-    const acc = await getAccount(user.id);
-    // Obuna bosilmagan: bu tahlil uchun hujjat
-    if (!awaiting(acc?.awaitingReceipt ?? undefined)) return void (await chatDocument(msg.chat.id, user.id, file.file_id, lang, run));
-    // To'lov kutilyapti: fayl chek ham, hujjat ham bo'lishi mumkin — adashmaslik uchun so'raymiz
-    await setPendingFile(user.id, { fileId: file.file_id, uniqueId: file.file_unique_id, isPhoto: !!photo });
-    return void (await say(msg.chat.id, FILE_ASK[lang].q, { reply_markup: { inline_keyboard: [[{ text: FILE_ASK[lang].pay, callback_data: 'file:pay' }], [{ text: FILE_ASK[lang].doc, callback_data: 'file:doc' }]] } }));
+    // Tahlilga baza kerak emas: hisob o'qilmasa (baza javob bermayapti) fayl hujjat deb tahlil qilinadi, 2 soniyadan ortiq kutilmaydi
+    const acc = await within(getAccount(user.id), 2_000).catch(() => undefined);
+    // Obuna bosilmagan va tekshirilayotgan chek yo'q: bu tahlil uchun hujjat. Chek tekshirilayotgan bo'lsa ham so'raladi — qayta yuborilgan
+    // chek shartnoma deb tahlil qilinmasin (💳 tanlansa «chekingiz tekshirilyapti» deyiladi)
+    if (!awaiting(acc?.awaitingReceipt ?? undefined) && !acc?.pendingPayment) return void (await chatDocument(msg.chat.id, user.id, file.file_id, lang, run));
+    // To'lov kutilyapti: fayl chek ham, hujjat ham bo'lishi mumkin — adashmaslik uchun so'raymiz. Fayl belgisi tugmaning o'zida
+    await within(keepPendingFile(user.id, { fileId: file.file_id, uniqueId: file.file_unique_id, isPhoto: !!photo }), 3_000).catch((e) => console.error('bot file save', String(e).slice(0, 160)));
+    const tag = /^[\w-]{1,48}$/.test(file.file_unique_id) ? `:${file.file_unique_id}` : '';
+    return void (await say(msg.chat.id, FILE_ASK[lang].q, { reply_markup: { inline_keyboard: [[{ text: FILE_ASK[lang].pay, callback_data: `file:pay${tag}` }], [{ text: FILE_ASK[lang].doc, callback_data: `file:doc${tag}` }]] } }));
   }
   const voice = msg.voice ?? msg.audio;
   // Advokat so'rovining tavsifi kutilayotgan bo'lsa, ovozli xabar — o'sha tavsif (matnga aylantiriladi); aks holda Davoga savol

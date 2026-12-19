@@ -361,8 +361,11 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
       for (const s of secrets) expect(flat(m, r.lead.id)).not.toContain(s);
       expect(m).toMatchObject({ parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ callback_data: `ld:t:${r.lead.id}` }], [{ web_app: { url: CABINET } }]] } });
       expect(m.text).toContain("Oylik &amp; ta'til puli berilmadi");
-      expect(m.text).toContain('Toshkent shahri');
     }
+    // Hudud nomi har advokatning o'z tilida (ilovadagidek)
+    expect(to(1)[0].text).toContain('Регион: г. Ташкент');
+    expect(to(2)[0].text).toContain('Region: Tashkent city');
+    expect(to(3)[0].text).toContain('Toshkent shahri');
     expect(F.LEAD_CB_RE.exec(to(1)[0].reply_markup.inline_keyboard[0][0].callback_data)?.slice(1)).toEqual(['t', r.lead.id]);
     expect(to(1)[0].text).toMatch(/Новый запрос от клиента[\s\S]*Направление: Трудовое/);
     expect(to(1)[0].reply_markup.inline_keyboard.flat().map((b: { text: string }) => b.text)).toEqual(['✅ Принимаю', '🗂 Кабинет']);
@@ -417,7 +420,7 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     expect(h.sent).toHaveLength(3);
 
     const [client] = to(5001);
-    expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat A<\/b> \(@adv_1\) has accepted your request\.\nLabour · Toshkent shahri/);
+    expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat A<\/b> \(@adv_1\) has accepted your request\.\nLabour · Tashkent city/);
     expect(client.text.endsWith("\n\n⚠️ Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.")).toBe(true); // uz va ru — keyingi ikki sinovda
     expect(client.reply_markup.inline_keyboard).toEqual([[{ text: '✍️ Message the lawyer', url: 'https://t.me/adv_1' }]]);
     const [mine] = to(1);

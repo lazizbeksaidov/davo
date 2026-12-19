@@ -83,7 +83,16 @@ vi.mock('../src/server/billing.js', async (orig) => {
     ...real,
     adminIds: async () => h.admins,
     getAccount: async (id: number) => h.accounts.get(id),
-    setPendingFile: async (id: number, f: unknown) => void h.accounts.set(id, { ...h.accounts.get(id), pendingFile: f }),
+    keepPendingFile: async (id: number, f: any) => {
+      const acc = h.accounts.get(id) ?? {};
+      h.accounts.set(id, { ...acc, pendingFile: f, pendingFiles: real.withFile(acc.pendingFiles, f) });
+    },
+    takePendingFile: async (id: number, uid?: string) => {
+      const c = real.claimFile(h.accounts.get(id) as never, uid);
+      if (c.patch) h.accounts.set(id, { ...h.accounts.get(id), ...c.patch });
+      return c.file;
+    },
+    openPayment: async () => null,
     setAwaiting: async (id: number, on: boolean) => void h.accounts.set(id, { ...h.accounts.get(id), awaitingReceipt: on ? Date.now() : null }),
     createPayment: async (p: any) => {
       const payment = { id: String(++n).padStart(12, '0'), tgId: p.tgId, name: p.name, username: p.username, amount: p.amount, status: 'pending', fileId: p.fileId, isPhoto: p.isPhoto, createdAt: Date.now() };
@@ -316,6 +325,9 @@ describe('to‘lov yo‘li odam tanlagan tilda', () => {
     h.files.set('R1', JPEG);
     await handleUpdate(cb('sub'));
     expect(texts(101).at(-1)).toContain('Подписка Davo');
+    // Narx rus tilida «сум» (ilovadagidek), «so'm» emas
+    expect(texts(101).at(-1)).toContain('Подписка Davo — 29 000 сум / 30 дней');
+    expect(texts(101).at(-1)).not.toContain("so'm");
     expect(texts(101).at(-1)).toContain('0000 1111 2222 3333');
     await handleUpdate(msg({ photo: [{ file_id: 'R1', file_unique_id: 'uR1' }] }));
     expect(texts(101).at(-1)).toBe('Что это?');
@@ -332,5 +344,11 @@ describe('to‘lov yo‘li odam tanlagan tilda', () => {
     expect(accountText(undefined, Date.now(), 'uz')).toContain('Hisobingiz');
     expect(subscriptionText('1', '', 29_000, false, true, 'uz')).toContain('Davo obunasi');
     expect(subscriptionText('1', '', 29_000, false, true, 'en')).toContain('Davo subscription');
+    expect(subscriptionText('1', '', 29_000, false, true, 'en')).toContain('Transfer 29 000 UZS to this card');
+    expect(subscriptionText('1', '', 14_500, true, false, 'ru')).toContain('(обычная цена 29 000 сум)');
+    expect(subscriptionText('1', '', 29_000, false, true, 'uz')).toContain("29 000 so'm");
+    // Taklif oynasi ham odam tilida
+    await handleUpdate(msg({ text: '/taklif' }));
+    expect(texts(101).at(-1)).toContain('costs you 14 500 UZS (normally 29 000 UZS)');
   });
 });

@@ -5,7 +5,7 @@ import { DOCUMENTS, docFileName, renderDocHtml } from '../domain/documents.js';
 import { DISCLAIMER } from '../domain/legal.js';
 import { SERVICES } from '../domain/services.js';
 import { lawyerAreaOf } from '../domain/lawyers.js';
-import { answer, answerOffline, cleanTurns, lockedFor, type OpenTool } from './answer.js';
+import { TURN_MAX_LEN, answer, answerOffline, cleanTurns, lockedFor, type OpenTool } from './answer.js';
 import { adminIds, getAccount, hasPro } from './billing.js';
 import type { ChatTurn } from './llm.js';
 import { withinBudget, withinBudgetAs, type BudgetName } from './ratelimit.js';
@@ -223,6 +223,10 @@ interface Texts {
   again: string;
   freeOut: (voice: boolean, n: number) => string;
   proOut: (voice: boolean, n: number) => string;
+  /** Kunlik limit hali bor, lekin bugungi urinishlar tugagan (javobsiz qolganlari ham sanaladi): obuna taklifi emas, halol gap */
+  tries: (voice: boolean) => string;
+  /** Uzun matnning faqat boshi o'qildi */
+  cut: string;
   voiceLong: string;
   voiceUnclear: string;
   voiceOff: string;
@@ -240,6 +244,11 @@ const T: Record<Lang, Texts> = {
     again: '🔄 Yangi savol',
     freeOut: (voice, n) => `Bugungi bepul ${voice ? 'ovozli xabarlar' : 'savollar'} tugadi. Ertaga yana ochiladi — yoki obuna bilan kuniga ${n} tagacha so'rashingiz mumkin.`,
     proOut: (voice, n) => `Bugungi ${voice ? 'ovozli xabarlar' : 'savollar'} limiti tugadi (kuniga ${n} ta). Ertaga yana ochiladi.`,
+    tries: (voice) =>
+      voice
+        ? "Bugun javob chiqmagan ovozli urinishlar juda ko'p bo'ldi. Savolingizni yozib yuboring."
+        : "Bugun javob chiqmagan urinishlar juda ko'p bo'ldi, shuning uchun bugungi yozma savollar to'xtatildi. Ertaga yana yozing — kalkulyatorlar va arizalar ilovada ishlayapti.",
+    cut: "✂️ Matn uzun edi — faqat boshini o'qidim. Hujjatni tekshirish uchun uni rasm yoki PDF qilib yuboring.",
     voiceLong: `Ovozli xabar ${MAX_VOICE_SEC} soniyadan qisqa bo'lsin (fayl juda katta bo'lsa ham qabul qilinmaydi). Asosiy gapni qisqa qilib, ovozli xabar bilan ayting.`,
     voiceUnclear: "Ovozni tanib bo'lmadi. Yana bir bor, sokinroq joyda ayting yoki yozib yuboring.",
     voiceOff: 'Hozir ovozli xabarni tinglay olmayapman. Savolingizni yozib yuboring.',
@@ -254,6 +263,11 @@ const T: Record<Lang, Texts> = {
     again: '🔄 Новый вопрос',
     freeOut: (voice, n) => `Бесплатные ${voice ? 'голосовые сообщения' : 'вопросы'} на сегодня закончились. Завтра откроются снова — или с подпиской можно задавать до ${n} в день.`,
     proOut: (voice, n) => `Лимит ${voice ? 'голосовых сообщений' : 'вопросов'} на сегодня исчерпан (${n} в день). Завтра откроется снова.`,
+    tries: (voice) =>
+      voice
+        ? 'Сегодня было слишком много голосовых попыток без ответа. Напишите вопрос текстом.'
+        : 'Сегодня было слишком много попыток без ответа, поэтому письменные вопросы на сегодня остановлены. Напишите завтра — калькуляторы и заявления в приложении работают.',
+    cut: '✂️ Текст длинный — я прочитал только начало. Чтобы проверить документ, отправьте его фото или PDF.',
     voiceLong: `Голосовое сообщение должно быть короче ${MAX_VOICE_SEC} секунд (слишком большой файл тоже не принимается). Скажите главное коротко голосовым сообщением.`,
     voiceUnclear: 'Не удалось разобрать голос. Скажите ещё раз в более тихом месте или напишите текстом.',
     voiceOff: 'Сейчас не могу прослушать голосовое сообщение. Напишите вопрос текстом.',
@@ -268,6 +282,11 @@ const T: Record<Lang, Texts> = {
     again: '🔄 New question',
     freeOut: (voice, n) => `Today's free ${voice ? 'voice messages' : 'questions'} are used up. They reset tomorrow — or with a subscription you can ask up to ${n} a day.`,
     proOut: (voice, n) => `Today's limit of ${voice ? 'voice messages' : 'questions'} is used up (${n} a day). It resets tomorrow.`,
+    tries: (voice) =>
+      voice
+        ? 'There were too many voice attempts without an answer today. Please type your question.'
+        : 'There were too many attempts without an answer today, so written questions are paused until tomorrow. The calculators and applications in the app are working.',
+    cut: '✂️ The text was long, so I read only the beginning. To check a document, send it as a photo or PDF.',
     voiceLong: `The voice message must be shorter than ${MAX_VOICE_SEC} seconds (a very large file is not accepted either). Say the main point briefly in a voice message.`,
     voiceUnclear: 'I could not make out the voice message. Say it once more in a quieter place or type it.',
     voiceOff: 'I cannot listen to voice messages right now. Please type your question.',
@@ -328,7 +347,7 @@ async function sendGuide(chatId: number, tgId: number, ask: Extract<Action, { ty
  * Savolga javob. `funded: false` — javoblarning kunlik umumiy chegarasi tugagan: model chaqirilmaydi, pulsiz zaxira yo'l ishlaydi
  * (kalit so'z bo'yicha kalkulyator yoki ariza; mos kelmasa — «bugungi chegara tugadi» degan halol gap).
  */
-async function respond(chatId: number, tgId: number, c: Session, userText: string, viaVoice: boolean, run: Run, funded = true) {
+async function respond(chatId: number, tgId: number, c: Session, userText: string, viaVoice: boolean, run: Run, funded = true, cut = false) {
   const { s, pro } = c;
   const kind: Kind = viaVoice ? 'voice' : 'text';
   // Oldin saqlangan qulflangan vosita (eski suhbat yoki obuna tugagan) kontekstdan olib tashlanadi
@@ -354,7 +373,8 @@ async function respond(chatId: number, tgId: number, c: Session, userText: strin
   if (locked) links.push({ text: SUB_BUTTON[lang], callback_data: 'sub' });
   const ask = out.actions.find((a) => a.type === 'show_guide');
   const doc = out.actions.some((a) => a.type === 'draft_document') ? readyDocument(ws) : null;
-  const delivered = await tg('sendMessage', { chat_id: chatId, text: `${reply.slice(0, 3800)}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(lang, links), disable_web_page_preview: true });
+  // Uzun matnning faqat boshi o'qilgan bo'lsa (cleanTurns) — odamga aytiladi; ogohlantirish har doim oxirida
+  const delivered = await tg('sendMessage', { chat_id: chatId, text: `${reply.slice(0, 3800)}${cut ? `\n\n${T[lang].cut}` : ''}\n\n${NOTICE[lang]}`, reply_markup: appKeyboard(lang, links), disable_web_page_preview: true });
   // Javob odamga yetmadi: savol hisobga olinmaydi, xato esa api/telegram.ts ga chiqadi («qayta yuboring»)
   if (!delivered.ok) throw new Error(`javob yuborilmadi: ${delivered.description ?? ''}`);
   // Javob yetdi: shu paytdan savol kunlik limitga va suhbatga yoziladi. Qo'llanma yoki fayl keyin chiqmasa ham
@@ -388,12 +408,14 @@ async function respond(chatId: number, tgId: number, c: Session, userText: strin
 
 export async function chatText(chatId: number, tgId: number, text: string, run: Run = newRun()) {
   const c = await openSession(tgId);
-  if (quotaLeft(c.s, 'text', c.pro) <= 0 || !(await takeTry(tgId, 'text', BOT_LIMITS[c.pro ? 'pro' : 'free'].text))) return finish(chatId, run, limitText('text', c.pro, c.lang), limitKeyboard(c.lang));
+  if (quotaLeft(c.s, 'text', c.pro) <= 0) return finish(chatId, run, limitText('text', c.pro, c.lang), limitKeyboard(c.lang));
+  // Javob yetkazilgan savollar limitga yetmagan, lekin urinishlar tugagan (model ishlamagan): «bepul savollar tugadi, obuna oling» — yolg'on bo'lardi
+  if (!(await takeTry(tgId, 'text', BOT_LIMITS[c.pro ? 'pro' : 'free'].text))) return finish(chatId, run, T[c.lang].tries(false), appKeyboard(c.lang));
   // Javoblarning kunlik umumiy chegarasi (sayt bilan bitta hisob). Urinish undan oldin sanaladi: limiti tugagan hisob
   // qayta-qayta yozib, hammaga umumiy chegarani sarflay olmaydi
   const funded = await budget(tgId, 'agent', 1, c.pro);
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-  await respond(chatId, tgId, c, text.slice(0, 1500), false, run, funded);
+  await respond(chatId, tgId, c, text.slice(0, 1500), false, run, funded, text.length > TURN_MAX_LEN);
 }
 
 export async function chatVoice(chatId: number, tgId: number, voice: { file_id: string; duration?: number; mime_type?: string; file_size?: number }, run: Run = newRun()) {
@@ -406,7 +428,8 @@ export async function chatVoice(chatId: number, tgId: number, voice: { file_id: 
   if ((voice.duration ?? 0) > MAX_VOICE_SEC || (voice.file_size ?? 0) > maxBytes) return finish(chatId, run, t.voiceLong);
   tg('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
   // Har bir urinish sanaladi (tanib bo'lmagani ham): aks holda shovqin yuborib tanish xizmatini cheksiz ishlatish mumkin edi
-  if (!(await takeTry(tgId, 'voice', BOT_LIMITS[c.pro ? 'pro' : 'free'].voice))) return overLimit();
+  // Ovozli savollar limiti hali bor, urinishlar tugagan (tanib bo'lmagan yoki javobsiz qolgan): obuna emas, yozib yuborish taklif qilinadi
+  if (!(await takeTry(tgId, 'voice', BOT_LIMITS[c.pro ? 'pro' : 'free'].voice))) return finish(chatId, run, t.tries(true), appKeyboard(c.lang));
   const bytes = await tgDownload(voice.file_id, maxBytes);
   // Hajmi oldindan ma'lum bo'lmagan fayl yuklanmadi — chegaradan katta deb olinadi (pullik tanishga 1 MB dan katta yozuv bormaydi)
   if (!bytes && voice.file_size === undefined) return finish(chatId, run, t.voiceLong);
