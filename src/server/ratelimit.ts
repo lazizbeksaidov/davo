@@ -53,9 +53,19 @@ function memHit(key: string, windowSec: number, now: number) {
   return cur.n;
 }
 
+/**
+ * So'rov yuborgan IP. IPv6 manzil /64 tarmog'igacha qisqartiriladi: bitta uy yoki server odatda butun /64 ga ega va har so'rovda
+ * yangi manzil olib, IP bo'yicha chegaralardan qochishi mumkin edi.
+ */
 export function clientIp(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for') || '';
-  return (fwd.split(',')[0] || req.headers.get('x-real-ip') || 'local').trim().slice(0, 64);
+  const ip = (fwd.split(',')[0] || req.headers.get('x-real-ip') || 'local').trim().slice(0, 64);
+  if (!ip.includes(':') || ip.includes('.')) return ip; // IPv4 (shu jumladan ::ffff:1.2.3.4)
+  const [head, tail = ''] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '') || '0').join(':')}::/64`;
 }
 
 /** Tasdiqlangan Telegram hisobi (X-Davo-Session sarlavhasi); yo'q yoki yaroqsiz bo'lsa null */

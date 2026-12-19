@@ -12,7 +12,7 @@ const json = (data: unknown, status = 200) => Response.json(data, { status, head
 const MAX_AUDIO = 4 * 1024 * 1024;
 
 export async function POST(req: Request) {
-  if (!(await allow(req, [{ name: 'lab-10m', max: 10, windowSec: 600 }]))) return tooMany();
+  if (!(await allow(req, [{ name: 'lab-10m', max: 10, windowSec: 600, shared: false }]))) return tooMany();
   const tgId = verifySession(req.headers.get('x-davo-session') || undefined);
   if (!tgId) return json({ error: 'login' }, 401);
   if (!(await adminIds().catch(() => [] as number[])).includes(tgId)) return json({ error: 'locked' }, 403);

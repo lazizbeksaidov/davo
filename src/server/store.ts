@@ -46,6 +46,9 @@ let softUntil = 0; // shu vaqtgacha «server hali isinmoqda» deb hisoblaymiz: d
 let tripped = false; // oxirgi murojaat javobsiz qolgan: tanaffusdan keyingi birinchi so'rov — sinov
 let episode = 0; // aniq uzilishda ortadi: undan oldingi so'rovning kechikkan javobi uzgichni yopib qo'ymasin
 let warm = false; // shu server bazadan kamida bir marta javob olgan
+let hangingSince = 0; // tasdiqlangan kechikishlar shu paytdan beri uzilmasdan davom etyapti (0 — baza oxirgi marta javob bergan)
+/** Baza o'zi rad etmasa (faqat kechiksa), egasiga xabar shuncha vaqt uzluksiz kechikishdan keyin boradi: bitta sekin daqiqa — xabar emas */
+const HANG_ALERT_MS = 3 * 60_000;
 
 /**
  * Baza yaqinda javob berdimi. false — oxirgi murojaat javobsiz qoldi yoki kvota tugagan: taxminan 30 soniya bazaga bormaymiz.
@@ -68,20 +71,22 @@ function closeBreaker() {
   softUntil = 0;
   tripped = false;
   warm = true;
+  hangingSince = 0;
 }
 
 const DB_ALERT =
   "⚠️ <b>Baza (Firestore) javob bermayapti</b>\n" +
-  "Bepul rejaning kunlik kvotasi tugagan bo'lishi mumkin (20 ming yozuv, 50 ming o'qish; Toshkent vaqti bilan 12:00–13:00 atrofida yangilanadi) " +
-  "yoki xizmat vaqtincha ishlamayapti: console.firebase.google.com → Firestore → Usage.\n\n" +
+  "Baza so'rovlarni rad etyapti yoki bir necha daqiqadan beri javobsiz. Holatini ko'ring: console.cloud.google.com → davo-uz → Firestore " +
+  "(Usage va xatolar) hamda status.cloud.google.com.\n\n" +
   "Davo javob berishda davom etyapti: limitlar shu server xotirasida sanalyapti. Statistika va yangi hisoblar yozilmayapti; " +
   "to'lov, advokat so'rovlari va jonli suhbat ishlamasligi mumkin.";
 
 /**
  * Uzgichni ochadi. `soft` — yangi server birinchi murojaatda kechikdi: bazaga bormaymiz, lekin shu vaqtgacha uni «ishlamayapti» demaymiz.
- * `confirmed` — uzilish aniq (baza o'zi rad etdi yoki tanaffusdan keyingi sinov ham javobsiz qoldi): egasiga xabar boradi.
+ * `confirmed` — uzilish aniq (baza o'zi rad etdi yoki tanaffusdan keyingi sinov ham javobsiz qoldi).
+ * Egasiga xabar: baza o'zi rad etganda (`refused`) darhol; faqat kechikayotgan bo'lsa — kechikish HANG_ALERT_MS uzluksiz davom etsa.
  */
-function openBreaker(why: string, soft: number, confirmed: boolean): number {
+function openBreaker(why: string, soft: number, confirmed: boolean, refused = false): number {
   const now = Date.now();
   if (!tripped || confirmed) console.error(`firestore: ${BREAK_MS / 1000} soniya bazasiz —`, why);
   tripped = true;
@@ -89,7 +94,9 @@ function openBreaker(why: string, soft: number, confirmed: boolean): number {
   softUntil = confirmed ? 0 : Math.max(softUntil, soft);
   if (confirmed) {
     episode++;
-    void alertAdmins('firestore', DB_ALERT, now); // kutilmaydi: ogohlantirish javobni kechiktirmasin
+    if (!hangingSince) hangingSince = now;
+    // kutilmaydi: ogohlantirish javobni kechiktirmasin
+    if (refused || now - hangingSince >= HANG_ALERT_MS) void alertAdmins('firestore', DB_ALERT, now);
   }
   return episode;
 }
@@ -126,7 +133,7 @@ async function guarded<T>(what: string, ms: number, run: (d: Firestore) => Promi
       closeBreaker(); // baza javob berdi: xato mantiqiy, uni chaqiruvchi hal qiladi
       throw e;
     }
-    openBreaker(`${what}: ${String(e).slice(0, 120)}`, 0, true);
+    openBreaker(`${what}: ${String(e).slice(0, 120)}`, 0, true, true);
     return { ok: false };
   } finally {
     clearTimeout(timer);
@@ -149,6 +156,7 @@ export const resetDbGuard = (warmed = false) => {
   tripped = false;
   episode = 0;
   warm = warmed;
+  hangingSince = 0;
   alerted.clear();
 };
 
@@ -217,6 +225,25 @@ const UID_RE = /^[a-z0-9-]{8,64}$/i;
  * tashlab yuboriladi, xato tashlanmaydi. `ms` — kutish muddati (hech kim javob kutmaydigan joyda uzunroq berish mumkin).
  * Brauzer ID'si bilan kelgan tashrif — recordVisit: yangi va faol foydalanuvchilar ham shu yerda sanaladi.
  */
+/**
+ * Kunlik hisoblagich bo'laklari. Bitta hujjatga Firestore soniyasiga taxminan bitta yozuvni ko'taradi: zalda ko'p odam bir vaqtda kirsa
+ * hamma hodisa bitta `daily/<kun>` hujjatiga navbatga tushib kechikardi (uzgich ochilib, statistika yo'qolardi). Shuning uchun hodisa, tashrif
+ * va kirish hisoblari tasodifiy bo'lakka yoziladi (`daily/<kun>/shards/<0..7>`), readStats ularni asosiy hujjat bilan qo'shib o'qiydi.
+ * Ovoz soniyalari va to'lov tushumi asosiy hujjatda qoladi: ular tranzaksiyada aniq chegara bilan tekshiriladi.
+ */
+export const DAY_SHARDS = 8;
+const dayShard = (d: Firestore, dt: string) => d.doc(`daily/${dt}/shards/${Math.floor(Math.random() * DAY_SHARDS)}`);
+
+type Counts = { [k: string]: number | string | Counts };
+/** Ichma-ich hisoblarni qo'shadi (sonlar yig'iladi, matn — masalan `date` — tegilmaydi) */
+function addCounts(into: Counts, from: Counts): Counts {
+  for (const [k, v] of Object.entries(from)) {
+    if (typeof v === 'number') into[k] = (typeof into[k] === 'number' ? (into[k] as number) : 0) + v;
+    else if (v && typeof v === 'object') into[k] = addCounts(into[k] && typeof into[k] === 'object' ? (into[k] as Counts) : {}, v);
+  }
+  return into;
+}
+
 export async function recordEvent(type: EventType, opts: { uid?: string; detail?: string } = {}, ms: number = DB_DEADLINE.counter): Promise<void> {
   if (process.env.DAVO_NO_STATS) return; // mahalliy sinovlar haqiqiy statistikani buzmasin
   if (type === 'visit' && opts.uid && UID_RE.test(opts.uid)) return recordVisit(opts.uid);
@@ -227,7 +254,7 @@ export async function recordEvent(type: EventType, opts: { uid?: string; detail?
       // set(..., {merge}) ichida nuqtali kalit oddiy nom bo'lib qoladi, shuning uchun ichma-ich obyekt ishlatiladi
       const inc: Record<string, unknown> = { date: today, events: { [type]: FieldValue.increment(1) } };
       if (opts.detail) inc.details = { [type]: { [opts.detail.replace(/[^a-z0-9_]/gi, '_').slice(0, 40)]: FieldValue.increment(1) } };
-      await d.doc(`daily/${today}`).set(inc, { merge: true });
+      await dayShard(d, today).set(inc, { merge: true });
     });
   } catch (e) {
     console.error('event', type, String(e).slice(0, 160));
@@ -256,7 +283,7 @@ export async function recordVisit(uid: string): Promise<void> {
         // Shu kuni qayta kirgan brauzer uchun foydalanuvchi hujjati qayta yozilmaydi: faqat tashrif sanaladi (bitta yozuv)
         if (firstToday) tx.set(ref, { lastSeen: now, lastDay: today, events: FieldValue.increment(1), ...(isNew ? { firstSeen: now, firstDay: today } : {}) }, { merge: true });
         tx.set(
-          d.doc(`daily/${today}`),
+          dayShard(d, today),
           { date: today, events: { visit: FieldValue.increment(1) }, ...(isNew ? { newUsers: FieldValue.increment(1) } : {}), ...(firstToday ? { activeUsers: FieldValue.increment(1) } : {}) },
           { merge: true },
         );
@@ -291,7 +318,7 @@ export async function upsertAccount(u: { id: number; first_name?: string; last_n
       if (isNew) Object.assign(data, { firstSeen: Date.now(), firstDay: day(), source, events: 0 });
       else if (blank) Object.assign(data, { firstSeen: Date.now(), firstDay: day(), source });
       tx.set(ref, data, { merge: true });
-      tx.set(d.doc(`daily/${day()}`), { date: day(), events: { [isNew ? 'signup' : 'login']: FieldValue.increment(1) } }, { merge: true });
+      tx.set(dayShard(d, day()), { date: day(), events: { [isNew ? 'signup' : 'login']: FieldValue.increment(1) } }, { merge: true });
       const region = regionKey(snap.get('region'));
       return { isNew, stored: true, ...(region ? { region } : {}) };
     });
@@ -399,16 +426,19 @@ export async function readStats(lastDays = 14, opts: { accounts?: number } = {})
   const today = day();
   const dates = Array.from({ length: lastDays }, (_, i) => day(Date.now() - i * 86_400_000));
   const fresh = dates.filter((dt) => dt === today || !pastDays.has(dt));
-  const [total, registered, accSnap, docs, actives] = await Promise.all([
+  const [total, registered, accSnap, docs, actives, shards] = await Promise.all([
     d.collection('users').count().get(),
     d.collection('accounts').count().get(),
     limit > 0 ? d.collection('accounts').orderBy('firstSeen', 'desc').limit(limit).get() : null,
     Promise.all(fresh.map((dt) => d.doc(`daily/${dt}`).get())),
     Promise.all(fresh.map((dt) => d.collection(`daily/${dt}/active`).count().get())),
+    Promise.all(fresh.map((dt) => d.collection(`daily/${dt}/shards`).get())),
   ]);
   const loaded = new Map<string, { day: Stats['days'][number]; tools: Record<string, number> }>();
   fresh.forEach((dt, i) => {
-    const data = (docs[i].data() || {}) as { newUsers?: number; activeUsers?: number; voiceSec?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
+    const merged = addCounts({}, (docs[i].data() || {}) as Counts);
+    for (const s of shards[i].docs) addCounts(merged, (s.data() || {}) as Counts);
+    const data = merged as { newUsers?: number; activeUsers?: number; voiceSec?: number; events?: Record<string, number>; details?: Record<string, Record<string, number>> };
     const entry = {
       // Faollar: eski tartibdagi `active` to'plami + yangi hisoblagich. Bir brauzer ikkalasiga tushmaydi (recordVisit `lastDay` ga qaraydi)
       day: { date: dt, newUsers: data.newUsers || 0, activeUsers: actives[i].data().count + Math.max(0, data.activeUsers || 0), voiceSec: Math.max(0, data.voiceSec || 0), events: data.events || {}, liveVoice: data.details?.message_voice?.live || 0 },

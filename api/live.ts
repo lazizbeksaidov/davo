@@ -88,7 +88,7 @@ export async function POST(req: Request) {
   const uid = typeof body.uid === 'string' ? body.uid : undefined;
 
   if (body.action === 'interest') {
-    if (!(await allow(req, [{ name: 'live-int-10m', max: 10, windowSec: 600 }]))) return tooMany();
+    if (!(await allow(req, [{ name: 'live-int-10m', max: 10, windowSec: 600, shared: false }]))) return tooMany();
     if (tgId) await markInterest(tgId).catch(() => {});
     await recordEvent('sub_interest', { uid }).catch(() => {});
     return new Response(null, { status: 204 });

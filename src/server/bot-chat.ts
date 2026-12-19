@@ -210,7 +210,8 @@ export async function countDelivered(tgId: number, c: Session, kind: QuotaKind) 
  */
 export async function budget(tgId: number, name: BudgetName, amount = 1, pro = false): Promise<boolean> {
   if (pro) return withinBudgetAs(name, 'admin', amount);
-  return (await withinBudget(name, amount)) || (await adminIds().catch(() => [] as number[])).includes(tgId);
+  // Obunasiz foydalanuvchi umumiy chegaraning faqat o'z ulushini ishlatadi: soxta hisoblar obunachilarning javobini ham tugatib qo'ymasin
+  return (await withinBudgetAs(name, 'free', amount)) || (await adminIds().catch(() => [] as number[])).includes(tgId);
 }
 
 /** Sinovlar uchun */

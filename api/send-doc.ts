@@ -9,7 +9,7 @@ import { telegramEnabled, tg, verifySession } from '../src/server/telegram.js';
 export async function POST(req: Request) {
   // Kirgan odam hisobi bo'yicha sanaladi (ilova sessiyani sarlavhada ham yuboradi): manzil chegarasi unga qo'llanmaydi — zalda yuzlab odam
   // bitta Wi-Fi'dan kiradi, Mini App'da esa tayyor faylni olishning yagona yo'li shu
-  if (!(await allowUser(req, [{ name: 'senddoc-10m', max: 10, windowSec: 600 }]))) return tooMany();
+  if (!(await allowUser(req, [{ name: 'senddoc-10m', max: 10, windowSec: 600, shared: false }]))) return tooMany();
   if (!telegramEnabled()) return Response.json({ error: 'telegram not configured' }, { status: 503 });
   let body: { session?: string; id?: string; values?: Record<string, unknown> };
   try {

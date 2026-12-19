@@ -270,12 +270,20 @@ async function onReferral(inviterId: number, user: TgUser): Promise<boolean> {
   return false;
 }
 
+const supportLocal = new Map<string, number>();
+
 /** /murojaat <matn>: savol, shikoyat yoki ma'lumotni o'chirish so'rovi adminga boradi (oddiy xabarlarga AI javob beradi) */
 async function onSupport(chatId: number, user: TgUser, body: string) {
   const lang = langOf(user);
   if (body.length < 5) return say(chatId, SUPPORT[lang].ask);
-  const n = await incrementWindow(`botq:msg:${user.id}:${toshkentDay()}`, 86_400).catch(() => null);
-  if (n !== null && n > 3) return say(chatId, SUPPORT[lang].limit);
+  const key = `botq:msg:${user.id}:${toshkentDay()}`;
+  // Baza javob bermasa — shu server xotirasidagi hisob: nosozlik paytida adminlarning chati murojaat bilan to'lib ketmasin
+  let n = await incrementWindow(key, 86_400).catch(() => null);
+  if (n === null) {
+    if (supportLocal.size > 5000) supportLocal.clear();
+    supportLocal.set(key, (n = (supportLocal.get(key) ?? 0) + 1));
+  }
+  if (n > 3) return say(chatId, SUPPORT[lang].limit);
   let delivered = 0;
   for (const admin of await adminIds()) {
     const r = (await say(admin, `✉️ <b>Murojaat</b>\n${mention(user.id, fullName(user))}${user.username ? ` (@${esc(user.username)})` : ''} · ID ${user.id}\n\n${esc(body.slice(0, 1500))}`).catch(() => null)) as { ok?: boolean } | null;

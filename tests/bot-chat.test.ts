@@ -42,10 +42,10 @@ vi.mock('../src/server/ratelimit.js', () => ({
     h.budgetCalls.push([name, amount]);
     return !h.spent.has(name);
   }),
-  // Obunachi va admin: sanaladi, lekin to'xtatilmaydi (haqiqiy hisob limits.test.ts da sinalgan)
-  withinBudgetAs: vi.fn(async (name: string, _who: string, amount = 1) => {
+  // Obunachi va admin: sanaladi, lekin to'xtatilmaydi; obunasiz — o'z ulushi tugasa to'xtatiladi (haqiqiy hisob limits.test.ts da sinalgan)
+  withinBudgetAs: vi.fn(async (name: string, who: string, amount = 1) => {
     h.budgetCalls.push([name, amount]);
-    return true;
+    return who !== 'free' || !h.spent.has(name);
   }),
 }));
 vi.mock('../src/server/answer.js', async (orig) => ({ ...(await orig<typeof import('../src/server/answer')>()), answer: vi.fn() }));

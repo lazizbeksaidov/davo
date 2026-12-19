@@ -115,7 +115,8 @@ export async function POST(req: Request) {
       await recordEvent(type, { detail }, DB_DEADLINE.account);
       if (tgId && take(`ut:${tgId}`, 1, TOUCH_EVERY_MS, now)) await touchAccount(tgId);
     }
-    if (tgId && type === 'onboard' && detail && ROLES.has(detail)) await setAccountRole(tgId, detail);
+    // Toifa yozuvi chegarali: kuniga 3 marta (aks holda bitta hisob tsiklda cheksiz yozuv qila olardi)
+    if (counted && tgId && type === 'onboard' && detail && ROLES.has(detail) && take(`role:${tgId}`, 3, DAY_MS, now)) await setAccountRole(tgId, detail);
   } catch (e) {
     console.error('event', String(e).slice(0, 200));
   }

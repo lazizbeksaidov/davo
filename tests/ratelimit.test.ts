@@ -38,6 +38,12 @@ describe('ratelimit (xotira rejimi)', () => {
     expect(await allow(req('4.4.4.4'), limits, 61_000)).toBe(true);
   });
   it('x-forwarded-for dan birinchi IP olinadi', () => expect(clientIp(req('9.9.9.9, 10.0.0.1'))).toBe('9.9.9.9'));
+  it('IPv6 manzil /64 tarmoqqacha qisqartiriladi: bitta tarmoqdagi har xil manzillar bitta hisob', () => {
+    expect(clientIp(req('2001:db8:85a3:0042:1000:8a2e:0370:7334'))).toBe('2001:db8:85a3:42::/64');
+    expect(clientIp(req('2001:db8:85a3:42::1'))).toBe('2001:db8:85a3:42::/64');
+    expect(clientIp(req('2001:db8::abcd'))).toBe('2001:db8:0:0::/64');
+    expect(clientIp(req('::ffff:1.2.3.4'))).toBe('::ffff:1.2.3.4');
+  });
 });
 
 describe('PII yashirish', () => {

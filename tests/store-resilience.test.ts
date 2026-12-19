@@ -47,6 +47,7 @@ h.db = {
   },
   collection: (name: string) => ({
     count: () => ({ get: async () => ({ data: () => ({ count: direct(name).length }) }) }),
+    get: async () => ({ docs: direct(name).map((p) => ({ data: () => real.docs.get(p) })) }),
     orderBy: () => ({ limit: () => ({ get: async () => ({ docs: [] }) }) }),
   }),
   runTransaction: (fn: (tx: any) => Promise<unknown>) =>
@@ -54,6 +55,21 @@ h.db = {
       real.runTransaction((tx: any) => fn({ ...tx, get: (ref: { path: string }) => (h.reads++, tx.get(ref)), set: (ref: { path: string }, data: unknown, opts: unknown) => (h.writes.push(ref.path), tx.set(ref, data, opts)) })),
     ),
 };
+
+/** Kun hisoblari: asosiy hujjat va bo'laklari (daily/<kun>/shards/*) qo'shilgan holda */
+function dayTotal(dt: string): Record<string, any> | undefined {
+  const parts = [real.docs.get(`daily/${dt}`), ...direct(`daily/${dt}/shards`).map((p) => real.docs.get(p))].filter(Boolean) as Record<string, any>[];
+  if (!parts.length) return undefined;
+  const add = (into: Record<string, any>, from: Record<string, any>) => {
+    for (const [k, v] of Object.entries(from)) {
+      if (typeof v === 'number') into[k] = (into[k] ?? 0) + v;
+      else if (v && typeof v === 'object') into[k] = add(into[k] ?? {}, v);
+      else into[k] = v;
+    }
+    return into;
+  };
+  return parts.reduce((acc, x) => add(acc, x), {} as Record<string, any>);
+}
 
 process.env.FIREBASE_SERVICE_ACCOUNT = '{}';
 delete process.env.DAVO_NO_STATS;
@@ -246,7 +262,7 @@ describe('hisob yozuvlari va hodisalar', () => {
   it("kirish (upsertAccount) 3 soniya kutadi, keyin hisobsiz davom etadi; baza sog' bo'lsa yozadi", async () => {
     expect(await S.upsertAccount({ id: 7, first_name: 'Ali', last_name: 'Valiyev', username: 'ali' }, 'miniapp', 'browser-aaaa-0001')).toEqual({ isNew: true, stored: true });
     expect(real.docs.get('accounts/7')).toMatchObject({ id: 7, name: 'Ali Valiyev', username: 'ali', source: 'miniapp', uid: 'browser-aaaa-0001', seen: { miniapp: true } });
-    expect(real.docs.get(`daily/${TODAY}`)).toMatchObject({ events: { signup: 1 } });
+    expect(dayTotal(TODAY)).toMatchObject({ events: { signup: 1 } });
     expect(await S.upsertAccount({ id: 7, first_name: 'Ali' }, 'bot')).toEqual({ isNew: false, stored: true });
     h.mode = 'hang';
     const p = S.upsertAccount({ id: 8 }, 'bot');
@@ -331,26 +347,27 @@ describe('hisob yozuvlari va hodisalar', () => {
   it("hodisa bitta yozuv; tafsilot nomi tozalanadi", async () => {
     await S.recordEvent('tool_open', { detail: 'aliment' });
     await S.recordEvent('tool_open', { detail: 'a.b/c' });
-    expect(h.writes).toEqual([`daily/${TODAY}`, `daily/${TODAY}`]);
-    expect(real.docs.get(`daily/${TODAY}`)).toMatchObject({ date: TODAY, events: { tool_open: 2 }, details: { tool_open: { aliment: 1, a_b_c: 1 } } });
+    expect(h.writes).toHaveLength(2);
+    expect(h.writes.every((p) => p.startsWith(`daily/${TODAY}/shards/`))).toBe(true);
+    expect(dayTotal(TODAY)).toMatchObject({ date: TODAY, events: { tool_open: 2 }, details: { tool_open: { aliment: 1, a_b_c: 1 } } });
   });
 
   it("yangi brauzer ID'li tashrif: bitta o'qish va ikkita yozuv (oldin beshta edi); shu kuni qayta kirsa — bitta", async () => {
     await S.recordEvent('visit', { uid: 'browser-aaaa-0001' });
     expect([h.reads, h.writes.length]).toEqual([1, 2]);
-    expect(real.docs.get(`daily/${TODAY}`)).toMatchObject({ events: { visit: 1 }, newUsers: 1, activeUsers: 1 });
+    expect(dayTotal(TODAY)).toMatchObject({ events: { visit: 1 }, newUsers: 1, activeUsers: 1 });
     expect(real.docs.get('users/browser-aaaa-0001')).toMatchObject({ firstSeen: T0, firstDay: TODAY, lastDay: TODAY });
     await S.recordEvent('visit', { uid: 'browser-aaaa-0001' });
     expect([h.reads, h.writes.length]).toEqual([2, 3]);
-    expect(real.docs.get(`daily/${TODAY}`)).toMatchObject({ events: { visit: 2 }, newUsers: 1, activeUsers: 1 });
+    expect(dayTotal(TODAY)).toMatchObject({ events: { visit: 2 }, newUsers: 1, activeUsers: 1 });
     // Ertasi kuni: yangi foydalanuvchi emas, lekin o'sha kunning faol foydalanuvchisi
     vi.setSystemTime(T0 + 86_400_000);
     await S.recordVisit('browser-aaaa-0001');
     expect(h.writes.length).toBe(5);
-    expect(real.docs.get('daily/2026-12-20')).toEqual({ date: '2026-12-20', events: { visit: 1 }, activeUsers: 1 });
+    expect(dayTotal('2026-12-20')).toEqual({ date: '2026-12-20', events: { visit: 1 }, activeUsers: 1 });
     // ID'siz tashrif — faqat hodisa
     await S.recordEvent('visit');
-    expect(real.docs.get('daily/2026-12-20')).toMatchObject({ events: { visit: 2 }, activeUsers: 1 });
+    expect(dayTotal('2026-12-20')).toMatchObject({ events: { visit: 2 }, activeUsers: 1 });
   });
 
   it("eski tartibda bugun sanalgan brauzer ikkinchi marta faol deb sanalmaydi; statistika eski va yangi hisobni qo'shadi", async () => {
@@ -360,7 +377,7 @@ describe('hisob yozuvlari va hodisalar', () => {
     real.docs.set(`daily/${TODAY}`, { date: TODAY, newUsers: 4, events: { visit: 9 } });
     await S.recordVisit('browser-old-00001');
     await S.recordVisit('browser-new-00002');
-    expect(real.docs.get(`daily/${TODAY}`)).toMatchObject({ newUsers: 5, activeUsers: 1, events: { visit: 11 } });
+    expect(dayTotal(TODAY)).toMatchObject({ newUsers: 5, activeUsers: 1, events: { visit: 11 } });
     const stats = await S.readStats(1, { accounts: 0 });
     expect(stats.days).toEqual([{ date: TODAY, newUsers: 5, activeUsers: 2, voiceSec: 0, events: { visit: 11 }, liveVoice: 0 }]);
     expect(stats.totalUsers).toBe(2);
@@ -389,7 +406,7 @@ describe('egasiga ogohlantirish', () => {
     expect(db()).toHaveLength(2);
   });
 
-  it("osilib qolgan baza: bitta kechikish uchun xabar yo'q, 30 soniyadan keyingi sinov ham javobsiz qolsa — xabar", async () => {
+  it("osilib qolgan baza: qisqa kechikishlar uchun xabar yo'q, kechikish 3 daqiqa uzluksiz davom etsa — bitta xabar", async () => {
     expect(await S.incrementWindow('a', 600)).toBe(1);
     h.mode = 'hang';
     let p = S.incrementWindow('a', 600);
@@ -397,12 +414,38 @@ describe('egasiga ogohlantirish', () => {
     await p;
     await vi.advanceTimersByTimeAsync(5000);
     expect(db()).toEqual([]);
-    await vi.advanceTimersByTimeAsync(25_100);
-    p = S.incrementWindow('a', 600);
-    await vi.advanceTimersByTimeAsync(1500);
-    await p;
-    await vi.advanceTimersByTimeAsync(3000); // adminlar ro'yxatini o'qish ham osilgan: muhitdagi adminga baribir yetadi
+    // Har 30 soniyalik tanaffusdan keyingi sinov ham javobsiz: uzilish tasdiqlangan, lekin 3 daqiqa o'tmaguncha xabar yo'q
+    const probe = async () => {
+      await vi.advanceTimersByTimeAsync(27_100); // tanaffus (30 s) tugagach — keyingi sinov
+      p = S.incrementWindow('a', 600);
+      await vi.advanceTimersByTimeAsync(1500);
+      await p;
+      await vi.advanceTimersByTimeAsync(3000); // adminlar ro'yxatini o'qish ham osilgan: muhitdagi adminga baribir yetadi
+    };
+    await probe();
+    expect(db()).toEqual([]);
+    for (let i = 0; i < 6; i++) await probe();
     expect(db().map((m) => m.id)).toEqual([900]);
+  });
+
+  it("baza kechikib, keyin yana javob bersa — kechikish hisobi boshidan boshlanadi, xabar yo'q", async () => {
+    expect(await S.incrementWindow('a', 600)).toBe(1);
+    for (let round = 0; round < 3; round++) {
+      h.mode = 'hang';
+      let p = S.incrementWindow('a', 600);
+      await vi.advanceTimersByTimeAsync(1500);
+      await p;
+      await vi.advanceTimersByTimeAsync(30_100);
+      p = S.incrementWindow('a', 600); // sinov ham javobsiz — tasdiqlangan kechikish
+      await vi.advanceTimersByTimeAsync(1500);
+      await p;
+      await vi.advanceTimersByTimeAsync(30_100);
+      h.mode = 'ok';
+      expect(await S.incrementWindow('a', 600)).not.toBeNull(); // baza tiklandi
+      await vi.advanceTimersByTimeAsync(40_000);
+    }
+    await settle();
+    expect(db()).toEqual([]);
   });
 
   it("bot tokeni yoki admin bo'lmasa hech narsa yuborilmaydi; bazadagi adminlar ham xabar oladi", async () => {

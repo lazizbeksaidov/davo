@@ -54,7 +54,7 @@ export function fakeDb() {
     limit: (n: number) => query(col, filters, n),
     get: async () => {
       const hits = [...docs.keys()]
-        .filter((p) => p.startsWith(col + '/') && p.split('/').length === 2)
+        .filter((p) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1)
         .filter((p) => filters.every(([f, op, v]) => (op === '==' ? docs.get(p)![f] === v : op === '<' ? docs.get(p)![f] < (v as number) : op === '>' ? docs.get(p)![f] > (v as number) : false)))
         .slice(0, max);
       return { empty: !hits.length, size: hits.length, docs: hits.map(snap) };
