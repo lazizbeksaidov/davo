@@ -33,8 +33,8 @@ const GIFT_MS = SUB_DAYS * DAY_MS;
 
 const clean = (s: string, max: number) => s.replace(/[<>]/g, '').trim().slice(0, max);
 
-// Ro'yxatga admin tasdig'isiz faqat oddiy ismli odam qo'shiladi: ism ilovada hamma fuqaroga ko'rinadi, shuning uchun
-// «Davo admin», «Tasdiqlangan advokat ✅», havola yoki telefon yozilgan ismni avval admin ko'radi.
+// Ism ilovada hamma fuqaroga ko'rinadi, shuning uchun ro'yxatga faqat oddiy ism chiqadi: «Davo admin», «Tasdiqlangan advokat ✅»,
+// havola yoki telefon yozilgan ism tozalab olinadi (`publicName`). Ariza ism sabab kutib qolmaydi — qo'shilish avtomatik.
 const NAME_RE = /^\p{L}[\p{L} '’‘`.-]{2,59}$/u;
 /** Havola belgilari: http, www va domen oxiri (aziz.UZ, t.me) */
 const NAME_LINK = /https?|www\.|\.(?:uz|com|ru|net|org|me|info|biz|io)(?!\p{L})/iu;
@@ -78,7 +78,7 @@ export async function startLawyer(tgId: number, name: string, username: string, 
     const cur = (await tx.get(ref)).data() as LawyerDoc | undefined;
     if (cur?.status === 'approved' || cur?.status === 'pending') return cur.status;
     if (cur?.status === 'rejected' && Date.now() - (cur.decidedAt || 0) < REAPPLY_MS) return 'wait';
-    tx.set(ref, { tgId, name: clean(name, 60), username, area, status: 'draft', createdAt: cur?.createdAt ?? Date.now() }, { merge: true });
+    tx.set(ref, { tgId, name: publicName(name), username, area, status: 'draft', createdAt: cur?.createdAt ?? Date.now() }, { merge: true });
     return 'ok';
   });
 }
@@ -111,13 +111,35 @@ export interface JoinResult {
 }
 
 /**
- * Kutayotgan arizani admin tasdig'isiz ro'yxatga qo'shadi — faqat unga hech qachon admin qaror chiqarmagan va ism oddiy bo'lsa.
+ * Ro'yxatda ko'rinadigan ism: Telegram ismidagi bezak va chalg'ituvchi qismlar olib tashlanadi — emoji va belgilar, raqamlar, havola va
+ * @nomlar, «tasdiqlangan», «rasmiy», «Davo», «admin» kabi so'zlar, yozuvlari aralash so'zlar. Hech narsa qolmasa — «Advokat».
+ * Advokat bilan bog'lanish yo'li (username) o'zgarmaydi. Natija har doim `plainName` talabiga mos.
+ */
+export function publicName(raw: unknown): string {
+  const words = (typeof raw === 'string' ? raw : '')
+    .normalize('NFKC')
+    .replace(/https?:\/\/\S+|www\.\S+|\S+\.(?:uz|com|ru|net|org|me|info|biz|io)(?!\p{L})\S*|@\S+/giu, ' ')
+    .replace(/[^\p{L}\p{M} '’‘`.-]/gu, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/^[.'’‘`-]+|[-'’‘`]+$/g, ''))
+    .filter((w) => w && !NAME_BAN.test(w) && !NAME_ODD.test(w) && !NAME_DOMAIN.test(w) && NAME_SCRIPTS.filter((re) => re.test(w)).length < 2);
+  const name = words.join(' ').slice(0, 60).trim();
+  return plainName(name) ? name : 'Advokat';
+}
+
+/**
+ * Kutayotgan arizani admin tasdig'isiz ro'yxatga qo'shadi — unga hech qachon admin qaror chiqarmagan bo'lsa. Ism oddiy bo'lmasa tozalab olinadi.
  * `null` — bu yo'l bilan qo'shib bo'lmaydi yoki tasdiqlashda xato chiqdi (ariza kutayotgan holatda qoladi, admin tugma bilan tasdiqlaydi).
  * `auto: false` — shu orada boshqa bosish yoki admin ulgurgan: holat allaqachon o'zgargan, ikkinchi marta xabar berilmaydi.
  */
 async function autoApprove(doc: LawyerDoc): Promise<JoinResult | null> {
-  if (doc.status !== 'pending' || doc.decidedAt !== undefined || !plainName(doc.name)) return null;
+  if (doc.status !== 'pending' || doc.decidedAt !== undefined) return null;
   try {
+    // Avvalgi tartibda yozilgan ariza: ismi tozalanmagan bo'lishi mumkin — ro'yxatga chiqishdan oldin tozalanadi
+    if (!plainName(doc.name)) {
+      const d = await getDb();
+      if (d) await d.doc(`lawyers/${doc.tgId}`).set({ name: publicName(doc.name) }, { merge: true });
+    }
     const ok = await decideLawyer(doc.tgId, 'ok', doc.submittedAt);
     if (!ok) return null;
     return ok.changed ? { doc: ok.doc, notify: true, auto: true, gifted: ok.gifted } : { doc: ok.doc, notify: false, auto: false, gifted: false };
@@ -130,8 +152,8 @@ async function autoApprove(doc: LawyerDoc): Promise<JoinResult | null> {
 /**
  * Hudud tanlandi — ro'yxatga qo'shilish. Arizasiga admin hech qachon qaror chiqarmagan advokat darhol ro'yxatda: tasdiq kutilmaydi va
  * 1 oylik PRO shu zahoti beriladi (advokatlar ko'p — har birini qo'lda tasdiqlash to'siq bo'lib qolmasin). Avvalgi tartibda yuborilib,
- * kutib qolgan ariza ham shunday qo'shiladi (tugma qayta bosilganda). Tekshiruvda qoladiganlari: ismi oddiy bo'lmagan ariza (`plainName`)
- * hamda admin avval rad etgan yoki ro'yxatdan chiqargan advokatning qayta arizasi — u o'zi qaytib qo'shila olmaydi.
+ * kutib qolgan ariza ham shunday qo'shiladi (tugma qayta bosilganda). Tekshiruvda faqat admin avval rad etgan yoki ro'yxatdan chiqargan
+ * advokatning qayta arizasi qoladi — u o'zi qaytib qo'shila olmaydi.
  */
 export async function joinLawyer(tgId: number, regionIndex: number): Promise<JoinResult | null> {
   const r = await submitLawyer(tgId, regionIndex);
@@ -140,7 +162,7 @@ export async function joinLawyer(tgId: number, regionIndex: number): Promise<Joi
 }
 
 /**
- * Arizasi kutib qolgan advokat qaytib keldi (/advokat, /kabinet): unga admin hech qachon qaror chiqarmagan va ismi oddiy bo'lsa,
+ * Arizasi kutib qolgan advokat qaytib keldi (/advokat, /kabinet): unga admin hech qachon qaror chiqarmagan bo'lsa,
  * hoziroq ro'yxatga qo'shiladi — joinLawyer bilan bir xil (`auto: true`). Qolgan hamma holatda — null: hech narsa o'zgarmaydi. Xato chiqarmaydi.
  */
 export async function finishPendingJoin(tgId: number): Promise<JoinResult | null> {
