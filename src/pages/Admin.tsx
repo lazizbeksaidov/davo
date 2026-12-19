@@ -25,7 +25,7 @@ interface Report {
   users: { telegram: number; today: number; yesterday: number; bot: number; miniapp: number; site: number; browsers: number; browsersToday: number; activeToday: number };
   activity: { today: Counts; yesterday: Counts; days14: Counts };
   money: { payers: number; proActive: number; pending: number; paid14d: number; revenue14d: number; paidTotal: number };
-  lawyers: { approved: number; pending: number; requests: number };
+  lawyers: { approved: number; pending: number; requests: number; taken: number };
   referrals: number;
   topTools: { id: string; title: string; n: number }[];
 }
@@ -313,6 +313,7 @@ export default function Admin() {
                 [T.lawyers.approved, fmt(r.lawyers.approved)],
                 [T.lawyers.pending, fmt(r.lawyers.pending)],
                 [T.lawyers.requests, fmt(r.lawyers.requests)],
+                [T.lawyers.taken, fmt(r.lawyers.taken)],
               ]}
             />
             <Facts

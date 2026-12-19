@@ -334,7 +334,7 @@ describe('admin: hisobot sonlari', () => {
     ],
   };
   const billing = { pending: 1, subscribers: 3, revenue14d: 58_000, paid14d: 2, registered: 12, recent: [] };
-  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawPending: 1, lawRequests: 5, referrals: 6 };
+  const tally = { accToday: 4, accSinceYesterday: 9, bot: 7, miniapp: 4, site: 1, payers: 1, paidTotal: 2, lawApproved: 3, lawPending: 1, lawRequests: 5, leads: 8, leadsTaken: 2, referrals: 6 };
 
   it('kun Toshkent vaqti bilan boshlanadi', () => expect(S.dayStart('2026-12-19')).toBe(Date.UTC(2026, 11, 18, 19)));
 
@@ -345,7 +345,7 @@ describe('admin: hisobot sonlari', () => {
     expect(r.activity.yesterday).toEqual({ questions: 3, tools: 3, documents: 3, analyses: 0, live: 0, voiceMin: 0 });
     expect(r.activity.days14).toMatchObject({ questions: 13, tools: 17, documents: 4 });
     expect(r.money).toEqual({ payers: 1, proActive: 3, pending: 1, paid14d: 2, revenue14d: 58_000, paidTotal: 2 });
-    expect(r.lawyers).toEqual({ approved: 3, pending: 1, requests: 5 });
+    expect(r.lawyers).toEqual({ approved: 3, pending: 1, requests: 8, taken: 2 }); // so'rovlar: eski va yangi hisobning kattasi
   });
 
   it("eng ko'p ochilgan vositalar: nomi bor vositalargina, ko'pidan kamiga", () => {
@@ -377,6 +377,7 @@ describe('admin: hisobot sonlari', () => {
     expect(text).toContain("Tasdiqlangan to'lovlar: <b>2</b> ta (14 kunda 2 ta, 58 000 so'm)");
     expect(text).toContain('PRO faol: <b>3</b>');
     expect(text).toContain("Ro'yxatda: <b>3</b> · arizasi kutmoqda: <b>1</b>");
+    expect(text).toContain("Fuqarolardan advokat so'rovi: <b>8</b> · advokat qabul qilgan: <b>2</b>");
     expect(text).toContain("Qo'llanma — 9");
     expect(text).not.toContain('g‘alati');
     expect(text.length).toBeLessThan(4000); // Telegram xabari chegarasi
