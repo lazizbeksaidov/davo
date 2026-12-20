@@ -34,6 +34,8 @@ const svg = (body: string, size = 20): string => `<svg class="lp-ico" width="${s
 /** Qog'oz samolyot: tugma Telegram'ga olib borishini bildiradi */
 const PLANE = svg('<path d="M21 3 2.6 10.3l6.4 2.5L11.4 20l3.3-4.8 4.5 3.3L21 3Z"/><path d="M9 12.8 21 3"/>');
 const ARROW = svg('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', 18);
+const CALC = svg('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>', 20);
+const SHIELD = svg('<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>', 20);
 const CHECK = svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 16);
 
 // ---------- umumiy bo'laklar ----------
@@ -78,7 +80,7 @@ function hero(c: LandingContent, orb: boolean): string {
 <div class="lp-cta">${telegramBtn(c.hero.primary)} ${webLink(c.hero.secondary)}</div>
 <p class="lp-caption">${T(c.hero.caption)}</p>
 </div>
-<div class="lp-hero-art"><span class="lp-glow" aria-hidden="true"></span>${orb ? '<img class="lp-orb" src="/img/landing/orb.webp" width="1000" height="1000" alt="" loading="lazy" decoding="async">' : ''}${phone(shot('screen-home', c.hero.alt, ' fetchpriority="high"'), 'lp-phone-tilt')}</div>
+<div class="lp-hero-art"><span class="lp-glow" aria-hidden="true"></span>${orb ? '<img class="lp-orb" src="/img/landing/orb.webp" width="1000" height="1000" alt="" loading="lazy" decoding="async">' : ''}<div class="lp-hero-stage">${phone(shot('screen-home', c.hero.alt, ' fetchpriority="high"'), 'lp-phone-hero')}<p class="lp-chip lp-chip-calc"><span class="lp-chip-ico" aria-hidden="true">${CALC}</span><span><small>${T(c.hero.chipCalc)}</small> <b>${T(c.hero.chipCalcValue)}</b></span></p><p class="lp-chip lp-chip-law"><span class="lp-chip-ico" aria-hidden="true">${SHIELD}</span><span>${T(c.hero.chipLawyer)}</span></p></div></div>
 </div></section>`;
 }
 

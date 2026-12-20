@@ -89,10 +89,14 @@
     padding: 24px 0;
     align-items: center;
   }
-  .lp-glow {
+  .lp-glow,
+  .lp-orb {
     top: 50%;
   }
-  .lp-phone-tilt {
+  .lp-orb {
+    width: min(760px, 170%);
+  }
+  .lp-phone-hero {
     -webkit-mask-image: none;
     mask-image: none;
   }

@@ -40,7 +40,8 @@ export interface LandingContent {
   meta: { title: string; description: string; ogAlt: string; locale: string };
   header: { skip: string; home: string; navLabel: string; nav: { tour: string; lawyers: string; price: string; faq: string }; langLabel: string; cta: string };
   /** h1 va h1Accent birga bitta sarlavha: ikkinchi qismi yashil rangda */
-  hero: { label: string; h1: string; h1Accent: string; lead: string; primary: string; secondary: string; caption: string; alt: string };
+  /** chipCalc / chipCalcValue / chipLawyer — telefon yonidagi kichik kartalar: ilova haqiqatda chiqaradigan natijalar (ekran o'qiydigan dastur uchun yashirin emas) */
+  hero: { label: string; h1: string; h1Accent: string; lead: string; primary: string; secondary: string; caption: string; alt: string; chipCalc: string; chipCalcValue: string; chipLawyer: string };
   tour: { label: string; title: string; chapters: [Chapter, Chapter, Chapter, Chapter] };
   trust: { label: string; statement: string; facts: [Fact, Fact, Fact] };
   lawyers: { label: string; title: string; points: [string, string, string]; cta: string; alt: string };
@@ -75,6 +76,9 @@ const uz: LandingContent = {
     secondary: "Brauzerda sinab ko'rish",
     caption: "Bepul boshlaysiz. Ro'yxatdan o'tish shart emas.",
     alt: 'Davo ilovasining bosh ekrani: «Muammoingizni ayting» yozuvi va mikrofon tugmasi',
+    chipCalc: 'Aliment · 2 bola',
+    chipCalcValue: "2 000 000 so'm / oy",
+    chipLawyer: "Reyestr bo'yicha tasdiqlangan advokat",
   },
   tour: {
     label: 'Davo nima qiladi',
@@ -204,6 +208,9 @@ const ru: LandingContent = {
     secondary: 'Попробовать в браузере',
     caption: 'Начать можно бесплатно. Регистрация не нужна.',
     alt: 'Главный экран приложения Davo: надпись «Muammoingizni ayting» («Расскажите о проблеме») и кнопка микрофона',
+    chipCalc: 'Алименты · 2 детей',
+    chipCalcValue: '2 000 000 сум / мес',
+    chipLawyer: 'Адвокат проверен по реестру Минюста',
   },
   tour: {
     label: 'Что умеет Davo',
@@ -333,6 +340,9 @@ const en: LandingContent = {
     secondary: 'Try it in the browser',
     caption: 'It is free to start. No registration needed.',
     alt: 'The Davo home screen: the words “Muammoingizni ayting” (“Tell us your problem”) and a microphone button',
+    chipCalc: 'Alimony · 2 children',
+    chipCalcValue: '2,000,000 UZS / month',
+    chipLawyer: 'Lawyer verified in the Ministry of Justice registry',
   },
   tour: {
     label: 'What Davo does',
