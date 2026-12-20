@@ -1,7 +1,7 @@
 // «Advokat» bo'limidagi advokatlar ro'yxati. Hudud tanlangan bo'lsa ikki qism: avval shu hududdagilar, keyin bosilganda ochiladigan boshqa
 // hududlar (odam xohlasa boshqa hududdan ham tanlaydi). Hudud tanlanmagan bo'lsa ro'yxat avvalgidek bitta.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, MapPin, Send, ShieldCheck } from 'lucide-react';
+import { ChevronDown, LoaderCircle, MapPin, MessageCircle, ShieldCheck } from 'lucide-react';
 import type { Lang } from '../../domain/lang';
 import { LAW_AREAS, type LawyerCard } from '../../domain/lawyers';
 import { t } from '../../i18n';
@@ -15,7 +15,8 @@ const groupTitle = 'flex items-center gap-2 px-1 text-[0.95rem] leading-tight fo
 const count = 'rounded-full bg-mint px-2 py-0.5 text-[0.8rem] leading-none font-bold text-leaf tabular-nums';
 
 /** filtered — sahifada yo'nalish filtri tanlangan: hududda advokat yo'qligi haqidagi gap shunga qarab aytiladi */
-export function LawyerList({ list, region, filtered, lang, mark }: { list: LawyerCard[]; region: string | null; filtered: boolean; lang: Lang; mark: string }) {
+/** `onWrite` — advokatga Davo ichida yozish (Telegram shaxsiy chatiga chiqilmaydi); `busy` — hozir yozishmasi ochilayotgan advokat */
+export function LawyerList({ list, region, filtered, lang, mark, onWrite, busy }: { list: LawyerCard[]; region: string | null; filtered: boolean; lang: Lang; mark: string; onWrite(username: string): void; busy: string | null }) {
   const R = REGION_TEXT[lang];
   const [opened, setOpened] = useState(othersOpened);
   const othersHeading = useRef<HTMLHeadingElement>(null);
@@ -36,7 +37,7 @@ export function LawyerList({ list, region, filtered, lang, mark }: { list: Lawye
   if (!split)
     return (
       <Wrap>
-        <Cards items={list} lang={lang} mark={mark} />
+        <Cards items={list} lang={lang} mark={mark} onWrite={onWrite} busy={busy} />
       </Wrap>
     );
   const { near, far } = split;
@@ -50,7 +51,7 @@ export function LawyerList({ list, region, filtered, lang, mark }: { list: Lawye
           <h3 className={groupTitle}>
             {R.near} <span className={count}>{near.length}</span>
           </h3>
-          <Cards items={near} lang={lang} mark={mark} />
+          <Cards items={near} lang={lang} mark={mark} onWrite={onWrite} busy={busy} />
         </div>
       ) : (
         <p className="px-1 text-[0.95rem] leading-snug text-muted">{filtered ? R.noneArea : R.none}</p>
@@ -61,7 +62,7 @@ export function LawyerList({ list, region, filtered, lang, mark }: { list: Lawye
             <h3 ref={othersHeading} tabIndex={-1} className={groupTitle}>
               {R.othersTitle} <span className={count}>{far.length}</span>
             </h3>
-            <Cards items={far} lang={lang} mark={mark} />
+            <Cards items={far} lang={lang} mark={mark} onWrite={onWrite} busy={busy} />
           </div>
         ) : (
           <button type="button" aria-expanded={false} onClick={openOthers} className="glass flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-center leading-tight font-bold">
@@ -81,7 +82,7 @@ function Wrap({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-3.5">{children}</div>;
 }
 
-function Cards({ items, lang, mark }: { items: LawyerCard[]; lang: Lang; mark: string }) {
+function Cards({ items, lang, mark, onWrite, busy }: { items: LawyerCard[]; lang: Lang; mark: string; onWrite(username: string): void; busy: string | null }) {
   return (
     // Tartib serverdan keladi (avval reyestr bo'yicha tasdiqlanganlar): bu yerda qayta saralanmaydi
     <ul className="grid grid-cols-1 gap-2.5">
@@ -101,9 +102,9 @@ function Cards({ items, lang, mark }: { items: LawyerCard[]; lang: Lang; mark: s
                 <MapPin className="size-3.5 shrink-0" aria-hidden /> {t(l.region)}
               </p>
             </div>
-            <a href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" aria-label={`${t('Telegramda yozish')}: ${l.name}`} className="on-deep grid size-12 shrink-0 place-items-center rounded-full bg-deep">
-              <Send className="size-5" aria-hidden />
-            </a>
+            <button type="button" onClick={() => onWrite(l.username)} disabled={busy !== null} aria-busy={busy === l.username} aria-label={`${t('Davo ichida yozish')}: ${l.name}`} title={t('Davo ichida yozish')} className="on-deep grid size-12 shrink-0 place-items-center rounded-full bg-deep disabled:opacity-60">
+              {busy === l.username ? <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden /> : <MessageCircle className="size-5" aria-hidden />}
+            </button>
           </div>
           {/* Reyestr belgisi va tuzilma kartochkaning to'liq enida: ism yonidagi tor ustunda belgi uch qatorga bo'linib, kartochka cho'zilib ketardi.
               Ro'yxatda belgi fonsiz, bitta sokin qator (kabinetdagi to'q belgi — Verification.tsx — o'zgarmagan): har kartochkada takrorlanadi, og'ir bo'lmasin.

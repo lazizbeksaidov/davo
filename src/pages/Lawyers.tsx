@@ -11,6 +11,7 @@ import { LawyerList } from '../components/cabinet/LawyerList';
 import { inTelegram, opensCabinet, viewOf, type LawyersView } from '../components/cabinet/logic';
 import { NeedForm } from '../components/cabinet/NeedForm';
 import { ChatEntry, ChatScreen, type ChatRoute } from '../components/chat/ChatScreen';
+import { useDirectChat } from '../components/chat/DirectChat';
 import { chatLeadOf } from '../components/chat/logic';
 import { CABINET_TEXT, type CabinetText } from '../components/cabinet/text';
 import { RegionBar } from '../components/RegionPicker';
@@ -30,6 +31,8 @@ export function Lawyers() {
   const lang = useLang();
   const T = CABINET_TEXT[lang];
   const account = useAccount();
+  /** Ro'yxatdagi advokatga «Yozish» — Davo ichidagi yozishma (Telegram shaxsiy chatiga chiqilmaydi) */
+  const direct = useDirectChat(lang);
   const region = useRegion();
   const regionReady = useRegionSettled();
   const [list, setList] = useState<LawyerCard[] | null>(null);
@@ -172,7 +175,10 @@ export function Lawyers() {
                   skeleton
                 ) : shown.length ? (
                   // Yo'nalish filtridan keyin hudud bo'yicha ajratiladi (hudud tanlanmagan bo'lsa — avvalgidek bitta ro'yxat)
-                  <LawyerList list={shown} region={region} filtered={!!area} lang={lang} mark={T.mark} />
+                  <>
+                    <LawyerList list={shown} region={region} filtered={!!area} lang={lang} mark={T.mark} onWrite={direct.start} busy={direct.busy} />
+                    {direct.node}
+                  </>
                 ) : (
                   <div className="card grid place-items-center gap-2 px-5 py-8 text-center">
                     <span className="tint-sud tint-badge grid size-16 place-items-center rounded-2xl">

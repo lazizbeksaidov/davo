@@ -1,9 +1,9 @@
 import { BOT_USERNAME } from '../account';
 import { LAW_AREAS, lawyerAreaOf, type LawyerCard } from '../domain/lawyers';
-import { getLang } from '../lang';
+import { getLang, useLang } from '../lang';
 import { t } from '../i18n';
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Landmark, Scale, Send, ShieldCheck } from 'lucide-react';
+import { Check, Copy, ExternalLink, Landmark, LoaderCircle, MessageCircle, Scale, Send, ShieldCheck } from 'lucide-react';
 import { SERVICES } from '../domain/services';
 import type { Workspace } from '../store';
 import { api, track } from '../analytics';
@@ -12,6 +12,7 @@ import { useRegion } from '../region';
 import { initialsOf, regionFirst } from './cabinet/logic';
 import { CABINET_TEXT } from './cabinet/text';
 import { RegionLine } from './RegionPicker';
+import { useDirectChat } from './chat/DirectChat';
 
 export function ServiceView({ ws }: { ws: Workspace }) {
   const s = SERVICES[ws.id];
@@ -45,6 +46,8 @@ export function ServiceView({ ws }: { ws: Workspace }) {
 
 export function LawyerView({ ws }: { ws: Workspace }) {
   const [copied, setCopied] = useState(false);
+  // Advokatga yozish — Davo ichidagi yozishma (Telegram shaxsiy chatiga chiqilmaydi); suhbatdan AI xulosa advokatga birga boradi
+  const direct = useDirectChat(useLang());
   const summary = ws.summary || '';
   // Muammo sohasiga mos tasdiqlangan advokatlar (ro'yxat bo'sh bo'lsa — so'rov qoldirish tugmasi)
   const [lawyers, setLawyers] = useState<LawyerCard[]>([]);
@@ -87,7 +90,17 @@ export function LawyerView({ ws }: { ws: Workspace }) {
           <p className="text-sm font-semibold tracking-wider text-leaf uppercase">{want ? t('Shu yo‘nalishdagi advokatlar') : t("Ro'yxatdagi advokatlar")}</p>
           {matched.map((l) => (
             // Kartochka Advokatlar ro'yxatidagi bilan bir xil tuzilishda: bitta advokat ikki joyda ikki xil ko'rinmaydi
-            <a key={l.username} href={`https://t.me/${l.username}`} target="_blank" rel="noreferrer" onClick={() => track('lawyer_request', ws.id)} className="card block p-3.5">
+            <button
+              type="button"
+              key={l.username}
+              disabled={direct.busy !== null}
+              aria-busy={direct.busy === l.username}
+              onClick={() => {
+                track('lawyer_request', ws.id);
+                direct.start(l.username);
+              }}
+              className="card block w-full p-3.5 text-left disabled:opacity-70"
+            >
               <span className="flex items-center gap-3">
                 <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-mint text-[0.95rem] leading-none font-bold tracking-tight text-leaf">
                   {initialsOf(l.name)}
@@ -98,7 +111,7 @@ export function LawyerView({ ws }: { ws: Workspace }) {
                     {LAW_AREAS[l.area]?.[getLang()] ?? l.area} · {t(l.region)}
                   </span>
                 </span>
-                <Send className="size-5 shrink-0 text-leaf" aria-hidden />
+                {direct.busy === l.username ? <LoaderCircle className="size-5 shrink-0 text-leaf motion-safe:animate-spin" aria-hidden /> : <MessageCircle className="size-5 shrink-0 text-leaf" aria-hidden />}
               </span>
               {/* Reyestr belgisi kartochkaning to'liq enida, bitta sokin qator (ro'yxat sahifasidagi kabi): ism yonidagi tor ustunda
                   u uch qatorga bo'linib, kartochka cho'zilib ketardi. Belgi faqat aniq `true` bo'lsa chiqadi */}
@@ -107,9 +120,10 @@ export function LawyerView({ ws }: { ws: Workspace }) {
                   <ShieldCheck className="mt-[0.12em] size-4 shrink-0" aria-hidden /> {CABINET_TEXT[getLang()].mark}
                 </span>
               )}
-            </a>
+            </button>
           ))}
-          <p className="text-sm leading-snug text-muted">{t("Xulosani nusxalab, advokatga Telegram orqali yuboring. Davo advokatlar uchun kafolat bermaydi.")}</p>
+          {direct.node}
+          <p className="text-sm leading-snug text-muted">{t("Advokatni tanlang — Davo ichida yozishasiz, ish xulosasi unga avtomatik boradi. Davo advokatlar uchun kafolat bermaydi.")}</p>
           <p className="text-sm leading-snug text-muted">{CABINET_TEXT[getLang()].need.verify}</p>
         </div>
       ) : (

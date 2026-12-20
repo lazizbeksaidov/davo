@@ -1,12 +1,12 @@
 // Kabinetdagi bitta so'rov. Yangi so'rovda mijoz kim ekani ko'rinmaydi: ism va Telegram havolasi faqat
 // advokat «Qabul qilaman»ni bosib, so'rovni birinchi bo'lib olganidan keyin chiqadi.
-import { CalendarClock, Check, CircleCheck, LoaderCircle, MapPin, MessageCircle, Send, Sparkles, UserCheck, UserRound } from 'lucide-react';
+import { CalendarClock, Check, CircleCheck, LoaderCircle, MapPin, MessageCircle, Sparkles, UserCheck, UserRound } from 'lucide-react';
 import type { Lang } from '../../domain/lang';
 import { LAW_AREAS } from '../../domain/lawyers';
 import { t } from '../../i18n';
 import type { CabinetLead } from '../../server/leads';
 import { CHAT_TEXT } from '../chat/text';
-import { contactLink, noteText, tintOf, type LeadNote } from './logic';
+import { noteText, tintOf, type LeadNote } from './logic';
 import type { CabinetText } from './text';
 
 // Holat belgisi yo'nalish belgisi bilan bir xil balandlikda (qator tekis turadi), yozuvi 14px dan kichik emas
@@ -34,7 +34,6 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hi
   onChat?(): void;
 }) {
   const area = lead.area ? (LAW_AREAS[lead.area]?.[lang] ?? lead.area) : T.anyArea;
-  const link = lead.client ? contactLink(lead.client) : null;
   const failed = note === 'not_yours' || note === 'busy' || note === 'error';
   const L = CHAT_TEXT[lang].lead;
 
@@ -128,18 +127,7 @@ export function LeadCard({ lead, T, lang, when, exact, busy, locked, blocked, hi
                 <span className="min-w-0 wrap-anywhere">{lead.client.name || (lead.client.username ? `@${lead.client.username}` : '—')}</span>
               </p>
               {lead.client.username && lead.client.name && <p className="mt-0.5 pl-7 text-[0.9rem] text-muted wrap-anywhere">@{lead.client.username}</p>}
-              {link && (
-                // tg:// havolasi shu oynaning o'zida ochiladi: yangi oyna ochilsa brauzerda bo'sh sahifa qolib ketadi
-                <a
-                  href={link}
-                  {...(link.startsWith('https://') ? { target: '_blank', rel: 'noreferrer' } : {})}
-                  aria-label={`${T.write}: ${lead.client.name || lead.client.username || ''}`}
-                  className={`mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-center leading-tight font-bold ${onChat ? 'glass' : 'on-deep bg-deep'}`}
-                >
-                  <Send className="size-5 shrink-0" aria-hidden /> {T.write}
-                </a>
-              )}
-              {!lead.client.username && <p className="mt-2 text-[0.85rem] leading-snug text-muted">{T.noUsername}</p>}
+              {/* Mijoz bilan yozishma faqat Davo ichida (yuqoridagi «Chat»): Telegram shaxsiy chatiga havola yo'q */}
             </>
           ) : (
             <p className="mt-1 flex items-center gap-2 leading-snug text-muted">

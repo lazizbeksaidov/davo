@@ -64,17 +64,17 @@ const T: Record<Lang, Texts> = {
     noText: 'Mijoz muammoni yozmagan.',
     summary: '🧠 AI xulosa:',
     quote: (s) => `«${s}»`,
-    rule: "Birinchi bo'lib qabul qilgan advokat mijozning kontaktini oladi.",
+    rule: "Birinchi bo'lib qabul qilgan advokat mijoz bilan Davo ichida yozishadi.",
     take: '✅ Qabul qilaman',
     cabinet: '🗂 Kabinet',
     yours: "✅ <b>So'rov sizniki</b>",
     client: 'Mijoz',
-    told: "Mijozga ismingiz va Telegram manzilingiz yuborildi. Unga Davo ichida yoki Telegram'da yozing.",
-    untold: "Mijozga xabarimiz yetmadi (botni ishga tushirmagan bo'lishi mumkin). Unga Davo ichida yoki Telegram'da yozing.",
+    told: "Mijozga xabar berildi. Unga Davo ichida yozing — pastdagi tugma.",
+    untold: "Mijozga Telegram xabarimiz yetmadi. Unga Davo ichida yozing — u ilovani ochganda ko'radi.",
     writeClient: '✍️ Mijozga yozish',
     found: '⚖️ <b>Advokat topildi</b>',
     accepted: (lawyer) => `${lawyer} so'rovingizni qabul qildi.`,
-    next: "Advokat bilan Davo ichida yozishing (pastdagi tugma) yoki Telegram'da yozing.",
+    next: "Advokat bilan Davo ichida yozishing — pastdagi tugma.",
     terms: "Xizmat shartlari va haqini advokat bilan o'zingiz kelishasiz.",
     check: "Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.",
     checked: (name, firm) =>
@@ -90,17 +90,17 @@ const T: Record<Lang, Texts> = {
     noText: 'Клиент не описал проблему.',
     summary: '🧠 Резюме ИИ:',
     quote: (s) => `«${s}»`,
-    rule: 'Контакт клиента получит адвокат, который первым примет запрос.',
+    rule: 'Адвокат, который первым примет запрос, переписывается с клиентом в чате Davo.',
     take: '✅ Принимаю',
     cabinet: '🗂 Кабинет',
     yours: '✅ <b>Запрос ваш</b>',
     client: 'Клиент',
-    told: 'Клиент получил ваше имя и ссылку на ваш Telegram. Напишите ему в чате Davo или в Telegram.',
-    untold: 'Наше сообщение до клиента не дошло (возможно, бот не запущен). Напишите ему в чате Davo или в Telegram.',
+    told: 'Клиент уведомлён. Напишите ему в чате Davo — кнопка ниже.',
+    untold: 'Уведомление в Telegram до клиента не дошло. Напишите ему в чате Davo — он увидит, когда откроет приложение.',
     writeClient: '✍️ Написать клиенту',
     found: '⚖️ <b>Адвокат найден</b>',
     accepted: (lawyer) => `Ваш запрос принят. Адвокат: ${lawyer}.`,
-    next: 'Переписывайтесь с адвокатом в чате Davo (кнопка ниже) или в Telegram.',
+    next: 'Переписывайтесь с адвокатом в чате Davo — кнопка ниже.',
     terms: 'Условия и стоимость услуг вы согласуете с адвокатом сами.',
     check: 'Davo не проверяет адвокатское удостоверение: попросите показать его до того, как договоритесь, и не переводите деньги заранее.',
     checked: (name, firm) =>
@@ -116,17 +116,17 @@ const T: Record<Lang, Texts> = {
     noText: 'The client did not describe the problem.',
     summary: '🧠 AI summary:',
     quote: (s) => `“${s}”`,
-    rule: "The first lawyer to accept gets the client's contact.",
+    rule: 'The first lawyer to accept chats with the client inside Davo.',
     take: '✅ Accept',
     cabinet: '🗂 Cabinet',
     yours: '✅ <b>The request is yours</b>',
     client: 'Client',
-    told: 'The client has received your name and Telegram link. Write to them in the Davo chat or on Telegram.',
-    untold: 'Our message did not reach the client (the bot may not be started). Write to them in the Davo chat or on Telegram.',
+    told: 'The client has been notified. Write to them in the Davo chat — button below.',
+    untold: 'Our Telegram notice did not reach the client. Write to them in the Davo chat — they will see it when they open the app.',
     writeClient: '✍️ Message the client',
     found: '⚖️ <b>A lawyer has been found</b>',
     accepted: (lawyer) => `${lawyer} has accepted your request.`,
-    next: 'Chat with the lawyer inside Davo (button below) or on Telegram.',
+    next: 'Chat with the lawyer inside Davo — button below.',
     terms: 'You agree on the terms and the fee with the lawyer directly.',
     check: "Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.",
     checked: (name, firm) =>
@@ -142,13 +142,11 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const person = (tgId: number, name: string, username: string | null) => `<a href="tg://user?id=${tgId}">${esc(name || `ID ${tgId}`)}</a>${username ? ` (@${esc(username)})` : ''}`;
 const areaName = (area: string | null, lang: Lang) => (area && Object.hasOwn(LAW_AREAS, area) ? LAW_AREAS[area][lang] : area ? esc(area) : T[lang].noArea);
 /**
- * Qabul qilingandan keyingi tugmalar: birinchi qatorda — Davo ichidagi yozishma (Mini App), ikkinchisida — Telegram'da yozish.
- * Username yaroqsiz bo'lsa Telegram tugmasi qo'yilmaydi (buzuq havola butun xabarni to'xtatib qo'ymasin).
+ * Qabul qilingandan keyingi tugma: faqat Davo ichidagi yozishma (Mini App). Mijoz va advokat Telegram shaxsiy chatiga yo'naltirilmaydi —
+ * yozishma platforma ichida qoladi. (`write` va `username` eski chaqiruvlar uchun qabul qilinadi, ishlatilmaydi.)
  */
-const takenKeyboard = (leadId: string, lang: Lang, write: string, username: string | null) => ({
-  reply_markup: {
-    inline_keyboard: [[{ text: T[lang].chat, web_app: { url: chatUrl(leadId) } }], ...(username && USERNAME_RE.test(username) ? [[{ text: write, url: `https://t.me/${username}` }]] : [])],
-  },
+const takenKeyboard = (leadId: string, lang: Lang, _write?: string, _username?: string | null) => ({
+  reply_markup: { inline_keyboard: [[{ text: T[lang].chat, web_app: { url: chatUrl(leadId) } }]] },
 });
 
 /** So'rov mazmuni: yo'nalish, hudud va savol. Mijozning ismi, username'i va ID'si bu yerda yo'q. */

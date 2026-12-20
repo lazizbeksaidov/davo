@@ -42,3 +42,17 @@ export async function sendMessage(session: string, id: string, text: string): Pr
   const r = await call('/api/lawyers', session, { action: 'send', id, text: text.slice(0, CHAT_TEXT_MAX) });
   return sendOutcome(r.status, r.body);
 }
+
+/** Ro'yxatdan tanlangan advokat bilan Davo ichida yozishma: { id } — ochildi (yoki oldingisi); qolgani — sabab */
+export type DirectOutcome = { kind: 'ok'; id: string } | { kind: 'lawyer' | 'self' | 'session' | 'busy' | 'network' };
+
+export async function startDirect(session: string, lawyer: string, lang: string, turns: readonly { role: string; text: string }[]): Promise<DirectOutcome> {
+  const r = await call('/api/lawyers', session, { action: 'direct', lawyer, lang, ...(turns.length ? { turns } : {}) });
+  const id = (r.body as { id?: unknown } | null)?.id;
+  if (r.status === 200 && typeof id === 'string' && isLeadId(id)) return { kind: 'ok', id };
+  if (r.status === 404) return { kind: 'lawyer' };
+  if (r.status === 400) return { kind: 'self' };
+  if (r.status === 401) return { kind: 'session' };
+  if (r.status === 429) return { kind: 'busy' };
+  return { kind: 'network' };
+}

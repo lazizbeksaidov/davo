@@ -1878,5 +1878,13 @@
  "Hududingizni tanlasangiz, u hisobingizda saqlanadi va advokatlarni tanlashda ishlatiladi; so'rovingizni olgan advokatlar uni so'rov bilan birga ko'radi.": [
   "Если вы выбираете свой регион, он сохраняется в вашем аккаунте и учитывается при подборе адвокатов; адвокаты, получившие ваш запрос, видят регион вместе с ним.",
   "If you choose your region, it is stored on your account and used to match you with lawyers; lawyers who receive your request also see your region."
+ ],
+ "Davo ichida yozish": [
+  "Написать в Davo",
+  "Message in Davo"
+ ],
+ "Advokatni tanlang — Davo ichida yozishasiz, ish xulosasi unga avtomatik boradi. Davo advokatlar uchun kafolat bermaydi.": [
+  "Выберите адвоката — переписка пойдёт в Davo, а сводка дела уйдёт ему автоматически. Davo не даёт гарантий за адвокатов.",
+  "Pick a lawyer — you will chat inside Davo, and the case summary goes to them automatically. Davo gives no guarantee for lawyers."
  ]
 }

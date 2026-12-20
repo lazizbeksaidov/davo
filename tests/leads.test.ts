@@ -422,12 +422,12 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     const [client] = to(5001);
     expect(client.text).toMatch(/A lawyer has been found[\s\S]*<b>Advokat A<\/b> \(@adv_1\) has accepted your request\.\nLabour · Tashkent city/);
     expect(client.text.endsWith("\n\n⚠️ Davo does not check the lawyer's licence: ask to see it before you agree, and do not pay in advance.")).toBe(true); // uz va ru — keyingi ikki sinovda
-    // Birinchi qatorda — Davo ichidagi yozishma (Mini App), ikkinchisida — Telegram
-    expect(client.reply_markup.inline_keyboard).toEqual([[{ text: '💬 Chat in Davo', web_app: { url: F.chatUrl(lead.id) } }], [{ text: '✍️ Message the lawyer', url: 'https://t.me/adv_1' }]]);
+    // Faqat Davo ichidagi yozishma (Mini App): Telegram shaxsiy chatiga yo'naltirilmaydi
+    expect(client.reply_markup.inline_keyboard).toEqual([[{ text: '💬 Chat in Davo', web_app: { url: F.chatUrl(lead.id) } }]]);
     expect(F.chatUrl(lead.id)).toMatch(new RegExp(`/app\\?v=.+&open=chat&lead=${lead.id}$`));
     const [mine] = to(1);
-    expect(mine.text).toMatch(/Запрос ваш[\s\S]*Клиент: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a> \(@nodira_k\)[\s\S]*«Oylik &amp; ta'til puli berilmadi»[\s\S]*Клиент получил ваше имя/);
-    expect(mine.reply_markup.inline_keyboard).toEqual([[{ text: '💬 Чат в Davo', web_app: { url: F.chatUrl(lead.id) } }], [{ text: '✍️ Написать клиенту', url: 'https://t.me/nodira_k' }]]);
+    expect(mine.text).toMatch(/Запрос ваш[\s\S]*Клиент: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a> \(@nodira_k\)[\s\S]*«Oylik &amp; ta'til puli berilmadi»[\s\S]*Клиент уведомлён/);
+    expect(mine.reply_markup.inline_keyboard).toEqual([[{ text: '💬 Чат в Davo', web_app: { url: F.chatUrl(lead.id) } }]]);
     const [note] = to(ADMIN);
     expect(note.text).toBe(`✅ So'rov №${lead.id}: <a href="tg://user?id=1">Advokat A</a> (@adv_1) qabul qildi. Mijoz: <a href="tg://user?id=5001">Nodira Karimova</a> (@nodira_k).`);
 
@@ -446,7 +446,7 @@ describe('oqim: yuborish, qabul qilish, yana yuborish', () => {
     h.blocked.add(5001);
     expect((await F.acceptLead(lead.id, 3)).result).toBe('ok');
     const [mine] = to(3);
-    expect(mine.text).toMatch(/So'rov sizniki[\s\S]*Mijoz: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a>\n[\s\S]*Mijozga xabarimiz yetmadi/);
+    expect(mine.text).toMatch(/So'rov sizniki[\s\S]*Mijoz: <a href="tg:\/\/user\?id=5001">Nodira Karimova<\/a>\n[\s\S]*Mijozga Telegram xabarimiz yetmadi/);
     expect(mine.reply_markup.inline_keyboard).toEqual([[{ text: '💬 Davo ichida yozishish', web_app: { url: F.chatUrl(lead.id) } }]]); // username yo'q: Telegram tugmasi yo'q
     expect(to(ADMIN)[0].text).toContain('⚠️ Mijozga xabar yetmadi.');
     expect(to(5001)[0].text.endsWith("\n\n⚠️ Davo advokatlik guvohnomasini tekshirmaydi: kelishishdan oldin guvohnomani so'rang, oldindan pul o'tkazmang.")).toBe(true);

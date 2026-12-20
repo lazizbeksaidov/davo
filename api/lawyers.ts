@@ -9,6 +9,8 @@
 //     (8 soniyagacha; bo'lmasa so'rov xulosasiz ketadi). Yaroqsiz navbatlar e'tiborsiz qoldiriladi
 //     region kaliti bor bo'lsa — aynan o'sha: LAW_REGIONS dan biri yoki «hudud farqi yo'q» (null, '' va ro'yxatda yo'q qiymat — hududsiz).
 //     Kalitning o'zi yo'q bo'lsa (hudud yubormaydigan eski ilova) — hisobda saqlangan hudud (/api/auth, action: 'region'), u ham bo'lmasa hududsiz
+//   { action: 'direct', lawyer: <username>, turns?, lang? } → 200 { id, fresh } | 404 { error: 'lawyer' } | 400 { error: 'self' } — ro'yxatdan tanlangan
+//     advokat bilan Davo ichida yozishma (so'rov shu advokatga biriktirilgan holda ochiladi)
 //   { action: 'take', id } → 200 { result: 'ok', lead } | 409 { result: 'taken' } | 403 { result: 'not_yours' | 'not_lawyer' | 'hidden' } | 404 { result: 'gone' }
 //                            | 429 { result: 'limit' } — advokat bugun kunlik chegaradagi so'rovlarni qabul qilib bo'lgan
 //   { action: 'send', id, text } → 200 { message: ChatMessage } | 400 { error: 'empty' } | 403 { error: 'forbidden' } | 409 { error: 'not_taken' }
@@ -22,6 +24,7 @@ import { LAW_AREAS, lawyerAreaOf, regionKey, type LawyerCard } from '../src/doma
 import { getAccount } from '../src/server/billing.js';
 import { acceptLead, submitLead } from '../src/server/lead-flow.js';
 import { listThreads, readChat, sendChat, type ChatError } from '../src/server/lead-chat.js';
+import { startDirect } from '../src/server/lead-direct.js';
 import { asTurns, summarizeCase } from '../src/server/lead-summary.js';
 import { LEAD_TEXT_MAX, cabinetOf, toCabinetLead, type TakeResult } from '../src/server/leads.js';
 import { lawyerStatus, listLawyers } from '../src/server/lawyers.js';
@@ -161,6 +164,8 @@ async function send(req: Request, tgId: number, body: Body) {
 interface Body {
   action?: unknown;
   turns?: unknown;
+  /** action 'direct': advokatning ochiq ro'yxatdagi username'i */
+  lawyer?: unknown;
   area?: unknown;
   region?: unknown;
   text?: unknown;
@@ -199,6 +204,22 @@ async function need(req: Request, tgId: number, body: Body) {
   return json({ ok: true, sent: r.sent, again: !r.fresh });
 }
 
+/**
+ * Fuqaro ro'yxatdan tanlagan advokat bilan Davo ichida yozishma (Telegram shaxsiy chatiga chiqarilmaydi).
+ * 200 { id, fresh } — yozishma ochildi (yoki oldingisi) | 404 { error: 'lawyer' } — bunday advokat ro'yxatda yo'q | 400 { error: 'self' }
+ */
+async function direct(req: Request, tgId: number, body: Body) {
+  if (await limited(req, tgId, { name: 'lead-direct-10m', max: 12, windowSec: 600 })) return tooMany();
+  const acc = (await getAccount(tgId).catch(() => undefined)) as { name?: string; username?: string | null; langPick?: unknown } | undefined;
+  const lang = asLang(body.lang) ?? asLang(acc?.langPick) ?? 'uz';
+  const turns = asTurns(body.turns);
+  const summary = turns.length ? await summarizeCase(turns, '', lang).catch(() => null) : null;
+  const r = await startDirect({ tgId, name: acc?.name || 'Foydalanuvchi', username: acc?.username || null, lawyer: typeof body.lawyer === 'string' ? body.lawyer : '', lang, summary });
+  if ('error' in r) return json({ error: r.error }, r.error === 'self' ? 400 : 404);
+  if (r.fresh) await recordEvent('lawyer_request', { detail: 'direct' }).catch(() => {});
+  return json(r);
+}
+
 /** limit — kunlik chegara: 429, lekin tanasida `result` bor — ilova uni «juda tez-tez bosildi» javobidan (unda `error`) ajratadi */
 const TAKE_STATUS: Record<TakeResult, number> = { ok: 200, taken: 409, not_yours: 403, not_lawyer: 403, hidden: 403, gone: 404, limit: 429 };
 
@@ -226,6 +247,7 @@ export async function POST(req: Request) {
     if (body.action === 'need') return await need(req, tgId, body);
     if (body.action === 'take') return await take(req, tgId, body);
     if (body.action === 'send') return await send(req, tgId, body);
+    if (body.action === 'direct') return await direct(req, tgId, body);
   } catch (e) {
     console.error('lawyers api', String(e).slice(0, 200));
     return json({ error: 'unavailable' }, 503);
