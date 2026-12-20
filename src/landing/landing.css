@@ -8,4 +8,5 @@
    Vite bularni bitta faylga yig'adi: brauzerga bitta kichik CSS boradi. */
 @import './landing-base.css'; /* ranglar, matn, tugmalar, sarlavha, birinchi ekran, telefon ramkasi */
 @import './landing-sections.css'; /* «Davo nima qiladi», ishonch, advokatlar, narx, savollar, oxirgi tasma */
+@import './landing-plans.css'; /* narx bo'limidagi tarif kartalari va taqqoslash jadvali */
 @import './landing-wide.css'; /* keng ekranlar va harakat */

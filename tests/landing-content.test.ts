@@ -44,7 +44,7 @@ describe('uch til', () => {
   });
 
   it('tarjima qilinmay qolgan matn yo‘q: rus va ingliz matni o‘zbekchadan farq qiladi', () => {
-    const same = (a: Lang, b: Lang) => strings(LANDING[a]).filter(([path, s], i) => s === strings(LANDING[b])[i][1] && !/rights$|cols\.pro$|footer\.bot$/.test(path)).map(([path]) => path);
+    const same = (a: Lang, b: Lang) => strings(LANDING[a]).filter(([path, s], i) => s === strings(LANDING[b])[i][1] && !/rights$|cols\.pro$|footer\.bot$|plans\.(free|pro)\.price$|plans\.pro\.name$/.test(path)).map(([path]) => path);
     expect(same('uz', 'ru')).toEqual([]);
     expect(same('uz', 'en')).toEqual([]);
     expect(same('ru', 'en')).toEqual([]);
@@ -200,8 +200,8 @@ describe('advokatlar haqidagi gaplar kod qilgan ishning o‘zini aytadi', () => 
   });
 
   it('so‘rov: avval tasdiqlanganlarga, kontakt — birinchi qabul qilganga; ism faqat unga ko‘rinadi', () => {
-    const first = { uz: /avval tasdiqlanganlarga[\s\S]*birinchi bo'lib qabul qilgan advokat oladi/, ru: /сначала проверенным[\s\S]*принял запрос первым/, en: /verified ones first[\s\S]*first lawyer to accept it gets the client’s contact/ };
-    const name = { uz: /ismingizsiz[\s\S]*faqat so'rovni birinchi bo'lib qabul qilgani ko'radi/, ru: /без вашего имени[\s\S]*только тот из них, кто первым его примет/, en: /without your name[\s\S]*only the first of them to accept it sees your name/ };
+    const first = { uz: /avval tasdiqlanganlarga[\s\S]*birinchi bo'lib qabul qilgan advokat mijoz bilan Davo ichida yozishadi[\s\S]*AI xulosa/, ru: /сначала проверенным[\s\S]*первым принял запрос, переписывается с клиентом в чате Davo[\s\S]*ИИ-резюме/, en: /verified ones first[\s\S]*first lawyer to accept it chats with the client inside Davo[\s\S]*AI summary/ };
+    const name = { uz: /ismingizsiz[\s\S]*AI xulosa[\s\S]*Davo ichida yozishasiz/, ru: /без вашего имени[\s\S]*первым примет, вы переписываетесь прямо в Davo/, en: /without your name[\s\S]*first one to accept right inside Davo/ };
     for (const lang of LANGS) {
       expect(about(lang).points[1], lang).toMatch(first[lang]);
       expect(about(lang).chapter.example, lang).toMatch(name[lang]);

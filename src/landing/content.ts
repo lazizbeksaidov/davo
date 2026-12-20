@@ -35,6 +35,15 @@ export interface PriceRow {
   pro: string;
 }
 
+export interface Plan {
+  name: string;
+  price: string;
+  per: string;
+  blurb: string;
+  points: string[];
+  cta: string;
+}
+
 export interface LandingContent {
   /** title — 60, description — 160 belgidan oshmaydi (test tekshiradi); locale — Open Graph uchun */
   meta: { title: string; description: string; ogAlt: string; locale: string };
@@ -45,7 +54,8 @@ export interface LandingContent {
   tour: { label: string; title: string; chapters: [Chapter, Chapter, Chapter, Chapter] };
   trust: { label: string; statement: string; facts: [Fact, Fact, Fact] };
   lawyers: { label: string; title: string; points: [string, string, string]; cta: string; alt: string };
-  price: { label: string; title: string; caption: string; cols: PriceRow; rows: PriceRow[]; note: string };
+  /** plans — jadval ustidagi ikki tarif kartasi: raqamlar jadvaldagi bilan bir xil (rows), yangi va'da yo'q */
+  price: { label: string; title: string; caption: string; cols: PriceRow; rows: PriceRow[]; note: string; plans: { free: Plan; pro: Plan & { badge: string }; compare: string } };
   faq: { label: string; title: string; items: [Faq, Faq, Faq, Faq, Faq, Faq] };
   closing: { title: string; primary: string; secondary: string };
   /** tagline — nomning ma'nosi: o'zbekcha ikki so'z o'yini — «da'vo» (talab) va «davo» (shifo) */
@@ -109,7 +119,7 @@ const uz: LandingContent = {
         label: 'Advokat',
         title: "Advokat topishga yordam beradi va kim reyestr bo'yicha tasdiqlanganini ko'rsatadi",
         text: "Ish murakkab bo'lsa, so'rov qoldirasiz — u shu sohada ishlaydigan advokatlarga boradi. Adliya vazirligining ochiq reyestri bo'yicha tasdiqlangan advokatlar ro'yxat boshida, «Reyestr bo'yicha tasdiqlangan» belgisi bilan turadi; belgisi yo'q advokat hali tekshirilmagan.",
-        example: "So'rovingiz ismingizsiz, bir yo'la 3 tagacha advokatga boradi; ismingiz va Telegram manzilingizni ulardan faqat so'rovni birinchi bo'lib qabul qilgani ko'radi.",
+        example: "So'rovingiz ismingizsiz, AI xulosa bilan bir yo'la 3 tagacha advokatga boradi; birinchi qabul qilgan advokat bilan Davo ichida yozishasiz — hammasini qaytadan tushuntirib o'tirmaysiz.",
         alt: "Ilovadagi advokatlar ro'yxati, namuna ma'lumotlar bilan: tasdiqlangan advokatlarning kartasida «Reyestr bo'yicha tasdiqlangan» belgisi va advokatlik tuzilmasining nomi turadi",
       },
     ],
@@ -128,7 +138,7 @@ const uz: LandingContent = {
     title: "Fuqarolarning so'rovlari to'g'ridan-to'g'ri sizga keladi",
     points: [
       "Botda Telegram raqamingizni yuborasiz. U Adliya vazirligining ochiq reyestrida (e-advokat.uz) faol litsenziyali bitta advokatga tegishli bo'lsa, profilingiz shu zahoti tasdiqlanadi, «Reyestr bo'yicha tasdiqlangan» belgisini oladi va ro'yxat boshida turadi. Raqam bo'yicha sizni aniq topib bo'lmasa, to'liq ism-sharifingizni yozasiz va reyestrdagi yozuvni admin qo'lda tekshiradi.",
-      "Har bir so'rov bir yo'la 3 tagacha advokatga, avval tasdiqlanganlarga boradi: uni kabinetingizda va botda ko'rasiz. Mijozning kontaktini so'rovni birinchi bo'lib qabul qilgan advokat oladi.",
+      "Har bir so'rov bir yo'la 3 tagacha advokatga, avval tasdiqlanganlarga boradi: uni kabinetingizda va botda ko'rasiz. So'rovni birinchi bo'lib qabul qilgan advokat mijoz bilan Davo ichida yozishadi; so'rovga mijozning Davo bilan suhbatidan AI xulosa ilova qilinadi.",
       "Qo'shilish bepul, bir oylik Davo PRO esa sovg'a qilinadi.",
     ],
     cta: "Ro'yxatga qo'shilish",
@@ -149,6 +159,40 @@ const uz: LandingContent = {
       { feature: 'Telegram botdagi savollar', free: 'Kuniga 5 ta yozma va 3 ta ovozli', pro: 'Kuniga 150 tagacha yozma va 30 tagacha ovozli' },
     ],
     note: "To'lov Telegram botda: ko'rsatilgan kartaga pul o'tkazasiz va chek rasmini yuborasiz, tekshirilgach obuna yoqiladi. Obuna o'zi uzaymaydi, kartangizdan avtomatik pul yechilmaydi. Xizmat sifatini saqlash uchun kunlik cheklovlar bor.",
+    plans: {
+      free: {
+        name: 'Bepul',
+        price: '0',
+        per: "so'm",
+        blurb: 'Huquqiy savolingizni tushunish va birinchi qadamni qo‘yish uchun',
+        points: [
+          "Yozma savollar va qadam-baqadam qo'llanmalar",
+          'Aliment, davlat boji, qarz foizi va aliment penyasi kalkulyatorlari',
+          '5 ta ariza shabloni',
+          'Jonli ovozli suhbat: 2 daqiqa, Telegram orqali kirsangiz yana 2 daqiqa',
+          "Hujjat tekshiruvi: qisqa xulosa va xavfli joylar ro'yxati",
+          'Botda kuniga 5 ta yozma va 3 ta ovozli savol',
+        ],
+        cta: 'Bepul boshlash',
+      },
+      pro: {
+        name: 'Davo PRO',
+        price: '29 000',
+        per: "so'm / 30 kun",
+        blurb: 'Ish jiddiy bo‘lsa: ko‘proq ovoz, to‘liq tahlil va kengroq limitlar',
+        points: [
+          'Bepul tarifdagi hamma narsa',
+          "Ta'til kalkulyatori",
+          'Jonli ovozli suhbat: 30 kunga 15 daqiqa',
+          "Hujjat tekshiruvi to'liq: har bir xavfning izohi, yetishmayotgan shartlar va nima qilish kerakligi",
+          'Botda kuniga 150 tagacha yozma va 30 tagacha ovozli savol',
+          "Obuna o'zi uzaymaydi: kartangizdan avtomatik pul yechilmaydi",
+        ],
+        cta: "PRO'ni botda olish",
+        badge: "Ko'proq imkoniyat",
+      },
+      compare: 'Batafsil taqqoslash',
+    },
   },
   faq: {
     label: 'Savollar',
@@ -241,7 +285,7 @@ const ru: LandingContent = {
         label: 'Адвокат',
         title: 'Помогает найти адвоката и показывает, кто проверен по реестру Минюста',
         text: 'Если дело сложное, оставьте запрос — он уйдёт адвокатам, которые ведут такие дела. Адвокаты, подтверждённые по открытому реестру Министерства юстиции, стоят в списке первыми и с отметкой «Проверен по реестру Минюста»; адвокат без отметки ещё не проверен.',
-        example: 'Запрос уходит без вашего имени, не более чем 3 адвокатам за раз; ваше имя и Telegram увидит только тот из них, кто первым его примет.',
+        example: 'Запрос с ИИ-резюме уходит без вашего имени, не более чем 3 адвокатам за раз; с тем, кто первым примет, вы переписываетесь прямо в Davo — без повторных объяснений.',
         alt: "Список адвокатов в приложении, пример с демонстрационными данными: в карточках проверенных адвокатов — отметка «Reyestr bo'yicha tasdiqlangan» («Проверен по реестру Минюста») и название адвокатского формирования",
       },
     ],
@@ -260,7 +304,7 @@ const ru: LandingContent = {
     title: 'Запросы граждан приходят прямо к вам',
     points: [
       'В боте вы отправляете свой номер Telegram. Если в открытом реестре Министерства юстиции (e-advokat.uz) он принадлежит одному адвокату с действующей лицензией, профиль подтверждается сразу, получает отметку «Проверен по реестру Минюста» и встаёт в начало списка. Если однозначно найти вас по номеру не удалось, вы пишете свои ФИО, и запись из реестра вручную проверяет администратор.',
-      'Каждый запрос уходит не более чем 3 адвокатам за раз, сначала проверенным: вы видите его в своём кабинете и в боте. Контакт клиента получает адвокат, который принял запрос первым.',
+      'Каждый запрос уходит не более чем 3 адвокатам за раз, сначала проверенным: вы видите его в своём кабинете и в боте. Адвокат, который первым принял запрос, переписывается с клиентом в чате Davo; к запросу приложено ИИ-резюме разговора клиента с Davo.',
       'Присоединиться можно бесплатно, а месяц Davo PRO — в подарок.',
     ],
     cta: 'Присоединиться к списку',
@@ -281,6 +325,40 @@ const ru: LandingContent = {
       { feature: 'Вопросы в Telegram-боте', free: '5 письменных и 3 голосовых в день', pro: 'До 150 письменных и до 30 голосовых в день' },
     ],
     note: 'Оплата — в Telegram-боте: вы переводите деньги на указанную там карту и отправляете фото чека, после проверки подписка включается. Сама она не продлевается, и деньги с карты автоматически не списываются. Чтобы сервис работал стабильно, действуют дневные ограничения.',
+    plans: {
+      free: {
+        name: 'Бесплатно',
+        price: '0',
+        per: 'сум',
+        blurb: 'Чтобы разобраться в правовом вопросе и сделать первый шаг',
+        points: [
+          'Письменные вопросы и пошаговые инструкции',
+          'Калькуляторы алиментов, госпошлины, процентов по долгу и пени по алиментам',
+          '5 шаблонов заявлений',
+          'Живой голосовой разговор: 2 минуты, после входа через Telegram — ещё 2 минуты',
+          'Проверка документа: краткий вывод и список опасных мест',
+          'В боте 5 письменных и 3 голосовых вопроса в день',
+        ],
+        cta: 'Начать бесплатно',
+      },
+      pro: {
+        name: 'Davo PRO',
+        price: '29 000',
+        per: 'сум / 30 дней',
+        blurb: 'Когда дело серьёзное: больше голоса, полный разбор и выше лимиты',
+        points: [
+          'Всё, что есть в бесплатном тарифе',
+          'Калькулятор отпускных',
+          'Живой голосовой разговор: 15 минут на 30 дней',
+          'Полная проверка документа: объяснение каждого риска, недостающие условия и что делать',
+          'В боте до 150 письменных и до 30 голосовых вопросов в день',
+          'Подписка не продлевается сама: деньги с карты автоматически не списываются',
+        ],
+        cta: 'Оформить PRO в боте',
+        badge: 'Больше возможностей',
+      },
+      compare: 'Подробное сравнение',
+    },
   },
   faq: {
     label: 'Вопросы',
@@ -373,7 +451,7 @@ const en: LandingContent = {
         label: 'Lawyers',
         title: 'It helps you find a lawyer and shows who is verified in the official registry',
         text: 'If the case is complex, leave a request and it goes to lawyers who work in that area. Lawyers verified in the open registry of the Ministry of Justice are listed first and carry the mark “Verified in the Ministry of Justice registry”; a lawyer without the mark has not been checked yet.',
-        example: 'Your request goes out without your name, to no more than 3 lawyers at a time; only the first of them to accept it sees your name and Telegram contact.',
+        example: 'Your request goes out without your name, with an AI summary, to no more than 3 lawyers at a time; you chat with the first one to accept right inside Davo — no need to explain everything again.',
         alt: "The list of lawyers in the app, shown with sample data: verified profiles carry the mark “Reyestr bo'yicha tasdiqlangan” (“Verified in the Ministry of Justice registry”) and the name of the law office",
       },
     ],
@@ -392,7 +470,7 @@ const en: LandingContent = {
     title: 'Client requests come straight to you',
     points: [
       'You send your own Telegram number in the bot. If it belongs to one advocate with an active licence in the open registry of the Ministry of Justice (e-advokat.uz), your profile is verified at once, gets the mark “Verified in the Ministry of Justice registry” and is listed first. If you cannot be found by the number with certainty, you type your full name and an admin checks the registry record by hand.',
-      'Each request goes to no more than 3 lawyers at a time, verified ones first: you see it in your Cabinet, the lawyer’s dashboard in the app, and in the bot. The first lawyer to accept it gets the client’s contact.',
+      'Each request goes to no more than 3 lawyers at a time, verified ones first: you see it in your Cabinet, the lawyer’s dashboard in the app, and in the bot. The first lawyer to accept it chats with the client inside Davo, with an AI summary of the client’s conversation attached.',
       'Joining is free and includes one month of Davo PRO.',
     ],
     cta: 'Join the list',
@@ -413,6 +491,40 @@ const en: LandingContent = {
       { feature: 'Questions in the Telegram bot', free: '5 written and 3 voice a day', pro: 'Up to 150 written and 30 voice a day' },
     ],
     note: 'You pay in the Telegram bot: transfer the amount to the card shown there and send a photo of the receipt; once it is checked, the subscription is switched on. It does not renew by itself and nothing is charged to your card automatically. Daily limits apply to keep the service stable.',
+    plans: {
+      free: {
+        name: 'Free',
+        price: '0',
+        per: 'UZS',
+        blurb: 'To understand your legal question and take the first step',
+        points: [
+          'Written questions and step-by-step guides',
+          'Alimony, state duty, debt interest and alimony penalty calculators',
+          '5 application templates',
+          'Live voice conversation: 2 minutes, plus 2 more after signing in with Telegram',
+          'Document check: a short summary and a list of risky clauses',
+          '5 written and 3 voice questions a day in the bot',
+        ],
+        cta: 'Start for free',
+      },
+      pro: {
+        name: 'Davo PRO',
+        price: '29,000',
+        per: 'UZS / 30 days',
+        blurb: 'When the case is serious: more voice time, a full review and higher limits',
+        points: [
+          'Everything in the free plan',
+          'Vacation pay calculator',
+          'Live voice conversation: 15 minutes for 30 days',
+          'Full document check: every risk explained, missing terms and what to do next',
+          'Up to 150 written and 30 voice questions a day in the bot',
+          'No auto-renewal: nothing is charged to your card automatically',
+        ],
+        cta: 'Get PRO in the bot',
+        badge: 'More features',
+      },
+      compare: 'Detailed comparison',
+    },
   },
   faq: {
     label: 'Questions',

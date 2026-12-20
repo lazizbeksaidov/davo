@@ -137,6 +137,22 @@ ${c.lawyers.points.map((p) => `<li>${CHECK}<span>${T(p)}</span></li>`).join('\n'
 </div></div></section>`;
 }
 
+/** Tarif kartasi. PRO — ajratilgan (to'q fon, oltin tugma); tugma botni ochadi: PRO uchun to'g'ridan-to'g'ri obuna bo'limi (?start=sub) */
+function plan(p: LandingContent['price']['plans']['free'], pro: false): string;
+function plan(p: LandingContent['price']['plans']['pro'], pro: true): string;
+function plan(p: LandingContent['price']['plans']['free'] & { badge?: string }, pro: boolean): string {
+  const cta = pro
+    ? `<a class="lp-btn lp-plan-btn" href="${BOT_URL}?start=sub" data-goal="cta_telegram">${PLANE}<span>${T(p.cta)}</span></a>`
+    : telegramBtn(p.cta, 'lp-plan-btn lp-plan-btn-free');
+  return `<article class="lp-plan${pro ? ' lp-plan-pro' : ''}">
+${pro && p.badge ? `<p class="lp-plan-badge">${T(p.badge)}</p>` : ''}<h3 class="lp-plan-name">${T(p.name)}</h3>
+<p class="lp-plan-price"><b>${T(p.price)}</b> <span>${T(p.per)}</span></p>
+<p class="lp-plan-blurb">${T(p.blurb)}</p>
+<ul class="lp-plan-list">${p.points.map((x) => `<li>${CHECK}<span>${T(x)}</span></li>`).join('')}</ul>
+${cta}
+</article>`;
+}
+
 function price(c: LandingContent): string {
   const { cols, rows } = c.price;
   // Tor ekranda jadval ustma-ust ko'rinishga o'tadi (display o'zgaradi): ekran o'quvchi jadvalligini yo'qotmasligi uchun rollar ochiq yozilgan
@@ -144,6 +160,8 @@ function price(c: LandingContent): string {
     `<tr role="row"><th scope="row" role="rowheader">${T(r.feature)}</th><td role="cell" data-plan="${T(cols.free)}">${T(r.free)}</td><td role="cell" data-plan="${T(cols.pro)}">${T(r.pro)}</td></tr>`;
   return `<section id="price" class="lp-price" aria-labelledby="lp-price-title"><div class="lp-wrap">
 <div class="lp-head"><p class="lp-label">${T(c.price.label)}</p><h2 id="lp-price-title" class="lp-h2">${T(c.price.title)}</h2></div>
+<div class="lp-plans">${plan(c.price.plans.free, false)}${plan(c.price.plans.pro, true)}</div>
+<h3 class="lp-compare-title">${T(c.price.plans.compare)}</h3>
 <table class="lp-table" role="table"><caption>${T(c.price.caption)}</caption>
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">${T(cols.feature)}</th><th scope="col" role="columnheader">${T(cols.free)}</th><th scope="col" role="columnheader">${T(cols.pro)}</th></tr></thead>
 <tbody role="rowgroup">

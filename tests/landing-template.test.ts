@@ -62,7 +62,7 @@ describe('renderLanding: tuzilish', () => {
     expect(BOT_URL).toBe(`https://t.me/${BOT_USERNAME}`);
     expect(LAWYER_URL).toBe(`https://t.me/${BOT_USERNAME}?start=lawyer`);
     expect([APP_PATH, TERMS_PATH, LANG_PATH]).toEqual(['/app', '/shartlar', { uz: '/', ru: '/ru/', en: '/en/' }]);
-    const allowed = new Set([BOT_URL, LAWYER_URL, '/app', '/shartlar', '/', '/ru/', '/en/']);
+    const allowed = new Set([BOT_URL, `${BOT_URL}?start=sub`, LAWYER_URL, '/app', '/shartlar', '/', '/ru/', '/en/']);
     for (const lang of LANGS) {
       const html = renderLanding(lang);
       const hrefs = attrs(html, 'href');
