@@ -43,7 +43,7 @@ function Logo({ compact }: { compact?: boolean }) {
 export default function App() {
   const { state, dispatch, send, toggleVoice, stopVoice } = useAgent();
   // Botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi: advokat to'g'ridan-to'g'ri o'z bo'limiga tushadi
-  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('open') === 'cabinet' ? 'lawyers' : 'home'));
+  const [tab, setTab] = useState<Tab>(() => (['cabinet', 'chat'].includes(new URLSearchParams(location.search).get('open') ?? '') ? 'lawyers' : 'home'));
   const [typing, setTyping] = useState(false); // bosh sahifada "Savolni yozish" bosilgach maydon ochiladi
   const [draft, setDraft] = useState('');
   const session = state.messages.length > 0 || !!state.workspace;

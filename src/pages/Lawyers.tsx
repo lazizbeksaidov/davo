@@ -1,6 +1,7 @@
 // "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Telegramda yozadi.
 // Hudud tanlangan bo'lsa ro'yxatda shu hududdagilar birinchi turadi (LawyerList); hudud shu yerda, kerak bo'lgan paytda so'raladi (RegionBar).
 // Tasdiqlangan advokat shu sahifada kabinetini ko'radi: botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi.
+// Kirgan foydalanuvchida «Suhbatlarim» bor: advokat bilan Davo ichida yozishma; botdagi tugma uni ?open=chat&lead=<id> bilan ochadi.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BriefcaseBusiness, Hourglass, RefreshCw, Scale, Send, UserPlus, UsersRound, WifiOff } from 'lucide-react';
 import { BOT_USERNAME, refreshAccount, requestLogin, useAccount } from '../account';
@@ -9,6 +10,8 @@ import { Cabinet, CabinetSkeleton } from '../components/cabinet/Cabinet';
 import { LawyerList } from '../components/cabinet/LawyerList';
 import { inTelegram, opensCabinet, viewOf, type LawyersView } from '../components/cabinet/logic';
 import { NeedForm } from '../components/cabinet/NeedForm';
+import { ChatEntry, ChatScreen, type ChatRoute } from '../components/chat/ChatScreen';
+import { chatLeadOf } from '../components/chat/logic';
 import { CABINET_TEXT, type CabinetText } from '../components/cabinet/text';
 import { RegionBar } from '../components/RegionPicker';
 import { LAW_AREAS, type LawyerCard } from '../domain/lawyers';
@@ -20,6 +23,8 @@ import { useRegion, useRegionSettled } from '../region';
 const SETTLE_MS = 5000;
 /** Kutish bir marta bo'ladi: bo'limga qayta kirilganda holat allaqachon ma'lum */
 let settledOnce = false;
+/** Botdagi «Chat» havolasi (?open=chat&lead=<id>) bir marta ochiladi: bo'limga qayta kirilganda yozishma yana o'zi ochilib ketmaydi */
+let deepChatUsed = false;
 
 export function Lawyers() {
   const lang = useLang();
@@ -39,6 +44,13 @@ export function Lawyers() {
   const [asked] = useState(() => opensCabinet(location.search));
   const [settled, setSettled] = useState(() => settledOnce || !asked);
   const firstAccount = useRef(account);
+  const [chat, setChat] = useState<ChatRoute | null>(() => {
+    const id = deepChatUsed ? null : chatLeadOf(location.search);
+    return id ? { view: 'chat', id, back: 'list' } : null;
+  });
+  useEffect(() => {
+    deepChatUsed = true;
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +99,8 @@ export function Lawyers() {
   return (
     <div className="grid grid-cols-1 gap-3.5">
       {approved && <ViewSwitch view={view} onChange={setChoice} T={T} />}
+      {account && <ChatEntry lang={lang} onOpen={() => setChat({ view: 'list' })} />}
+      {chat && <ChatScreen route={chat} lang={lang} onRoute={setChat} />}
 
       {approved && view === 'cabinet' ? (
         <div id="lawyers-panel" role="tabpanel" aria-labelledby="lawyers-tab-cabinet">
@@ -98,6 +112,7 @@ export function Lawyers() {
               setDenied(true);
               void refreshAccount();
             }}
+            onChat={(id) => setChat({ view: 'chat', id, back: 'close' })}
           />
         </div>
       ) : waiting ? (

@@ -4,15 +4,25 @@
 // GET  /api/lawyers?cabinet=1 → advokat kabineti (X-Davo-Session): 401 { error: 'session' } | 403 { error: 'not_lawyer', status } | 200 Cabinet
 //      (profile: verified, hidden — ochiq ro'yxatda ko'rinmaydi, review — admin qarori kutilyapti; tasdiqlanganda fullName, firm, licType, since)
 // POST /api/lawyers (JSON, X-Davo-Session):
-//   { action: 'need', area?, region?, text?, lang? } → { ok: true, sent, again } — fuqaro so'rovi; again — so'rovi allaqachon bor, yangisi yuborilmadi.
+//   { action: 'need', area?, region?, text?, lang?, turns? } → { ok: true, sent, again } — fuqaro so'rovi; again — so'rovi allaqachon bor, yangisi yuborilmadi.
+//     turns — Davo bilan suhbat ([{ role: 'user' | 'assistant', text }], oxirgi 12 tasi): bo'lsa advokat uchun qisqa AI xulosasi tayyorlanadi
+//     (8 soniyagacha; bo'lmasa so'rov xulosasiz ketadi). Yaroqsiz navbatlar e'tiborsiz qoldiriladi
 //     region kaliti bor bo'lsa — aynan o'sha: LAW_REGIONS dan biri yoki «hudud farqi yo'q» (null, '' va ro'yxatda yo'q qiymat — hududsiz).
 //     Kalitning o'zi yo'q bo'lsa (hudud yubormaydigan eski ilova) — hisobda saqlangan hudud (/api/auth, action: 'region'), u ham bo'lmasa hududsiz
 //   { action: 'take', id } → 200 { result: 'ok', lead } | 409 { result: 'taken' } | 403 { result: 'not_yours' | 'not_lawyer' | 'hidden' } | 404 { result: 'gone' }
 //                            | 429 { result: 'limit' } — advokat bugun kunlik chegaradagi so'rovlarni qabul qilib bo'lgan
+//   { action: 'send', id, text } → 200 { message: ChatMessage } | 400 { error: 'empty' } | 403 { error: 'forbidden' } | 409 { error: 'not_taken' }
+//                                  | 404 { error: 'gone' } — Davo ichidagi yozishmaga xabar (faqat qabul qilingan so'rovda, fuqaro yoki advokat)
+// Davo ichidagi yozishma (X-Davo-Session; turlar — src/domain/chat.ts):
+// GET  /api/lawyers?chats=1 → 200 { threads: ChatThread[] } — men yuborgan va men qabul qilgan so'rovlar, yangi faollik tepada
+// GET  /api/lawyers?chat=<id>&after=<ms> → 200 { thread: ChatThread, messages: ChatMessage[] } (after dan keyingilari; after yo'q — oxirgi 100 ta)
+//      | 403 { error: 'forbidden' } — begona so'rov | 404 { error: 'gone' }
 import { asLang } from '../src/domain/lang.js';
 import { LAW_AREAS, lawyerAreaOf, regionKey, type LawyerCard } from '../src/domain/lawyers.js';
 import { getAccount } from '../src/server/billing.js';
 import { acceptLead, submitLead } from '../src/server/lead-flow.js';
+import { listThreads, readChat, sendChat, type ChatError } from '../src/server/lead-chat.js';
+import { asTurns, summarizeCase } from '../src/server/lead-summary.js';
 import { LEAD_TEXT_MAX, cabinetOf, toCabinetLead, type TakeResult } from '../src/server/leads.js';
 import { lawyerStatus, listLawyers } from '../src/server/lawyers.js';
 import { allow, clientIp, tooMany, type Limit } from '../src/server/ratelimit.js';
@@ -68,7 +78,10 @@ const listResponse = (body: string, fresh: boolean) =>
   new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': fresh ? `public, max-age=0, s-maxage=${LIST_TTL_MS / 1000}` : 'no-store' } });
 
 export async function GET(req: Request) {
-  if (new URL(req.url).searchParams.get('cabinet') === '1') return cabinet(req);
+  const q = new URL(req.url).searchParams;
+  if (q.get('cabinet') === '1') return cabinet(req);
+  if (q.get('chats') === '1') return threads(req);
+  if (q.has('chat')) return chat(req, q.get('chat') || '', Number(q.get('after') || 0));
   if (!(await allow(req, [{ name: 'lawyers-10m', max: 60, windowSec: 600, shared: false }]))) return tooMany();
   const age = cache ? Date.now() - cache.at : Infinity;
   if (cache && age <= LIST_TTL_MS) return listResponse(cache.body, true);
@@ -109,8 +122,45 @@ async function cabinet(req: Request) {
   }
 }
 
+// ---------- Davo ichidagi yozishma ----------
+
+const CHAT_STATUS: Record<ChatError, number> = { empty: 400, forbidden: 403, not_taken: 409, gone: 404 };
+
+async function threads(req: Request) {
+  const tgId = sessionOf(req);
+  if (!tgId) return json({ error: 'session' }, 401);
+  if (await limited(req, tgId, { name: 'chat-list-10m', max: 60, windowSec: 600 })) return tooMany();
+  try {
+    return json({ threads: await listThreads(tgId) });
+  } catch (e) {
+    console.error('chat list', String(e).slice(0, 200));
+    return json({ error: 'unavailable' }, 503);
+  }
+}
+
+/** Ochiq yozishma har 4 soniyada yangilanadi: 10 daqiqada 150 marta — chegara ikki baravar keng */
+async function chat(req: Request, id: string, after: number) {
+  const tgId = sessionOf(req);
+  if (!tgId) return json({ error: 'session' }, 401);
+  if (await limited(req, tgId, { name: 'chat-read-10m', max: 300, windowSec: 600 })) return tooMany();
+  try {
+    const r = await readChat(id, tgId, Number.isFinite(after) && after > 0 ? after : 0);
+    return 'error' in r ? json({ error: r.error }, CHAT_STATUS[r.error]) : json(r);
+  } catch (e) {
+    console.error('chat read', String(e).slice(0, 200));
+    return json({ error: 'unavailable' }, 503);
+  }
+}
+
+async function send(req: Request, tgId: number, body: Body) {
+  if (await limited(req, tgId, { name: 'chat-send-10m', max: 40, windowSec: 600 })) return tooMany();
+  const r = await sendChat(typeof body.id === 'string' ? body.id : '', tgId, body.text);
+  return 'error' in r ? json({ error: r.error }, CHAT_STATUS[r.error]) : json(r);
+}
+
 interface Body {
   action?: unknown;
+  turns?: unknown;
   area?: unknown;
   region?: unknown;
   text?: unknown;
@@ -124,6 +174,12 @@ async function need(req: Request, tgId: number, body: Body) {
   const acc = (await getAccount(tgId).catch(() => undefined)) as { name?: string; username?: string | null; langPick?: unknown; region?: unknown } | undefined;
   // Ilova yo'nalish kalitini ham, yordamchi aytgan muammo sohasini ham ("qarz", "uy-joy") yuborishi mumkin
   const area = typeof body.area === 'string' ? (Object.hasOwn(LAW_AREAS, body.area) ? body.area : lawyerAreaOf(body.area)) : undefined;
+  const text = typeof body.text === 'string' ? body.text.slice(0, LEAD_TEXT_MAX * 4) : '';
+  const lang = asLang(body.lang) ?? asLang(acc?.langPick) ?? 'uz';
+  // Davo bilan suhbat bo'lsa — advokat uchun qisqa xulosa. Shaxsiy raqamlar modelga ketishdan oldin yashiriladi; xato yoki kechikish
+  // (8 soniyadan ortiq) so'rovni to'xtatmaydi — u xulosasiz ketadi
+  const turns = asTurns(body.turns);
+  const summary = turns.length ? await summarizeCase(turns, text, lang).catch(() => null) : null;
   const r = await submitLead({
     tgId,
     name: acc?.name || 'Foydalanuvchi',
@@ -134,9 +190,10 @@ async function need(req: Request, tgId: number, body: Body) {
     // hisobda saqlangani bilan
     region: Object.hasOwn(body, 'region') ? regionKey(body.region) : regionKey(acc?.region),
     // Ortiqcha uzun matn shu yerda kesiladi; shaxsiy raqamlarni yashirish va yakuniy uzunlik — so'rov yaratilganda
-    text: typeof body.text === 'string' ? body.text.slice(0, LEAD_TEXT_MAX * 4) : '',
+    text,
     // Til so'rovda kelmasa — odamning o'zi tanlagani (langPick). Hisobdagi `lang` da Telegram ilovasi tilidan qolgan eski qiymat bo'lishi mumkin
-    lang: asLang(body.lang) ?? asLang(acc?.langPick) ?? 'uz',
+    lang,
+    ...(summary ? { summary } : {}),
   });
   if (r.fresh) await recordEvent('lawyer_request', { detail: r.lead.area ?? 'boshqa' }).catch(() => {});
   return json({ ok: true, sent: r.sent, again: !r.fresh });
@@ -168,6 +225,7 @@ export async function POST(req: Request) {
   try {
     if (body.action === 'need') return await need(req, tgId, body);
     if (body.action === 'take') return await take(req, tgId, body);
+    if (body.action === 'send') return await send(req, tgId, body);
   } catch (e) {
     console.error('lawyers api', String(e).slice(0, 200));
     return json({ error: 'unavailable' }, 503);

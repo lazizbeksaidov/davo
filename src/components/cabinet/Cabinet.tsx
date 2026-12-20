@@ -20,7 +20,7 @@ const CHECK_MS = 15_000;
 /** Uzoq tanaffusdan keyingi birinchi harakatdan so'ng ro'yxat shuncha kutib yangilanadi: o'sha harakat «Qabul qilaman» bo'lsa, ortiqcha so'rov ketmaydi */
 const WAKE_MS = 800;
 
-export function Cabinet({ session, onDenied }: { session: string; onDenied(): void }) {
+export function Cabinet({ session, onDenied, onChat }: { session: string; onDenied(): void; /** Qabul qilingan so'rov bo'yicha Davo ichidagi yozishmani ochadi */ onChat?(id: string): void }) {
   const lang = useLang();
   const T = CABINET_TEXT[lang];
   const [cab, setCab] = useState<CabinetData | null>(null);
@@ -245,7 +245,7 @@ export function Cabinet({ session, onDenied }: { session: string; onDenied(): vo
         <>
           <ul className="grid grid-cols-1 gap-2.5">
             {cab.leads.map((lead) => (
-              <LeadCard key={lead.id} lead={lead} T={T.cab} lang={lang} when={when} exact={exact} busy={taking === lead.id} locked={taking !== null} blocked={p.hidden && !p.verified} hint={lead.id === firstNew} note={note?.id === lead.id ? note.kind : undefined} onTake={() => void take(lead.id)} />
+              <LeadCard key={lead.id} lead={lead} T={T.cab} lang={lang} when={when} exact={exact} busy={taking === lead.id} locked={taking !== null} blocked={p.hidden && !p.verified} hint={lead.id === firstNew} note={note?.id === lead.id ? note.kind : undefined} onTake={() => void take(lead.id)} onChat={onChat ? () => onChat(lead.id) : undefined} />
             ))}
           </ul>
           <details className="group card px-4">

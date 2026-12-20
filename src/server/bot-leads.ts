@@ -13,6 +13,7 @@ import { areaKey, changeState, live, peekState, readState, saveDraft, soon, take
 import { REGION_CB, REGION_T, regionAskKeyboard, regionListKeyboard, regionName, regionStep, regionTap, type RegionTap } from './bot-lead-region.js';
 import { LEAD_CB_RE, acceptLead, resendLead, submitLead } from './lead-flow.js';
 import { LEAD_BATCH, LEAD_TAKE_DAILY, openLeadOf, type NewLead, type TakeResult } from './leads.js';
+import { botTurns, summarizeCase } from './lead-summary.js';
 import { maskPII } from './pii.js';
 import { transcribe } from './speech.js';
 import { incrementWindow, recordEvent, toshkentDay } from './store.js';
@@ -192,7 +193,13 @@ export const dropLeadDraft = async (tgId: number) => void (await takeDraft(tgId)
 async function sendLead(chatId: number, who: LeadFrom, lang: Lang, area: string | null, region: string | null, text: string, spoken = false): Promise<boolean> {
   const t = T[lang];
   // Pasport, JShShIR va karta raqamlari shu yerning o'zida yashiriladi: matn bundan keyin faqat shu ko'rinishda yuradi
-  const r = await attempt('submit', () => submitLead({ ...who, area, ...(region ? { region } : {}), text: maskPII(text.trim()), lang }));
+  const own = maskPII(text.trim());
+  // Fuqaro oldin Davo bilan gaplashgan bo'lsa — advokat uchun qisqa AI xulosasi (8 soniyagacha; bo'lmasa so'rov xulosasiz ketadi)
+  const summary = await attempt('summary', async () => {
+    const turns = await botTurns(who.tgId);
+    return turns.length ? summarizeCase(turns, own, lang) : null;
+  });
+  const r = await attempt('submit', () => submitLead({ ...who, area, ...(region ? { region } : {}), text: own, lang, ...(summary ? { summary } : {}) }));
   if (!r) {
     await say(chatId, t.failed, { reply_markup: { inline_keyboard: [[{ text: t.retry, callback_data: area ? `need:${area}` : 'need' }]] } });
     return false;

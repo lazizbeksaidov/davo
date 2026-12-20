@@ -548,7 +548,7 @@ describe('hudud qadami bilan ham avvalgi qoidalar ishlaydi', () => {
     h.healthy = true;
     await handleUpdate(msg({ text: QUESTION }));
     expect(submits()).toEqual([lead({ region: 'Samarqand' })]);
-    expect(reads).toBe(2); // til va kutilayotgan tavsif: hudud uchun alohida o'qish yo'q
+    expect(reads).toBe(3); // til, kutilayotgan tavsif va AI xulosasi uchun bot suhbati (botChats): hudud uchun alohida o'qish yo'q
   });
 
   it("hisobni o'qish osilib qolsa oyna ushlanib qolmaydi: o'qish 1,5 soniyadan ortiq kutilmaydi, hudud so'ralmaydi", async () => {

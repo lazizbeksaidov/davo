@@ -374,7 +374,8 @@ describe("/api/lawyers: so'rovni qabul qilish", () => {
     expect((await post(1, { action: 'take', id })).body).toEqual(won.body); // qayta bosish — o'sha javob, xabarlar takrorlanmaydi
     expect([to(CLIENT), to(1), to(900)].map((x) => x.length)).toEqual([1, 1, 1]);
     expect(to(1)[0].text).toContain(`tg://user?id=${CLIENT}`);
-    expect(to(CLIENT)[0].reply_markup.inline_keyboard[0][0].url).toBe('https://t.me/adv_1');
+    expect(to(CLIENT)[0].reply_markup.inline_keyboard[0][0].web_app.url).toContain(`open=chat&lead=${id}`); // Davo ichidagi yozishma
+    expect(to(CLIENT)[0].reply_markup.inline_keyboard[1][0].url).toBe('https://t.me/adv_1');
 
     const after = await cabinet(makeSession(2));
     expect(after.body).toEqual({ profile: expect.any(Object), stats: { received: 1, taken: 0, open: 0 }, leads: [{ ...fresh, state: 'taken', takenAt: now }] });

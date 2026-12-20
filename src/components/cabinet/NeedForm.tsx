@@ -9,6 +9,8 @@ import { LAW_AREAS, LAW_REGIONS } from '../../domain/lawyers';
 import { t } from '../../i18n';
 import { useLang } from '../../lang';
 import { getRegion, setRegion as saveRegion, useRegion } from '../../region';
+import { useStore } from '../../store';
+import { CHAT_TEXT } from '../chat/text';
 import { sendNeed } from './api';
 import { clearsDraft, formRegion, keepsRegion, LEAD_BATCH, NEED_TEXT_MAX, needReady, parseDraft, type NeedDraft, type NeedOutcome } from './logic';
 import { CABINET_TEXT } from './text';
@@ -46,6 +48,8 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
   const lang = useLang();
   const T = CABINET_TEXT[lang];
   const session = useAccount()?.session ?? null;
+  // Davo bilan joriy suhbat: so'rov bilan birga ketadi, server undan advokat uchun qisqa AI xulosasi tayyorlaydi
+  const [{ messages }] = useStore();
   const calm = !!useReducedMotion();
   const [saved] = useState(readDraft);
   // undefined — foydalanuvchi yo'nalishga tegmagan: sahifadagi filtr bo'yicha; null — ataylab tanlanmagan
@@ -94,7 +98,7 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
     setPhase('sending');
     setProblem(null);
     // Hudud yuborish paytida o'qiladi, chizish paytidagi qoralamadan emas: kirgandan keyin hisobdagi hudud (botda tanlangan) shu orada kelgan bo'lishi mumkin
-    const sent: NeedDraft = { ...draft, region: formRegion(regionPick, getRegion()) };
+    const sent: NeedDraft = { ...draft, region: formRegion(regionPick, getRegion()), turns: messages };
     const out = await sendNeed(s, sent, lang);
     sending.current = false;
     if (!alive.current) return;
@@ -225,6 +229,7 @@ export function NeedForm({ filter, open, onOpen }: { /** Sahifadagi yo'nalish fi
           <h2 className="font-display text-2xl leading-tight font-bold tracking-tight text-balance">{doneTitle}</h2>
           <p className="max-w-xs leading-snug">{doneText}</p>
           <p className="max-w-xs text-[0.9rem] leading-snug text-muted">{T.need.where(BOT_USERNAME)}</p>
+          <p className="max-w-xs text-[0.9rem] leading-snug font-semibold text-leaf">{CHAT_TEXT[lang].follow}</p>
           {/* So'rovni qabul qiladigan advokatning guvohnomasini hech kim tekshirmagan: bu kelishuvdan oldin, shu yerda aytiladi */}
           <p className="mt-1 flex max-w-xs items-start gap-2 rounded-2xl bg-gold-soft px-3.5 py-3 text-left text-[0.9rem] leading-snug">
             <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> {T.need.verify}

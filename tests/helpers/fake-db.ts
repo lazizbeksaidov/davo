@@ -1,5 +1,5 @@
 // Xotiradagi soxta Firestore: server mantiqini (tranzaksiyalari bilan) haqiqiy bazasiz tekshirish uchun.
-// Faqat kod ishlatadigan qismi: doc/get/set/delete/create, collection().where().limit().get(), runTransaction.
+// Faqat kod ishlatadigan qismi: doc/get/set/delete/create, collection().where().orderBy().limit().get(), runTransaction.
 type Data = Record<string, any>;
 
 const plain = (v: unknown): v is Data => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -49,14 +49,22 @@ export function fakeDb() {
       write(path, data);
     },
   });
-  const query = (col: string, filters: [string, string, unknown][] = [], max = Infinity) => ({
-    where: (field: string, op: string, value: unknown) => query(col, [...filters, [field, op, value]], max),
-    limit: (n: number) => query(col, filters, n),
+  type Order = [string, 'asc' | 'desc'] | null;
+  const query = (col: string, filters: [string, string, unknown][] = [], max = Infinity, order: Order = null): any => ({
+    where: (field: string, op: string, value: unknown) => query(col, [...filters, [field, op, value]], max, order),
+    orderBy: (field: string, dir: 'asc' | 'desc' = 'asc') => query(col, filters, max, [field, dir]),
+    limit: (n: number) => query(col, filters, n, order),
     get: async () => {
-      const hits = [...docs.keys()]
-        .filter((p) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1)
-        .filter((p) => filters.every(([f, op, v]) => (op === '==' ? docs.get(p)![f] === v : op === '<' ? docs.get(p)![f] < (v as number) : op === '>' ? docs.get(p)![f] > (v as number) : false)))
-        .slice(0, max);
+      const sorted = (ps: string[]) => {
+        if (!order) return ps;
+        const [f, dir] = order;
+        return ps.filter((p) => docs.get(p)![f] !== undefined).sort((a, b) => (docs.get(a)![f] < docs.get(b)![f] ? -1 : docs.get(a)![f] > docs.get(b)![f] ? 1 : 0) * (dir === 'desc' ? -1 : 1));
+      };
+      const hits = sorted(
+        [...docs.keys()]
+          .filter((p) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1)
+          .filter((p) => filters.every(([f, op, v]) => (op === '==' ? docs.get(p)![f] === v : op === 'array-contains' ? Array.isArray(docs.get(p)![f]) && docs.get(p)![f].includes(v) : op === '<' ? docs.get(p)![f] < (v as number) : op === '>' ? docs.get(p)![f] > (v as number) : false))),
+      ).slice(0, max);
       return { empty: !hits.length, size: hits.length, docs: hits.map(snap) };
     },
   });

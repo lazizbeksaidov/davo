@@ -1,6 +1,7 @@
 // Advokat kabineti va fuqaro so'rovi uchun sof yordamchilar: React ham, tarmoq ham yo'q — tests/cabinet.test.ts da tekshiriladi.
 // Server javobi shu yerda tekshirib olinadi: maydon yetishmasa sahifa buzilmaydi, mijoz kontakti esa faqat
 // advokat o'zi qabul qilgan so'rovda qoladi (server adashib yuborsa ham boshqa holatda ko'rsatilmaydi).
+import { SUMMARY_MAX, SUMMARY_TURN_CHARS, SUMMARY_TURNS_MAX, type SummaryTurn } from '../../domain/chat';
 import type { Lang } from '../../domain/lang';
 import { LAW_AREAS, LAW_REGIONS, regionKey, type LawyerCard } from '../../domain/lawyers';
 import { maskPII } from '../../domain/pii';
@@ -100,6 +101,8 @@ export interface NeedDraft {
   /** LAW_REGIONS dan biri; null — ataylab «Farqi yo'q»; undefined — tegilmagan (formada saqlangan hudud ko'rinadi) */
   region?: string | null;
   text?: string;
+  /** Davo bilan joriy suhbat (AI xulosasi uchun): needBody oxirgi SUMMARY_TURNS_MAX navbatni oladi. Qoralamada saqlanmaydi */
+  turns?: readonly { role: string; text: string }[];
 }
 
 export interface NeedBody {
@@ -109,6 +112,8 @@ export interface NeedBody {
   /** null — «Farqi yo'q»: server hisobdagi hududni ham ishlatmaydi. Kalit umuman bo'lmasa — server hisobdagi hududni oladi */
   region?: string | null;
   text?: string;
+  /** Advokat uchun AI xulosasi tayyorlanadigan suhbat — bo'sh bo'lsa kalit yuborilmaydi */
+  turns?: SummaryTurn[];
 }
 
 const knownArea = (v: unknown): v is string => typeof v === 'string' && Object.hasOwn(LAW_AREAS, v);
@@ -137,7 +142,25 @@ export function needBody(draft: NeedDraft, lang: Lang): NeedBody {
   if (knownRegion(draft.region) || draft.region === null) body.region = draft.region;
   const text = cleanText(draft.text ?? '');
   if (text) body.text = text;
+  const turns = summaryTurns(draft.turns ?? []);
+  if (turns.length) body.turns = turns;
   return body;
+}
+
+/**
+ * AI xulosasi uchun suhbat: oxirgi SUMMARY_TURNS_MAX ta navbat, har biri SUMMARY_TURN_CHARS belgigacha. Bo'sh va notanish rolli navbatlar
+ * tashlanadi; pasport/JShShIR/karta raqamlari brauzerdan chiqmasdan yashiriladi (server ham yana yashiradi)
+ */
+export function summaryTurns(messages: readonly { role: string; text: string }[]): SummaryTurn[] {
+  const out: SummaryTurn[] = [];
+  for (const m of messages) {
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const text = maskPII(typeof m.text === 'string' ? m.text.replace(/\r\n?/g, '\n').trim() : '')
+      .slice(0, SUMMARY_TURN_CHARS)
+      .replace(/[\uD800-\uDBFF]$/, '');
+    if (text) out.push({ role: m.role, text });
+  }
+  return out.slice(-SUMMARY_TURNS_MAX);
 }
 
 /** Yuborishga arziydimi: yo'nalish ham, matn ham bo'lmasa advokat so'rov nima haqida ekanini bilmaydi */
@@ -209,6 +232,8 @@ export function asLead(v: unknown): CabinetLead | null {
     createdAt: stamp(o.createdAt),
     state,
   };
+  const summary = str(o.summary, SUMMARY_MAX);
+  if (summary) lead.summary = summary;
   if (stamp(o.takenAt)) lead.takenAt = stamp(o.takenAt);
   // Maxfiylik: mijoz kontakti faqat shu advokat qabul qilgan so'rovda saqlanadi
   if (state === 'mine') {
@@ -334,7 +359,7 @@ export function applyTake(cab: Cabinet, id: string, out: TakeOutcome): Cabinet {
     next = out.lead ?? { ...before, state: 'mine' };
   } else {
     // Boshqa advokat ulgurdi: so'rov ro'yxatda qoladi, lekin mijoz kontaktisiz
-    next = { id: before.id, area: before.area, region: before.region, text: before.text, createdAt: before.createdAt, state: 'taken' };
+    next = { id: before.id, area: before.area, region: before.region, text: before.text, createdAt: before.createdAt, state: 'taken', ...(before.summary ? { summary: before.summary } : {}) };
   }
   return { ...cab, stats, leads: cab.leads.map((l) => (l.id === id ? next : l)) };
 }

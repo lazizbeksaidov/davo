@@ -5,6 +5,7 @@ import { randomInt } from 'node:crypto';
 import type { DocumentReference, DocumentSnapshot, Firestore } from 'firebase-admin/firestore';
 import { asLang, type Lang } from '../domain/lang.js';
 import { LAW_AREAS, LAW_REGIONS } from '../domain/lawyers.js';
+import { SUMMARY_MAX } from '../domain/chat.js';
 import { maskPII } from '../domain/pii.js';
 import { showable, type LawyerDoc } from './lawyers.js';
 import { getDb, toshkentDay } from './store.js';
@@ -45,6 +46,8 @@ export interface Lead {
   text: string;
   /** Fuqaro tili */
   lang: Lang;
+  /** Davo suhbatidan tayyorlangan qisqa AI xulosasi (./lead-summary.ts): shaxsiy raqam va kontaktlar yashirilgan, ≤ SUMMARY_MAX. Yo'q bo'lishi mumkin */
+  summary?: string;
   createdAt: number;
   status: LeadStatus;
   /** Shu so'rov yuborilgan advokatlar (Telegram ID), yuborilish tartibida */
@@ -90,6 +93,8 @@ export interface NewLead {
   area?: string | null;
   region?: string | null;
   text?: string;
+  /** AI xulosasi (bo'lsa); bu yerda yana yashiriladi va kesiladi */
+  summary?: string | null;
   lang: Lang;
 }
 
@@ -122,12 +127,19 @@ const maskHandles = (s: string) =>
 const maskNumbers = (s: string) => maskPhones(maskPII(s));
 
 /**
+ * Advokatga boradigan har qanday matn (savol, AI xulosasi, xulosa uchun modelga ketadigan suhbat): raqamlar `<` `>` olib tashlanishidan
+ * oldin ham, keyin ham yashiriladi; manzillar (@nom, havola, pochta) — keyin. Natija `max` belgigacha kesiladi.
+ */
+export const cleanText = (s: unknown, max: number) => cut(maskHandles(maskNumbers(strip(maskNumbers(typeof s === 'string' ? s : '')))), max);
+
+/**
  * Kiritilgan ma'lumotdan toza so'rov obyekti — hali bazaga yozilmagan va hech kimga yuborilmagan (`rounds: 0`).
  * Raqamlar `<` `>` olib tashlanishidan oldin ham, keyin ham yashiriladi: belgini raqam orasiga yoki yoniga
  * qo'yib niqobdan o'tib bo'lmaydi (birinchisi "AB1234567>8" ni, ikkinchisi "8600<>1234 5678 9012" ni tutadi).
  * Manzillar (@nom, havola, pochta) faqat keyin: belgi olib tashlangach ular butun holda ko'rinadi.
  */
 export function draftLead(input: NewLead, now = Date.now()): Lead {
+  const summary = cleanText(input.summary, SUMMARY_MAX);
   return {
     id: newId(),
     tgId: input.tgId,
@@ -135,8 +147,10 @@ export function draftLead(input: NewLead, now = Date.now()): Lead {
     username: typeof input.username === 'string' && USERNAME_RE.test(input.username) ? input.username : null,
     area: typeof input.area === 'string' && Object.hasOwn(LAW_AREAS, input.area) ? input.area : null,
     region: typeof input.region === 'string' && LAW_REGIONS.includes(input.region) ? input.region : null,
-    text: cut(maskHandles(maskNumbers(strip(maskNumbers(typeof input.text === 'string' ? input.text : '')))), LEAD_TEXT_MAX),
+    text: cleanText(input.text, LEAD_TEXT_MAX),
     lang: asLang(input.lang) ?? 'uz',
+    // Kalit faqat xulosa bo'lsa qo'shiladi: baza `undefined` qiymatni qabul qilmaydi
+    ...(summary ? { summary } : {}),
     createdAt: now,
     status: 'open',
     sentTo: [],
@@ -334,6 +348,8 @@ export interface CabinetLead {
   area: string | null;
   region: string | null;
   text: string;
+  /** AI xulosasi — bo'lsa */
+  summary?: string;
   createdAt: number;
   /** new — qabul qilish mumkin; mine — men qabul qilganman; taken — boshqa advokat olgan */
   state: 'new' | 'mine' | 'taken';
@@ -373,6 +389,7 @@ export function toCabinetLead(lead: Lead, lawyerId: number): CabinetLead {
     area: lead.area,
     region: lead.region,
     text: lead.text,
+    ...(typeof lead.summary === 'string' && lead.summary ? { summary: lead.summary } : {}),
     createdAt: lead.createdAt,
     state,
     ...(state !== 'new' && lead.takenAt ? { takenAt: lead.takenAt } : {}),
