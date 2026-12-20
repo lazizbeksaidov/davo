@@ -39,7 +39,9 @@ describe('renderLanding: tuzilish', () => {
       expect(html.indexOf('<footer'), lang).toBeGreaterThan(html.indexOf('</main>'));
       expect(tags(html, 'details'), lang).toHaveLength(6);
       expect(html.match(/<li class="lp-chapter/g), lang).toHaveLength(4);
-      expect(tags(html, 'tr'), lang).toHaveLength(LANDING[lang].price.rows.length + 1);
+      // Narx — ikki tarif kartasi (alohida taqqoslash jadvali yo'q: kartalar uning hamma qatorini o'z ichiga oladi)
+      expect(tags(html, 'tr'), lang).toHaveLength(0);
+      expect(html.match(/class="lp-plan[ "]/g), lang).toHaveLength(2);
     }
   });
 
@@ -50,7 +52,8 @@ describe('renderLanding: tuzilish', () => {
       // Har bir matn sahifada bor (kodlangan holda)
       const texts: string[] = [];
       const walk = (v: unknown, path: string): void => {
-        if (typeof v === 'string') texts.push(path.startsWith('meta') ? '' : v);
+        // price.rows/cols/caption — sahifada chiqmaydigan manba: tarif kartalaridagi raqamlar ular bilan solishtiriladi (landing-content.test.ts)
+        if (typeof v === 'string') texts.push(/^(meta|price\.(rows|cols|caption))/.test(path) ? '' : v);
         else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
       };
       walk(LANDING[lang], '');

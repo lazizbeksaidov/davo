@@ -55,7 +55,7 @@ export interface LandingContent {
   trust: { label: string; statement: string; facts: [Fact, Fact, Fact] };
   lawyers: { label: string; title: string; points: [string, string, string]; cta: string; alt: string };
   /** plans — jadval ustidagi ikki tarif kartasi: raqamlar jadvaldagi bilan bir xil (rows), yangi va'da yo'q */
-  price: { label: string; title: string; caption: string; cols: PriceRow; rows: PriceRow[]; note: string; plans: { free: Plan; pro: Plan & { badge: string }; compare: string } };
+  price: { label: string; title: string; caption: string; cols: PriceRow; rows: PriceRow[]; note: string; plans: { free: Plan; pro: Plan & { badge: string } } };
   faq: { label: string; title: string; items: [Faq, Faq, Faq, Faq, Faq, Faq] };
   closing: { title: string; primary: string; secondary: string };
   /** tagline — nomning ma'nosi: o'zbekcha ikki so'z o'yini — «da'vo» (talab) va «davo» (shifo) */
@@ -191,7 +191,6 @@ const uz: LandingContent = {
         cta: "PRO'ni botda olish",
         badge: "Ko'proq imkoniyat",
       },
-      compare: 'Batafsil taqqoslash',
     },
   },
   faq: {
@@ -357,7 +356,6 @@ const ru: LandingContent = {
         cta: 'Оформить PRO в боте',
         badge: 'Больше возможностей',
       },
-      compare: 'Подробное сравнение',
     },
   },
   faq: {
@@ -523,7 +521,6 @@ const en: LandingContent = {
         cta: 'Get PRO in the bot',
         badge: 'More features',
       },
-      compare: 'Detailed comparison',
     },
   },
   faq: {

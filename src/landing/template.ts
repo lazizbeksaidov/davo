@@ -154,19 +154,11 @@ ${cta}
 }
 
 function price(c: LandingContent): string {
-  const { cols, rows } = c.price;
-  // Tor ekranda jadval ustma-ust ko'rinishga o'tadi (display o'zgaradi): ekran o'quvchi jadvalligini yo'qotmasligi uchun rollar ochiq yozilgan
-  const row = (r: (typeof rows)[number]) =>
-    `<tr role="row"><th scope="row" role="rowheader">${T(r.feature)}</th><td role="cell" data-plan="${T(cols.free)}">${T(r.free)}</td><td role="cell" data-plan="${T(cols.pro)}">${T(r.pro)}</td></tr>`;
+  // Ikki tarif kartasi jadvaldagi hamma qatorni (narx, savollar, kalkulyatorlar, shablonlar, ovoz, hujjat, bot) o'z ichiga oladi:
+  // alohida taqqoslash jadvali faqat takrorlardi, shuning uchun u yo'q. `rows` matnlari kartalar bilan bir xilligini sinovlar tekshiradi
   return `<section id="price" class="lp-price" aria-labelledby="lp-price-title"><div class="lp-wrap">
 <div class="lp-head"><p class="lp-label">${T(c.price.label)}</p><h2 id="lp-price-title" class="lp-h2">${T(c.price.title)}</h2></div>
 <div class="lp-plans">${plan(c.price.plans.free, false)}${plan(c.price.plans.pro, true)}</div>
-<h3 class="lp-compare-title">${T(c.price.plans.compare)}</h3>
-<table class="lp-table" role="table"><caption>${T(c.price.caption)}</caption>
-<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">${T(cols.feature)}</th><th scope="col" role="columnheader">${T(cols.free)}</th><th scope="col" role="columnheader">${T(cols.pro)}</th></tr></thead>
-<tbody role="rowgroup">
-${rows.map(row).join('\n')}
-</tbody></table>
 <p class="lp-note">${T(c.price.note)}</p>
 </div></section>`;
 }

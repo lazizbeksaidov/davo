@@ -1,4 +1,4 @@
-/* ---------- narx: ikki tarif kartasi (Bepul va Davo PRO) va batafsil taqqoslash ---------- */
+/* ---------- narx: ikki tarif kartasi (Bepul va Davo PRO) ---------- */
 .lp-plans {
   display: grid;
   gap: 20px;
@@ -122,12 +122,10 @@
   color: var(--lp-paper);
   box-shadow: none;
 }
-.lp-compare-title {
-  margin-top: 56px;
-  font: 600 clamp(1.25rem, 2vw, 1.5rem) / 1.2 var(--lp-serif);
-}
-.lp-compare-title + .lp-table {
-  margin-top: 16px;
+/* Kartalar tagidagi to'lov izohi */
+.lp-plans + .lp-note {
+  max-width: 46em;
+  margin-top: 24px;
 }
 
 @media (min-width: 760px) {
@@ -138,15 +136,6 @@
   }
   .lp-plan {
     padding: 36px 34px 32px;
-  }
-}
-/* Keng ekranda taqqoslash jadvalida PRO ustuni ajralib turadi */
-@media (min-width: 900px) {
-  .lp-table td:last-child {
-    margin: -10px 0;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: rgba(246, 231, 184, 0.35);
   }
 }
 /* Juda tor ekranda nishon sarlavha ustiga chiqmasin: oddiy oqimda, sarlavhadan oldin */
