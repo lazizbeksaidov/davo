@@ -307,9 +307,9 @@
   "Ваше бесплатное время закончилось",
   "Your free minutes are used up"
  ],
- "Bepul: aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari, yozma savollar, qo'llanmalar, # daqiqa jonli ovozli suhbat (Telegram orqali kirgach yana # daqiqa), hujjat tahlilining qisqa ko'rinishi. Botda kuniga # ta yozma va # ta ovozli savol.": [
-  "Бесплатно: калькуляторы алиментов, госпошлины, процентов по долгу и пени, шаблоны заявлений, текстовые вопросы, инструкции, # мин. живого голосового разговора (после входа через Telegram ещё # мин.), краткая версия анализа документа. В боте в день: текстовых вопросов — #, голосовых — #.",
-  "Free: the alimony, state duty, debt interest and penalty calculators, application templates, written questions, guides, # minutes of live voice conversation (# more after you sign in with Telegram), and the short version of document analysis. In the bot: # written and # voice questions a day."
+ "Bepul: aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari, yozma savollar, qo'llanmalar, # daqiqa jonli ovozli suhbat, hujjat tahlilining qisqa ko'rinishi. Botda kuniga # ta yozma va # ta ovozli savol.": [
+  "Бесплатно: калькуляторы алиментов, госпошлины, процентов по долгу и пени, шаблоны заявлений, текстовые вопросы, инструкции, # мин. живого голосового разговора, краткая версия анализа документа. В боте в день: текстовых вопросов — #, голосовых — #.",
+  "Free: the alimony, state duty, debt interest and penalty calculators, application templates, written questions, guides, # minutes of live voice conversation, and the short version of document analysis. In the bot: # written and # voice questions a day."
  ],
  "Bir daqiqagacha vaqt oladi.": [
   "Займёт до одной минуты.",
@@ -863,10 +863,6 @@
   "После входа мы сможем отправить готовое заявление файлом в ваш Telegram.",
   "After logging in, we can send the ready application as a file to your Telegram."
  ],
- "Kiring — yana # daqiqa jonli suhbat bepul.": [
-  "Войдите — и получите еще # мин. бесплатного голосового чата.",
-  "Sign in to get # more free minutes of live voice."
- ],
  "Kirish": [
   "Войти",
   "Sign in"
@@ -954,10 +950,6 @@
  "Maydonlarni to'ldiring yoki Davoga ayting — natija shu yerda chiqadi.": [
   "Заполните поля или скажите Davo — результат появится здесь.",
   "Fill in the fields or tell Davo — the result will appear here."
- ],
- "Mehmonlar uchun bepul vaqt tugadi": [
-  "Бесплатное время для гостей закончилось",
-  "Free minutes for guests are used up"
  ],
  "Mehnat kodeksi: #, #, #, #-moddalar (ta'til muddati, ta'til puli, o'rtacha ish haqi)": [
   "Трудовой кодекс: статьи #, #, #, # (продолжительность отпуска, отпускные, средняя зарплата)",
@@ -1519,10 +1511,6 @@
   "Войти через Telegram",
   "Sign in with Telegram"
  ],
- "Telegram orqali kirsangiz, yana # daqiqa jonli suhbat bepul. Yozib so'rashingiz ham mumkin.": [
-  "Войдите через Telegram, чтобы получить еще # мин. бесплатного голосового чата. Вы также можете задать вопрос текстом.",
-  "Sign in with Telegram to get # more free minutes of live voice. You can also ask in writing."
- ],
  "Telegram orqali kirsangiz: Telegram ID, ism va username, tanlagan toifangiz (fuqaro, advokat, tadbirkor), obuna holati, interfeys tili.": [
   "Если вы входите через Telegram: Telegram ID, имя и username, выбранная вами категория (гражданин, адвокат, предприниматель), статус подписки, язык интерфейса.",
   "If you sign in with Telegram: your Telegram ID, name and username, the category you chose (citizen, lawyer, business owner), your subscription status and interface language."
@@ -1886,5 +1874,9 @@
  "Advokatni tanlang — Davo ichida yozishasiz, ish xulosasi unga avtomatik boradi. Davo advokatlar uchun kafolat bermaydi.": [
   "Выберите адвоката — переписка пойдёт в Davo, а сводка дела уйдёт ему автоматически. Davo не даёт гарантий за адвокатов.",
   "Pick a lawyer — you will chat inside Davo, and the case summary goes to them automatically. Davo gives no guarantee for lawyers."
+ ],
+ "Obunangiz bormi? Telegram orqali kiring": [
+  "Уже есть подписка? Войдите через Telegram",
+  "Already subscribed? Sign in with Telegram"
  ]
 }

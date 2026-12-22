@@ -102,8 +102,11 @@ export function countsOf(days: (Day | undefined)[]): Counts {
   };
 }
 
-/** Bitta chaqiruvning taxminiy narxi (AQSh dollari): 19.12.2026 dagi sarf va narxlar bo'yicha chamalangan, hisob-faktura emas */
-export const UNIT_USD = { liveMin: 0.1, answer: 0.004, guide: 0.04, analysis: 0.02 } as const;
+/**
+ * Bitta chaqiruvning taxminiy narxi (AQSh dollari), hisob-faktura emas. liveMin — 18–21.12.2026 dagi haqiqiy Gemini hisobidan:
+ * jonli ovozga tushgan summa / gaplashilgan daqiqalar ≈ 0,037 (QQSsiz); qolganlari 19.12.2026 dagi chama.
+ */
+export const UNIT_USD = { liveMin: 0.04, answer: 0.004, guide: 0.04, analysis: 0.02 } as const;
 
 const TOOL_TITLES: Record<string, string> = { analysis: 'Hujjat tahlili', guide: "Qo'llanma" };
 /** Vosita nomi; ro'yxatda yo'q identifikator (masalan, advokat yo'nalishi) vosita emas — reytingga kirmaydi */

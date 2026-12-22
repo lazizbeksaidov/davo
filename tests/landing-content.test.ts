@@ -92,10 +92,10 @@ describe('sahifadagi sonlar koddagi qiymatlarga teng', () => {
     const guest = QUOTA.guestSec / 60;
     const user = QUOTA.userSec / 60;
     const pro = QUOTA.proPeriodSec / 60;
-    expect([guest, user, pro]).toEqual([2, 2, 15]);
+    expect([guest, user, pro]).toEqual([1, 1, 15]);
     for (const lang of LANGS) {
       const voice = LANDING[lang].price.rows[4];
-      expect(voice.free.match(/\d+/g), lang).toEqual([String(guest), String(user)]);
+      expect(voice.free.match(/\d+/g), lang).toEqual([String(guest)]); // jami bitta son: kirish yangi daqiqa bermaydi
       expect(voice.pro.match(/\d+/g)?.sort(), lang).toEqual([String(pro), String(SUB_DAYS)].sort());
       expect(LANDING[lang].faq.items[0].a, lang).toMatch(new RegExp(`\\b${guest}\\b`));
     }

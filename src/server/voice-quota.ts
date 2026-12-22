@@ -1,5 +1,5 @@
 // Jonli ovozli suhbat vaqti hisobi (soniyalarda).
-// Mehmon: 2 daqiqa. Telegram orqali kirgan: yana 2 daqiqa. Obunachi (plan: 'pro'): to'langan 30 kunlik davrga 15 daqiqa.
+// Obunasiz: jami 1 daqiqa — kirmasdan ham, Telegram orqali kirib ham (shu brauzerda mehmon bo'lib ishlatgani hisobga qo'shiladi). Obunachi (plan: 'pro'): to'langan 30 kunlik davrga 15 daqiqa.
 // Bepul vaqt ekranda sanab ko'rsatilmaydi (tugagach obuna taklifi chiqadi); aniq sonlar tarif va shartlarda yozilgan.
 // Vaqt token berilganda band qilinadi, suhbat tugaganda ishlatilmagan qismi odamning o'z hisobiga qaytariladi.
 // Lekin berilgan tokenni bekor qilib bo'lmaydi: brauzer "tugatdim" desa ham u muddati oxirigacha ishlaydi.
@@ -18,8 +18,9 @@ const envSec = (name: string, fallback: number): number => {
 };
 
 export const QUOTA = {
-  guestSec: 120,
-  userSec: 120,
+  // Bepul sinov: jami 1 daqiqa, keyin obuna. Mehmon va kirgan odam uchun bir xil son (matnlarda ham bitta son yozilgan)
+  guestSec: 60,
+  userSec: 60,
   proPeriodSec: 900, // obuna davri (30 kun) uchun jami: 15 daqiqa (matnlarda ham shu son yozilgan)
   adminDaySec: 3600, // admin: kuniga (sinov va namoyish uchun)
   // Bitta suhbat uzunligi (keyin ilova qaytadan boshlaydi). Har boshlash shuncha soniyani «berilgan» hisobiga yozadi,
@@ -42,7 +43,7 @@ export const QUOTA = {
   unconnectedRefundSec: 20,
   // Mehmon brauzer ID'sini o'zi tanlaydi, shuning uchun IP bo'yicha ham chegara bor (bitta Wi-Fi'da ko'p odam bo'lishi mumkin)
   ipGuestSec: envSec('LIVE_IP_GUEST_SEC', 10_800), // bitta Wi-Fi'dagi zal (hakaton) uchun keng
-  // Bitta IP'dagi mehmonlarga bir kunda berilgan tokenlar: 75 mehmon × 120 soniya. Kirgan foydalanuvchiga taalluqli emas
+  // Bitta IP'dagi mehmonlarga bir kunda berilgan tokenlar: 150 mehmon × 60 soniya. Kirgan foydalanuvchiga taalluqli emas
   ipGuestIssuedSec: envSec('LIVE_IP_GUEST_ISSUED_SEC', 9_000),
   ipGuestStarts: 400,
   // Mehmonlar umumiy vaqtning shu qismidan oshira olmaydi — qolgani ro'yxatdan o'tganlar va obunachilar uchun
@@ -54,6 +55,8 @@ export interface Identity {
   who: string; // hisob kaliti
   tier: Tier;
   limit: number;
+  /** Obunasiz kirgan odam: shu brauzerda kirishdan oldin (mehmon bo'lib) ishlatgan vaqti ham bepul daqiqasidan ayiriladi */
+  guestKey?: string;
   /** Admin: umumiy kunlik chegara qo'llanmaydi — namoyish paytida "band" bo'lib qolmasin */
   admin?: boolean;
   /** Sovg'a qilingan (to'lanmagan) PRO: boshlashlar va kunlik berilgan soniyalar torroq */
@@ -84,7 +87,7 @@ export async function identify(tgId: number | null, uid: string | undefined): Pr
       const gift = !!acc.lawyerGift && !(num(acc.paidTotal) > 0);
       return { who: `tg_${tgId}_p${acc.proUntil}`, tier: 'pro', limit: proLimit(acc.liveLimitSec), ...(gift ? { gift } : {}) }; // har to'langan davrga alohida hisob
     }
-    return { who: `tg_${tgId}`, tier: 'user', limit: QUOTA.userSec };
+    return { who: `tg_${tgId}`, tier: 'user', limit: QUOTA.userSec, ...(uid && UID_RE.test(uid) ? { guestKey: `anon_${uid}` } : {}) };
   }
   if (uid && UID_RE.test(uid)) return { who: `anon_${uid}`, tier: 'guest', limit: QUOTA.guestSec };
   return null;
@@ -155,8 +158,9 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
   const dayRef = d.doc(`daily/${today}`);
   const ipRef = id.tier === 'guest' && ipKey && /^[0-9a-f]{16,64}$/.test(ipKey) ? d.doc(`voice/ip_${ipKey}_${today}`) : null;
   return d.runTransaction(async (tx) => {
-    const [u, g, ip] = await Promise.all([tx.get(userRef), tx.get(dayRef), ipRef ? tx.get(ipRef) : null]);
-    const used = num(u.get('used'));
+    const [u, g, ip, before] = await Promise.all([tx.get(userRef), tx.get(dayRef), ipRef ? tx.get(ipRef) : null, id.guestKey ? tx.get(d.doc(`voice/${id.guestKey}`)) : null]);
+    // Kirishdan oldin mehmon bo'lib gaplashgani ham sanaladi: kirish ikkinchi bepul daqiqani bermaydi
+    const used = num(u.get('used')) + (before ? Math.max(0, num(before.get('used'))) : 0);
     const left = Math.max(0, id.limit - used);
     const refuse = (reason: 'limit' | 'busy' | 'starts' | 'guest') => ({ ok: false as const, reason, left });
     // Kuniga boshlash soni

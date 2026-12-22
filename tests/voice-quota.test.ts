@@ -78,7 +78,7 @@ afterEach(() => {
 
 describe('sof hisob', () => {
   it('kelishilgan sonlar', () => {
-    expect(Q).toMatchObject({ guestSec: 120, userSec: 120, minChargeSec: 20, sessionMaxSec: 240, adminSessionMaxSec: 480, startsPerDay: { guest: 6, user: 8, pro: 20, gift: 8 }, dayIssuedSec: { guest: 480, user: 600, pro: 1920, gift: 960 }, ipGuestIssuedSec: 9000, globalIssuedSec: 36_000, guestPoolShare: 0.6 });
+    expect(Q).toMatchObject({ guestSec: 60, userSec: 60, minChargeSec: 20, sessionMaxSec: 240, adminSessionMaxSec: 480, startsPerDay: { guest: 6, user: 8, pro: 20, gift: 8 }, dayIssuedSec: { guest: 480, user: 600, pro: 1920, gift: 960 }, ipGuestIssuedSec: 9000, globalIssuedSec: 36_000, guestPoolShare: 0.6 });
   });
   it("har boshlash kamida 20 soniya turadi: darhol tugatilsa ham vaqt deyarli to'liq qaytmaydi", () => {
     expect(V.computeRefund(120, T0, T0 + 500)).toBe(100);
@@ -123,14 +123,14 @@ describe("«boshladi — darhol tugatdi» aylanasi chegaradan o'tmaydi", () => {
       tokens++;
       await V.releaseVoice(r.sid, V.ownerKeys(null, `loop-guest-${i}`)); // darhol "tugatdim"
     }
-    expect([issued, tokens]).toEqual([Q.ipGuestIssuedSec, 75]);
+    expect([issued, tokens]).toEqual([Q.ipGuestIssuedSec, 150]);
     expect([...refused]).toEqual(['guest']);
     // Daftarda esa oz ko'rinadi (har biri 20 soniya): eski chegaralar shunga qarab bu aylanani to'xtata olmasdi
-    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 75 * 20, voiceIssued: 9000 });
-    expect(doc(`voice/ip_${IP}_${DAY}`)).toMatchObject({ used: 75 * 20, issued: 9000, starts: 75 });
+    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 150 * 20, voiceIssued: 9000 });
+    expect(doc(`voice/ip_${IP}_${DAY}`)).toMatchObject({ used: 150 * 20, issued: 9000, starts: 150 });
   });
 
-  it("bitta mehmon: kuniga 6 marta, har safar kamida 20 soniya yechiladi", async () => {
+  it("bitta mehmon: har boshlash kamida 20 soniya yechadi — bepul daqiqa uch boshlashda tugaydi", async () => {
     const id = await guest('same-guest-1');
     const grants: number[] = [];
     let last = '';
@@ -143,16 +143,16 @@ describe("«boshladi — darhol tugatdi» aylanasi chegaradan o'tmaydi", () => {
       grants.push(r.granted);
       await V.releaseVoice(r.sid, id.who);
     }
-    expect(grants).toEqual([120, 100, 80, 60, 40, 20]);
-    expect(last).toBe('starts');
-    expect(doc('voice/anon_same-guest-1')).toMatchObject({ used: 120, starts: 6 });
+    expect(grants).toEqual([60, 40, 20]);
+    expect(last).toBe('limit');
+    expect(doc('voice/anon_same-guest-1')).toMatchObject({ used: 60, starts: 3 });
   });
 
   it("ko'p IP: mehmonlar berilgan vaqtning 60 foizida, hamma 36000 soniyada to'xtaydi; admin baribir gaplasha oladi", async () => {
     let guests = 0;
     let users = 0;
     const why = { guest: new Set<string>(), user: new Set<string>() };
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 450; i++) {
       const id = await guest(`many-ip-guest-${i}`);
       const r = await V.reserveVoice(id, i.toString(16).padStart(24, '0'));
       if (!r.ok) {
@@ -164,7 +164,7 @@ describe("«boshladi — darhol tugatdi» aylanasi chegaradan o'tmaydi", () => {
     }
     expect(guests).toBe(Q.globalIssuedSec * Q.guestPoolShare);
     expect([...why.guest]).toEqual(['guest']);
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 300; i++) {
       const r = await V.reserveVoice((await V.identify(5000 + i, undefined))!);
       if (!r.ok) {
         why.user.add(r.reason);
@@ -175,7 +175,7 @@ describe("«boshladi — darhol tugatdi» aylanasi chegaradan o'tmaydi", () => {
     }
     expect(guests + users).toBe(Q.globalIssuedSec);
     expect([...why.user]).toEqual(['busy']);
-    expect(doc(`daily/${DAY}`).voiceSec).toBeLessThan(Q.globalDailySec * Q.guestPoolShare); // haqiqiy sarf bo'yicha eski chegaraga yetilmagan
+    expect(doc(`daily/${DAY}`).voiceSec).toBeLessThan(Q.globalDailySec); // haqiqiy sarf bo'yicha eski chegaraga yetilmagan
     await h.db.doc('config/admin').set({ tgIds: [900] });
     expect(await V.reserveVoice((await V.identify(900, undefined))!)).toMatchObject({ ok: true, granted: Q.adminSessionMaxSec });
     expect(doc(`daily/${DAY}`).voiceIssued).toBe(Q.globalIssuedSec); // admin tokeni umumiy "berilgan" hisobiga qo'shilmaydi
@@ -197,26 +197,44 @@ describe('obunachiga alohida limit (liveLimitSec)', () => {
 });
 
 describe('halol foydalanish', () => {
-  it("mehmon o'zining 120 soniyasini to'liq oladi: bitta suhbatda ham, bo'lib-bo'lib ham", async () => {
+  it("mehmon o'zining 60 soniyasini to'liq oladi: bitta suhbatda ham, bo'lib-bo'lib ham", async () => {
     const a = await guest('honest-guest-a');
     const one = granted(await V.reserveVoice(a, IP));
-    expect(one).toMatchObject({ ok: true, granted: 120, left: 120 });
-    pass(120);
+    expect(one).toMatchObject({ ok: true, granted: 60, left: 60 });
+    pass(60);
     await V.releaseVoice(one.sid, a.who);
-    expect(doc('voice/anon_honest-guest-a').used).toBe(120);
+    expect(doc('voice/anon_honest-guest-a').used).toBe(60);
     expect(await V.reserveVoice(a, IP)).toMatchObject({ ok: false, reason: 'limit', left: 0 });
 
     const b = await guest('honest-guest-b');
     const talked: number[] = [];
-    for (const sec of [50, 40, 30]) {
+    for (const sec of [20, 25, 15]) {
       const r = granted(await V.reserveVoice(b, IP));
-      expect(r.granted).toBe(120 - talked.reduce((x, y) => x + y, 0));
+      expect(r.granted).toBe(60 - talked.reduce((x, y) => x + y, 0));
       pass(sec);
       await V.releaseVoice(r.sid, b.who);
       talked.push(sec);
     }
-    expect(doc('voice/anon_honest-guest-b').used).toBe(120);
+    expect(doc('voice/anon_honest-guest-b').used).toBe(60);
     expect(await V.reserveVoice(b, IP)).toMatchObject({ ok: false, reason: 'limit' });
+  });
+
+  it("kirish ikkinchi bepul daqiqani bermaydi: shu brauzerda mehmon bo'lib gaplashgani ham sanaladi; PRO'ga tegmaydi", async () => {
+    const g = await guest('shared-browser-1');
+    const one = granted(await V.reserveVoice(g, IP));
+    pass(40);
+    await V.releaseVoice(one.sid, g.who);
+    // Kirdi: 60 dan 40 tasi ishlatilgan — 20 soniya qoldi
+    const user = (await V.identify(7200, 'shared-browser-1'))!;
+    const two = granted(await V.reserveVoice(user));
+    expect(two).toMatchObject({ ok: true, granted: 20, left: 20 });
+    pass(20);
+    await V.releaseVoice(two.sid, user.who);
+    expect(await V.reserveVoice(user)).toMatchObject({ ok: false, reason: 'limit', left: 0 });
+    // Mehmon bo'lib gaplashmagan odam to'liq daqiqasini oladi; obuna olgan odamga mehmonlik vaqti ta'sir qilmaydi
+    expect(await V.reserveVoice((await V.identify(7201, 'clean-browser-1'))!)).toMatchObject({ ok: true, granted: 60 });
+    await h.db.doc('accounts/7200').set({ plan: 'pro', proUntil: Date.now() + 30 * 86_400_000 });
+    expect(await V.reserveVoice((await V.identify(7200, 'shared-browser-1'))!)).toMatchObject({ ok: true, left: Q.proPeriodSec });
   });
 
   it("qaytarish: ishlatilmagan vaqt odamning o'z hisobiga qaytadi (20 soniyalik eng kam haq bilan), berilgani esa kamaymaydi", async () => {
@@ -237,16 +255,16 @@ describe('halol foydalanish', () => {
     expect((await V.reserveVoice(pro)) as { granted: number }).toMatchObject({ ok: true, granted: 240, left: 680 });
   });
 
-  it("zal: bitta Wi-Fi ortidagi 75 mehmon 120 soniyadan oladi; undan keyin ham kirgan foydalanuvchi to'siqsiz gaplashadi", async () => {
-    for (let i = 0; i < 75; i++) {
+  it("zal: bitta Wi-Fi ortidagi 150 mehmon 60 soniyadan oladi; undan keyin ham kirgan foydalanuvchi to'siqsiz gaplashadi", async () => {
+    for (let i = 0; i < 150; i++) {
       const id = await guest(`hall-guest-${i}`);
       const r = granted(await V.reserveVoice(id, IP));
-      expect(r).toMatchObject({ ok: true, granted: 120 });
-      pass(60);
+      expect(r).toMatchObject({ ok: true, granted: 60 });
+      pass(30);
       await V.releaseVoice(r.sid, id.who);
     }
-    expect(await V.reserveVoice(await guest('hall-guest-76'), IP)).toMatchObject({ ok: false, reason: 'guest' }); // kirish taklif qilinadi
-    expect(await V.reserveVoice((await V.identify(7001, undefined))!, IP)).toMatchObject({ ok: true, granted: 120 });
+    expect(await V.reserveVoice(await guest('hall-guest-151'), IP)).toMatchObject({ ok: false, reason: 'guest' }); // kirish taklif qilinadi
+    expect(await V.reserveVoice((await V.identify(7001, undefined))!, IP)).toMatchObject({ ok: true, granted: 60 });
   });
 
   it("token berilmasa (Gemini javob bermadi) hech narsa yechilmaydi: vaqt, boshlash va berilgan hisoblagichlar ortga qaytadi", async () => {
@@ -255,7 +273,7 @@ describe('halol foydalanish', () => {
     expect(doc('voice/anon_unlucky-guest-1')).toMatchObject({ used: 0, starts: 0 });
     expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 0, voiceIssued: 0 });
     expect(doc(`voice/ip_${IP}_${DAY}`)).toMatchObject({ used: 0, issued: 0, starts: 0 });
-    expect(await V.reserveVoice(id, IP)).toMatchObject({ ok: true, granted: 120 });
+    expect(await V.reserveVoice(id, IP)).toMatchObject({ ok: true, granted: 60 });
   });
 
   it("suhbatni faqat egasi tugatadi; ikkinchi «end» hech narsa qaytarmaydi", async () => {
@@ -263,14 +281,14 @@ describe('halol foydalanish', () => {
     const r = granted(await V.reserveVoice(id, IP));
     await V.releaseVoice(r.sid, 'anon_other-guest-9');
     await V.releaseVoice(r.sid, ['tg_77']);
-    expect(doc('voice/anon_owner-guest-1').used).toBe(120);
+    expect(doc('voice/anon_owner-guest-1').used).toBe(60);
     await V.releaseVoice(r.sid, V.ownerKeys(null, 'owner-guest-1'));
     await V.releaseVoice(r.sid, V.ownerKeys(null, 'owner-guest-1'));
     expect(doc('voice/anon_owner-guest-1').used).toBe(20);
     // tg_9 kaliti tg_90 ning suhbatiga mos kelmaydi
     const u = granted(await V.reserveVoice((await V.identify(90, undefined))!));
     await V.releaseVoice(u.sid, 'tg_9');
-    expect(doc('voice/tg_90').used).toBe(120);
+    expect(doc('voice/tg_90').used).toBe(60);
     await V.releaseVoice(u.sid, 'tg_90');
     expect(doc('voice/tg_90').used).toBe(20);
   });
@@ -295,7 +313,7 @@ describe('halol foydalanish', () => {
     expect(await issuedBy(399)).toBeLessThanOrEqual(Q.dayIssuedSec.pro);
     expect(doc(`daily/${DAY}`).voiceIssued).toBeLessThan(Q.globalIssuedSec / 6);
     // Halol foydalanuvchi baribir gaplashadi
-    expect(await V.reserveVoice((await V.identify(7100, undefined))!)).toMatchObject({ ok: true, granted: 120 });
+    expect(await V.reserveVoice((await V.identify(7100, undefined))!)).toMatchObject({ ok: true, granted: 60 });
   });
 
   it("ulanmagan suhbat (connected: false, 20 soniya ichida): kuniga bir marta vaqt va boshlash to'liq qaytadi; berilgan hisob o'zgarmaydi", async () => {
@@ -304,7 +322,7 @@ describe('halol foydalanish', () => {
     pass(4);
     await V.releaseVoice(a.sid, id.who, false, true);
     expect(doc('voice/anon_mic-denied-guest')).toMatchObject({ used: 0, starts: 0 });
-    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceIssued: 120 });
+    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceIssued: 60 });
     const b = granted(await V.reserveVoice(id, IP));
     pass(4);
     await V.releaseVoice(b.sid, id.who, false, true); // ikkinchisi — oddiy qaytarish (20 soniya yechiladi)
@@ -312,7 +330,7 @@ describe('halol foydalanish', () => {
     const c = granted(await V.reserveVoice(id, IP));
     pass(60);
     await V.releaseVoice(c.sid, id.who, false, true); // 20 soniyadan keyin «ulanmadi» deyilsa ham — oddiy hisob
-    expect(doc('voice/anon_mic-denied-guest')).toMatchObject({ used: 80, starts: 2 });
+    expect(doc('voice/anon_mic-denied-guest')).toMatchObject({ used: 60, starts: 2 }); // qolgan 40 soniyaning hammasi
   });
 
   it("baza sozlangan, lekin ulanmagan bo'lsa token hisobsiz berilmaydi", async () => {
@@ -337,7 +355,7 @@ describe('/api/live', () => {
   };
 
   it("«Amaki» ovozi tokeni: mehmonga berilmaydi; kirgan foydalanuvchiga faqat kunlik chegara ichida", async () => {
-    expect(await start({ uid: 'guest-no-voice' }, '10.1.0.1')).toMatchObject({ status: 200, token: 'gemini-token', tier: 'guest', seconds: 120, tts: null });
+    expect(await start({ uid: 'guest-no-voice' }, '10.1.0.1')).toMatchObject({ status: 200, token: 'gemini-token', tier: 'guest', seconds: 60, tts: null });
     expect(h.calls).toEqual({ budget: [], speaker: 0 }); // mehmon uchun kunlik hisob ham sarflanmaydi
 
     expect(await start({ session: makeSession(501), uid: 'user-browser-1' }, '10.1.0.1')).toMatchObject({ status: 200, tier: 'user', tts: { token: 'amaki-token' } });
@@ -411,7 +429,7 @@ describe('/api/live', () => {
     expect(sessions()).toEqual([true, true]);
     // Keyingi bosish «vaqtingiz tugadi» emas — odatdagi ruxsat
     h.db = real;
-    expect(await start({ session }, '10.9.0.1', head)).toMatchObject({ status: 200, tier: 'user', seconds: 120 });
+    expect(await start({ session }, '10.9.0.1', head)).toMatchObject({ status: 200, tier: 'user', seconds: 60 });
   });
 
   it("admin (namoyish va mashqlar) boshlashlar soni bilan cheklanmaydi: kuniga 20 tadan ham, 10 daqiqada 12 tadan ham ko'p boshlay oladi", async () => {
@@ -454,7 +472,7 @@ describe('/api/live', () => {
 
   it("baza «hozirgina javob bermadi» deb belgilangan bo'lsa ham boshlash rad etilmaydi: bitta sekin yozuv jonli suhbatni 30 soniyaga yopib qo'ymaydi", async () => {
     h.healthy = false;
-    expect(await start({ uid: 'breaker-guest-01' }, '10.9.0.4')).toMatchObject({ status: 200, seconds: 120 });
+    expect(await start({ uid: 'breaker-guest-01' }, '10.9.0.4')).toMatchObject({ status: 200, seconds: 60 });
     const session = makeSession(43);
     expect(await start({ session }, '10.9.0.4', { 'x-davo-session': session })).toMatchObject({ status: 200, tier: 'user' });
   });
@@ -470,7 +488,7 @@ describe('/api/live', () => {
     pass(45);
     expect((await post(JSON.stringify({ action: 'end', sid: g.sid, uid: 'path-guest-01' }), '10.1.0.3')).status).toBe(204); // sendBeacon: sarlavhasiz matn
     expect(doc('voice/anon_path-guest-01').used).toBe(45);
-    expect(doc(`voice/ip_${ipKey('10.1.0.3')}_${DAY}`)).toMatchObject({ used: 45, issued: 120 });
+    expect(doc(`voice/ip_${ipKey('10.1.0.3')}_${DAY}`)).toMatchObject({ used: 45, issued: 60 });
 
     await h.db.doc('config/admin').set({ tgIds: [900] });
     vi.setSystemTime(Date.UTC(2026, 11, 19, 18, 59)); // Toshkentda 23:59
@@ -534,7 +552,7 @@ describe('/api/live', () => {
     expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 0, voiceIssued: 0 });
     expect(doc(`voice/ip_${ipKey('10.3.0.1')}_${DAY}`)).toMatchObject({ used: 0, issued: 0, starts: 0 });
     h.geminiDown = false;
-    expect(await start({ uid: 'no-token-guest' }, '10.3.0.1')).toMatchObject({ status: 200, seconds: 120 });
+    expect(await start({ uid: 'no-token-guest' }, '10.3.0.1')).toMatchObject({ status: 200, seconds: 60 });
   });
 
   it("«start»: cheklovdan o'tmagan so'rov bazani o'qimaydi (kirgan foydalanuvchiniki ham)", async () => {
@@ -542,7 +560,7 @@ describe('/api/live', () => {
     const codes: number[] = [];
     for (let i = 0; i < 30; i++) codes.push((await start({ session }, '10.4.0.1')).status);
     expect(codes[0]).toBe(200);
-    expect(codes.slice(1, 24).every((c) => c === 402)).toBe(true); // 120 soniyasi band: hisob o'qiladi va "limit" qaytadi
+    expect(codes.slice(1, 24).every((c) => c === 402)).toBe(true); // 60 soniyasi band: hisob o'qiladi va "limit" qaytadi
     expect(codes.slice(24).every((c) => c === 429)).toBe(true); // sarlavhasiz so'rovlar: bitta IP'dan 10 daqiqada 24 ta
     // Ilova sessiyani sarlavhada ham yuboradi: o'shanda hisob bo'yicha sanaladi — 10 daqiqada 12 ta
     const mine = makeSession(778);
@@ -559,11 +577,11 @@ describe('/api/live', () => {
     for (let i = 0; i < 130; i++) {
       const session = makeSession(9000 + i);
       const r = await start({ session, uid: `hall-app-${i}` }, '10.4.0.3', { 'x-davo-session': session, 'x-davo-uid': `hall-app-${i}` });
-      expect(r, String(i)).toMatchObject({ status: 200, tier: 'user', seconds: 120 });
+      expect(r, String(i)).toMatchObject({ status: 200, tier: 'user', seconds: 60 });
       pass(1);
       expect((await post({ action: 'end', sid: r.sid, session }, '10.4.0.3')).status).toBe(204);
     }
-    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 130 * 20, voiceIssued: 130 * 120 });
+    expect(doc(`daily/${DAY}`)).toMatchObject({ voiceSec: 130 * 20, voiceIssued: 130 * 60 });
   });
 
   it("kunlik umumiy chegara tugasa: kirgan foydalanuvchiga «band», mehmonga kirish taklifi, admin gaplashadi — egasiga xabar boradi", async () => {

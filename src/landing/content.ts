@@ -154,7 +154,7 @@ const uz: LandingContent = {
       { feature: "Ilovadagi yozma savollar va qadam-baqadam qo'llanmalar", free: 'Bor', pro: 'Bor' },
       { feature: 'Kalkulyatorlar', free: 'Aliment, davlat boji, qarz foizi, aliment penyasi', pro: "Hammasi, ustiga ta'til kalkulyatori" },
       { feature: 'Ariza shablonlari', free: '5 ta shablon', pro: '5 ta shablon' },
-      { feature: 'Jonli ovozli suhbat', free: '2 daqiqa, Telegram orqali kirsangiz yana 2 daqiqa', pro: '30 kunga 15 daqiqa' },
+      { feature: 'Jonli ovozli suhbat', free: '1 daqiqa sinov', pro: '30 kunga 15 daqiqa' },
       { feature: 'Hujjatingizni tekshirish (shartnoma, sud yoki MIB xati)', free: "Qisqa xulosa va xavfli joylar ro'yxati", pro: "To'liq: har bir xavfning izohi, yetishmayotgan shartlar va nima qilish kerakligi" },
       { feature: 'Telegram botdagi savollar', free: 'Kuniga 5 ta yozma va 3 ta ovozli', pro: 'Kuniga 150 tagacha yozma va 30 tagacha ovozli' },
     ],
@@ -169,7 +169,7 @@ const uz: LandingContent = {
           "Yozma savollar va qadam-baqadam qo'llanmalar",
           'Aliment, davlat boji, qarz foizi va aliment penyasi kalkulyatorlari',
           '5 ta ariza shabloni',
-          'Jonli ovozli suhbat: 2 daqiqa, Telegram orqali kirsangiz yana 2 daqiqa',
+          'Jonli ovozli suhbat: 1 daqiqa sinov',
           "Hujjat tekshiruvi: qisqa xulosa va xavfli joylar ro'yxati",
           'Botda kuniga 5 ta yozma va 3 ta ovozli savol',
         ],
@@ -199,7 +199,7 @@ const uz: LandingContent = {
     items: [
       {
         q: 'Davo bepulmi?',
-        a: "Ha, asosiy imkoniyatlar bepul: yozma savollar, qadam-baqadam qo'llanmalar, aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari. Jonli ovozli suhbatning dastlabki 2 daqiqasi ham bepul. Davo PRO 30 kunga 29 000 so'm turadi va obuna o'zi uzaymaydi.",
+        a: "Ha, asosiy imkoniyatlar bepul: yozma savollar, qadam-baqadam qo'llanmalar, aliment, davlat boji, qarz foizi va penya kalkulyatorlari, ariza shablonlari. Jonli ovozli suhbatni ham 1 daqiqa bepul sinab ko'rasiz. Davo PRO 30 kunga 29 000 so'm turadi va obuna o'zi uzaymaydi.",
       },
       {
         q: "Davo advokat o'rnini bosadimi?",
@@ -319,7 +319,7 @@ const ru: LandingContent = {
       { feature: 'Письменные вопросы и пошаговые инструкции в приложении', free: 'Есть', pro: 'Есть' },
       { feature: 'Калькуляторы', free: 'Алименты, госпошлина, проценты по долгу, пеня по алиментам', pro: 'Все, плюс калькулятор отпускных' },
       { feature: 'Шаблоны заявлений', free: '5 шаблонов', pro: '5 шаблонов' },
-      { feature: 'Живой голосовой разговор', free: '2 минуты, после входа через Telegram — ещё 2 минуты', pro: '15 минут на 30 дней' },
+      { feature: 'Живой голосовой разговор', free: '1 минута на пробу', pro: '15 минут на 30 дней' },
       { feature: 'Проверка вашего документа (договор, письмо суда или БПИ)', free: 'Краткий вывод и список опасных мест', pro: 'Полностью: объяснение каждого риска, недостающие условия и что делать' },
       { feature: 'Вопросы в Telegram-боте', free: '5 письменных и 3 голосовых в день', pro: 'До 150 письменных и до 30 голосовых в день' },
     ],
@@ -334,7 +334,7 @@ const ru: LandingContent = {
           'Письменные вопросы и пошаговые инструкции',
           'Калькуляторы алиментов, госпошлины, процентов по долгу и пени по алиментам',
           '5 шаблонов заявлений',
-          'Живой голосовой разговор: 2 минуты, после входа через Telegram — ещё 2 минуты',
+          'Живой голосовой разговор: 1 минута на пробу',
           'Проверка документа: краткий вывод и список опасных мест',
           'В боте 5 письменных и 3 голосовых вопроса в день',
         ],
@@ -364,7 +364,7 @@ const ru: LandingContent = {
     items: [
       {
         q: 'Davo бесплатный?',
-        a: 'Да, основное бесплатно: письменные вопросы, пошаговые инструкции, калькуляторы алиментов, госпошлины, процентов по долгу и пени, шаблоны заявлений. Первые 2 минуты живого голосового разговора тоже бесплатны. Davo PRO стоит 29 000 сум за 30 дней, и подписка сама не продлевается.',
+        a: 'Да, основное бесплатно: письменные вопросы, пошаговые инструкции, калькуляторы алиментов, госпошлины, процентов по долгу и пени, шаблоны заявлений. Живой голосовой разговор тоже можно попробовать бесплатно: 1 минута. Davo PRO стоит 29 000 сум за 30 дней, и подписка сама не продлевается.',
       },
       {
         q: 'Заменяет ли Davo адвоката?',
@@ -484,7 +484,7 @@ const en: LandingContent = {
       { feature: 'Written questions and step-by-step guides in the app', free: 'Included', pro: 'Included' },
       { feature: 'Calculators', free: 'Alimony, state duty, interest on a debt, penalty on alimony arrears', pro: 'All of them, plus the vacation calculator' },
       { feature: 'Application templates', free: '5 templates', pro: '5 templates' },
-      { feature: 'Live voice conversation', free: '2 minutes, plus 2 more after you sign in with Telegram', pro: '15 minutes per 30 days' },
+      { feature: 'Live voice conversation', free: '1 minute to try', pro: '15 minutes per 30 days' },
       { feature: 'A check of your own document (a contract, a court or enforcement letter)', free: 'A short summary and the list of risky points', pro: 'Full: every risk explained, the missing terms and what to do' },
       { feature: 'Questions in the Telegram bot', free: '5 written and 3 voice a day', pro: 'Up to 150 written and 30 voice a day' },
     ],
@@ -499,7 +499,7 @@ const en: LandingContent = {
           'Written questions and step-by-step guides',
           'Alimony, state duty, debt interest and alimony penalty calculators',
           '5 application templates',
-          'Live voice conversation: 2 minutes, plus 2 more after signing in with Telegram',
+          'Live voice conversation: 1 minute to try',
           'Document check: a short summary and a list of risky clauses',
           '5 written and 3 voice questions a day in the bot',
         ],
@@ -529,7 +529,7 @@ const en: LandingContent = {
     items: [
       {
         q: 'Is Davo free?',
-        a: 'Yes, the essentials are free: written questions, step-by-step guides, the calculators for alimony, state duty, interest on a debt and penalties, and the application templates. The first 2 minutes of live voice are free too. Davo PRO costs 29,000 UZS for 30 days and does not renew by itself.',
+        a: 'Yes, the essentials are free: written questions, step-by-step guides, the calculators for alimony, state duty, interest on a debt and penalties, and the application templates. You can also try live voice free for 1 minute. Davo PRO costs 29,000 UZS for 30 days and does not renew by itself.',
       },
       {
         q: 'Does Davo replace a lawyer?',

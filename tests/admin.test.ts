@@ -352,7 +352,7 @@ describe('admin: hisobot sonlari', () => {
     expect(r.money).toEqual({ payers: 1, proActive: 3, pending: 1, paid14d: 2, revenue14d: 58_000, paidTotal: 2 });
     expect(r.lawyers).toEqual({ approved: 3, verified: 2, pending: 1, requests: 8, taken: 2 }); // so'rovlar: eski va yangi hisobning kattasi
     // Bugungi to'lovli chaqiruvlar: botdagi javob ham qo'shiladi (55 + 1); 446 soniya = 7,4 daqiqa jonli suhbat
-    expect(r.paid).toEqual({ answers: 56, guides: 16, analyses: 25, voice: 11, heard: 3, liveMin: 7.4, geminiUsd: 2.1 });
+    expect(r.paid).toEqual({ answers: 56, guides: 16, analyses: 25, voice: 11, heard: 3, liveMin: 7.4, geminiUsd: 1.7 });
   });
 
   it("reyestr bo'yicha tasdiqlanganlar ro'yxatdagilardan ko'p ko'rsatilmaydi (zaxira sanoq chiqarilganlarni ham olishi mumkin)", () => {
@@ -391,7 +391,7 @@ describe('admin: hisobot sonlari', () => {
     expect(text).toContain("Ro'yxatda: <b>3</b> · arizasi kutmoqda: <b>1</b> · reyestr bo'yicha tasdiqlangan: <b>2</b>");
     expect(text).toContain("Fuqarolardan advokat so'rovi: <b>8</b> · advokat qabul qilgan: <b>2</b>");
     expect(text).toContain("Javob 56 · qo'llanma 16 · hujjat tahlili 25 · ovoz 11 · nutqni tanish 3 · jonli suhbat 7,4 daq");
-    expect(text).toContain('Gemini sarfi taxminan <b>2,1 $</b>');
+    expect(text).toContain('Gemini sarfi taxminan <b>1,7 $</b>');
     expect(text).toContain("Qo'llanma — 9");
     expect(text).not.toContain('g‘alati');
     expect(text.length).toBeLessThan(4000); // Telegram xabari chegarasi
