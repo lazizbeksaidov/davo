@@ -63,19 +63,26 @@ export interface Identity {
 const UID_RE = /^[a-z0-9-]{8,64}$/i;
 /** Suhbat raqami (UUID). Shakli to'g'ri bo'lmagan so'rov bazaga yetib bormaydi */
 export const SID_RE = /^[0-9a-f-]{36}$/;
+/**
+ * Obunachining shu davrdagi jonli ovoz limiti. Admin bitta hisobga alohida limit qo'yishi mumkin (`accounts/<id>.liveLimitSec`, masalan hamkor uchun
+ * 20 daqiqa): u faqat 1 daqiqadan 60 daqiqagacha bo'lsa olinadi, aks holda odatdagi 15 daqiqa. Kunlik va umumiy chegaralar o'zgarmaydi.
+ */
+export const proLimit = (custom: unknown): number =>
+  typeof custom === 'number' && Number.isFinite(custom) && custom >= 60 && custom <= 3600 ? Math.floor(custom) : QUOTA.proPeriodSec;
+
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** Kim gapiryapti va uning limiti qancha */
 export async function identify(tgId: number | null, uid: string | undefined): Promise<Identity | null> {
   if (tgId) {
     const d = await getDb();
-    const acc = d ? ((await d.doc(`accounts/${tgId}`).get()).data() as { plan?: string; proUntil?: number; lawyerGift?: boolean; paidTotal?: number } | undefined) : undefined;
+    const acc = d ? ((await d.doc(`accounts/${tgId}`).get()).data() as { plan?: string; proUntil?: number; lawyerGift?: boolean; paidTotal?: number; liveLimitSec?: number } | undefined) : undefined;
     // Admin: har kuni yangi hisob (obuna davriga bog'liq emas)
     if ((await adminIds().catch(() => [] as number[])).includes(tgId)) return { who: `tg_${tgId}_adm_${toshkentDay()}`, tier: 'pro', limit: QUOTA.adminDaySec, admin: true };
     // Obuna muddati o'tgan bo'lsa, foydalanuvchi oddiy tarifga qaytadi
     if (acc?.plan === 'pro' && (acc.proUntil || 0) > Date.now()) {
       const gift = !!acc.lawyerGift && !(num(acc.paidTotal) > 0);
-      return { who: `tg_${tgId}_p${acc.proUntil}`, tier: 'pro', limit: QUOTA.proPeriodSec, ...(gift ? { gift } : {}) }; // har to'langan davrga alohida hisob
+      return { who: `tg_${tgId}_p${acc.proUntil}`, tier: 'pro', limit: proLimit(acc.liveLimitSec), ...(gift ? { gift } : {}) }; // har to'langan davrga alohida hisob
     }
     return { who: `tg_${tgId}`, tier: 'user', limit: QUOTA.userSec };
   }

@@ -182,6 +182,20 @@ describe("«boshladi — darhol tugatdi» aylanasi chegaradan o'tmaydi", () => {
   });
 });
 
+describe('obunachiga alohida limit (liveLimitSec)', () => {
+  it("admin qo'ygan limit olinadi; yaroqsizi e'tiborsiz — odatdagi 15 daqiqa", async () => {
+    const until = Date.now() + 30 * 86_400_000;
+    await h.db.doc('accounts/7101').set({ plan: 'pro', proUntil: until, liveLimitSec: 1200 });
+    await h.db.doc('accounts/7102').set({ plan: 'pro', proUntil: until });
+    await h.db.doc('accounts/7103').set({ plan: 'pro', proUntil: until, liveLimitSec: 999_999 });
+    await h.db.doc('accounts/7104').set({ liveLimitSec: 1200 }); // obunasiz: limit tegilmaydi
+    expect((await V.identify(7101, undefined))!.limit).toBe(1200);
+    expect((await V.identify(7102, undefined))!.limit).toBe(V.QUOTA.proPeriodSec);
+    expect((await V.identify(7103, undefined))!.limit).toBe(V.QUOTA.proPeriodSec);
+    expect((await V.identify(7104, undefined))!).toMatchObject({ tier: 'user', limit: V.QUOTA.userSec });
+  });
+});
+
 describe('halol foydalanish', () => {
   it("mehmon o'zining 120 soniyasini to'liq oladi: bitta suhbatda ham, bo'lib-bo'lib ham", async () => {
     const a = await guest('honest-guest-a');
