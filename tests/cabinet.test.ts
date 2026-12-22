@@ -185,10 +185,12 @@ describe("fuqaro so'rovi: server javobi", () => {
   });
 
   it("matnlar: nechta advokatga ketgani aytiladi", () => {
-    expect(CABINET_TEXT.uz.need.sent(3)).toBe("So'rovingiz 3 ta advokatga yuborildi. Birinchi qabul qilgan advokat sizga Telegram orqali yozadi.");
+    expect(CABINET_TEXT.uz.need.sent(3)).toBe("So'rovingiz 3 ta advokatga yuborildi. Birinchi qabul qilgan advokat bilan «Suhbatlarim» bo'limida yozishasiz.");
     // Matndagi kontaktlar serverda yashiriladi (leads.ts, draftLead): fuqaro buni yozishdan oldin biladi — uch tilda ham
-    expect(CABINET_TEXT.uz.need.privacy).toBe("Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Pasport va JShShIR raqamlarini yozmang. Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi — advokat sizga Telegramda yozadi.");
-    for (const l of LANGS) expect(CABINET_TEXT[l].need.privacy).toMatch(/@username.*(yashiriladi|скрываются|is hidden)/);
+    expect(CABINET_TEXT.uz.need.privacy).toBe("Ism va Telegram manzilingiz faqat so'rovni qabul qilgan advokatga ko'rinadi. Davo bilan suhbatingiz bo'lsa, undan qisqa AI xulosa ham so'rov bilan boradi. Pasport va JShShIR raqamlarini yozmang; telefon raqami, @username, havola va e-pochta manzili matndan yashiriladi.");
+    // Yozishma Davo ichida: hech bir matn «advokat Telegramda yozadi» yoki «kontakt beriladi» deb va'da qilmaydi
+    for (const l of LANGS) expect(JSON.stringify([CABINET_TEXT[l].need, CABINET_TEXT[l].cab, CABINET_TEXT[l].need.sent(3), CABINET_TEXT[l].need.heroSub(3), CABINET_TEXT[l].cab.how(3)]), l).not.toMatch(/Telegram(da|'da| orqali) yoz|kontakt|напишет вам в Telegram|онтакт|write to you on Telegram|writes to you on Telegram|contact/);
+    for (const l of LANGS) expect(CABINET_TEXT[l].need.privacy).toMatch(/@username.*(yashiriladi|скрываются|are hidden)/);
     expect(CABINET_TEXT.ru.need.sent(1)).toContain('1 адвокату');
     expect(CABINET_TEXT.ru.need.sent(3)).toContain('3 адвокатам');
     expect(CABINET_TEXT.en.need.sent(1)).toContain('1 lawyer.');
@@ -503,7 +505,7 @@ describe('matnlar: uch til', () => {
     const T = CABINET_TEXT.uz;
     expect([T.tabs.cabinet, T.tabs.directory]).toEqual(['Kabinet', 'Advokatlar']);
     expect(T.cab.stats).toEqual({ received: 'Kelgan', taken: 'Qabul qilingan', open: 'Ochiq' });
-    expect([T.cab.listed, T.cab.take, T.cab.write, T.cab.takenByOther]).toEqual(["Ro'yxatda", 'Qabul qilaman', 'Telegramda yozish', 'Boshqa advokat qabul qildi']);
+    expect([T.cab.listed, T.cab.take, T.cab.takenByOther]).toEqual(["Ro'yxatda", 'Qabul qilaman', 'Boshqa advokat qabul qildi']);
     expect(T.pending.title).toBe("Arizangiz ko'rib chiqilmoqda");
     // Reyestr tekshiruvisiz kutib qolgan (eski) arizani hech kim tasdiqlay olmaydi: ilova «kuting» deb qo'ymaydi, nima qilishni aytadi
     for (const l of LANGS) expect(CABINET_TEXT[l].pending.text, l).toContain('/advokat');

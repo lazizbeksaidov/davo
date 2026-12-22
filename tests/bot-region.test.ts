@@ -499,7 +499,7 @@ describe('hudud qadami bilan ham avvalgi qoidalar ishlaydi', () => {
       h.db = { ...base, doc: (path: string) => ({ ...base.doc(path), set: async () => Promise.reject(new Error('unavailable')) }) };
       await handleUpdate(msg({ text: '/start need_jinoyat' }));
       expect(submits()).toEqual([lead({ area: 'jinoyat', region: 'Samarqand', text: '' })]);
-      expect(by('sendMessage').map((m) => m.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat sizga Telegram orqali yozadi."]);
+      expect(by('sendMessage').map((m) => m.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat bilan Davo ichida yozishasiz — bot xabar beradi."]);
       h.db = null; // baza umuman ulanmagan
       h.sent.length = 0;
       await handleUpdate(msg({ text: '/start need_jinoyat' }));
@@ -913,6 +913,6 @@ describe("to'liq oqim: haqiqiy lead-flow va ma'lumot qatlami bilan", () => {
     // Advokat taklifda hududni ko'radi; fuqaroga — odatdagi javob
     const offer = by('sendMessage').find((m) => m.chat_id === 305)!;
     expect(offer.text).toContain('Hudud: Samarqand');
-    expect(by('sendMessage').filter((m) => m.chat_id === 101).map((m) => m.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat sizga Telegram orqali yozadi."]);
+    expect(by('sendMessage').filter((m) => m.chat_id === 101).map((m) => m.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat bilan Davo ichida yozishasiz — bot xabar beradi."]);
   });
 });

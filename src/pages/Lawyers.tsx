@@ -1,4 +1,4 @@
-// "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Telegramda yozadi.
+// "Advokat" bo'limi. Fuqaro so'rov qoldiradi (navbat bilan mos advokatlarga boradi) yoki ro'yxatdan o'zi tanlab, Davo ichida yozadi.
 // Hudud tanlangan bo'lsa ro'yxatda shu hududdagilar birinchi turadi (LawyerList); hudud shu yerda, kerak bo'lgan paytda so'raladi (RegionBar).
 // Tasdiqlangan advokat shu sahifada kabinetini ko'radi: botdagi «Kabinet» tugmasi ilovani ?open=cabinet bilan ochadi.
 // Kirgan foydalanuvchida «Suhbatlarim» bor: advokat bilan Davo ichida yozishma; botdagi tugma uni ?open=chat&lead=<id> bilan ochadi.

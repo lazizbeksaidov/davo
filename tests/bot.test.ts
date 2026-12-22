@@ -483,7 +483,7 @@ describe('bot oqimi', () => {
     expect(toldLawyer('1 oylik Davo PRO')).toBe(1);
     // Advokatga: so'rovlar qayerga kelishi aytiladi va kabinet tugmasi bor
     const welcome = sent.find((s) => s.body.chat_id === user.id && String(s.body.text).includes("ro'yxatiga qo'shildingiz"))!;
-    expect(welcome.body.text).toContain('shu botga va kabinetingizga keladi');
+    expect(welcome.body.text).toContain('Mijozlar sizga Davo ichida yozadi');
     expect(welcome.body.reply_markup.inline_keyboard[0][0].web_app.url).toBe('https://example.test/?v=test&open=cabinet');
     // Adminga: kim qo'shilgani va ro'yxatdan chiqarish tugmasi (tasdiqlash tugmasi emas)
     expect(applications()).toHaveLength(1);
@@ -618,7 +618,7 @@ describe('bot oqimi', () => {
     vi.mocked(flow.offerWaiting).mockResolvedValue(1);
     await handleUpdate(cb(off.replace('law:off', 'law:re'), admin));
     const back = [...sent].reverse().find((s) => s.body.chat_id === user.id)!;
-    expect(back.body.text).toBe('Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram. Запросы клиентов будут приходить в этот бот и в ваш кабинет.\n\nВас ждёт 1 запрос — смотрите сообщения выше.');
+    expect(back.body.text).toBe('Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Davo: о сообщениях и запросах скажет этот бот, всё хранится в вашем кабинете.\n\nВас ждёт 1 запрос — смотрите сообщения выше.');
     expect(back.body.reply_markup.inline_keyboard[0][0].text).toBe('🗂 Кабинет');
     expect(flow.offerWaiting).toHaveBeenCalledTimes(2);
   });
@@ -1042,7 +1042,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(lastText()).toContain("faqat so'rovni qabul qilgan advokat ko'radi");
     expect(lastText()).toContain('Pasport yoki JShShIR raqamini yozmang');
     // So'rov matnidagi kontaktlar yashiriladi (leads.ts, draftLead) — fuqaro buni yozishdan oldin biladi
-    expect(lastText()).toContain('Telefon raqami, @username, Telegram havolasi va e-pochta manzili matndan yashiriladi');
+    expect(lastText()).toContain('Telefon raqami, @username, havola va e-pochta manzili matndan yashiriladi');
     // Uch qator: tavsifsiz yuborish, bekor qilish va til (havola bilan kelgan odam salomlashuvdagi til tugmalarini ko'rmaydi)
     expect(last().body.reply_markup.inline_keyboard).toEqual([
       [{ text: '➡️ Yozmasdan yuborish', callback_data: 'lead:skip:mehnat' }],
@@ -1115,7 +1115,7 @@ describe("advokat so'rovi va kabinet", () => {
       await handleUpdate(msg({ text: QUESTION }));
       return lastText();
     };
-    expect(await ask({ sent: 2, fresh: true })).toBe("So'rovingiz 2 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat sizga Telegram orqali yozadi.");
+    expect(await ask({ sent: 2, fresh: true })).toBe("So'rovingiz 2 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat bilan Davo ichida yozishasiz — bot xabar beradi.");
     // «Topilishi bilan xabar beramiz» deyilmaydi: bot fuqaroga faqat advokat so'rovni qabul qilganda yozadi (ilovadagi matn bilan bir xil)
     expect(await ask({ sent: 0, fresh: true })).toBe("So'rovingiz qabul qilindi ✅ Hozircha u hech bir advokatga yetib bormadi. Advokat qabul qilsa, bot sizga xabar beradi.");
     expect(await ask({ sent: 0, fresh: false })).toBe("Sizda ochiq so'rov bor — yangisi yuborilmadi. Advokat uni qabul qilsa, bot sizga xabar beradi.");
@@ -1267,7 +1267,7 @@ describe("advokat so'rovi va kabinet", () => {
     expect(vi.mocked(speech.transcribe).mock.calls).toEqual([[new TextEncoder().encode('bytes-of-V1'), 'audio/ogg', 'ru']]);
     expect(submits()).toEqual([{ tgId: 101, name: 'Nodira', username: 'nodira', area: 'mehnat', text: 'Мне не платят зарплату, паспорт [PASPORT]', lang: 'ru' }]);
     // Fuqaro advokatlarga aynan nima ketganini ko'radi (ovoz noto'g'ri tanilgan bo'lsa — darhol payqaydi), keyin odatdagi javob
-    expect(sent.filter((s) => s.method === 'sendMessage').map((s) => s.body.text)).toEqual(["🎙 «Мне не платят зарплату, паспорт [PASPORT] (so'rovdagi ko'rinishi)»", 'Запрос отправлен 3 адвокатам ✅ Первый, кто его примет, напишет вам в Telegram.']);
+    expect(sent.filter((s) => s.method === 'sendMessage').map((s) => s.body.text)).toEqual(["🎙 «Мне не платят зарплату, паспорт [PASPORT] (so'rovdagi ko'rinishi)»", 'Запрос отправлен 3 адвокатам ✅ С тем, кто первым его примет, вы переписываетесь в Davo — бот сообщит.']);
     expect(chat.voice).toHaveLength(0); // tavsif Davoga savol bo'lib ketmaydi
     expect(draft()).toBeNull();
     await handleUpdate(msg({ voice: { file_id: 'V2', duration: 5 } })); // kutish tugadi: keyingi ovoz — oddiy savol
@@ -1326,7 +1326,7 @@ describe("advokat so'rovi va kabinet", () => {
     };
     const ok = await tap('ok');
     expect(vi.mocked(flow.acceptLead)).toHaveBeenLastCalledWith(LEAD, 303);
-    expect(ok.text).toBe('Qabul qilindi ✅ Mijoz kontakti sizga yuborildi.');
+    expect(ok.text).toBe('Qabul qilindi ✅ Mijoz bilan Davo ichida yozishing.');
     expect(ok.keyboard).toEqual({ chat_id: 303, message_id: 7, reply_markup: { inline_keyboard: [[{ text: '🗂 Kabinet', web_app: { url: 'https://example.test/?v=test&open=cabinet' } }]] } });
     const taken = await tap('taken');
     expect(taken.text).toContain("boshqa advokat qabul qilib bo'ldi");
@@ -1354,7 +1354,7 @@ describe("advokat so'rovi va kabinet", () => {
     await pickLang(lawyer.id, 'uz');
     // Javob tugmani bosgan odam tilida
     expect((await tap('taken', await ru(lawyer))).text).toBe('Этот запрос уже принял другой адвокат.');
-    expect((await tap('ok', (await pickLang(lawyer.id, 'en'), lawyer))).text).toContain("client's contact was sent to you");
+    expect((await tap('ok', (await pickLang(lawyer.id, 'en'), lawyer))).text).toContain("Chat with the client inside Davo");
   });
 
   it("qabul qilishda xato bo'lsa ham tugma javobsiz qolmaydi", async () => {
@@ -1418,7 +1418,7 @@ describe("advokat so'rovi va kabinet", () => {
     await handleUpdate(msg({ text: '/start need_mehnat' }));
     sent.length = 0;
     await handleUpdate(msg({ text: `${QUESTION}. Pasportim AB1234567` }));
-    expect(to(user.id).map((m) => m.body.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat sizga Telegram orqali yozadi."]);
+    expect(to(user.id).map((m) => m.body.text)).toEqual(["So'rovingiz 3 ta advokatga yuborildi ✅ Birinchi qabul qilgan advokat bilan Davo ichida yozishasiz — bot xabar beradi."]);
     const offers = sent.filter((s) => team.includes(s.body.chat_id));
     expect(offers).toHaveLength(3);
     const id = /ld:t:([a-z0-9]{10})/.exec(JSON.stringify(offers[0].body.reply_markup))![1];
@@ -1450,7 +1450,7 @@ describe("advokat so'rovi va kabinet", () => {
     await handleUpdate(cb(`ld:m:${id}`, admin));
     expect(answers()[1].body.text).toBe("Hozircha boshqa mos advokat yo'q");
 
-    expect(await tapAs(`ld:t:${id}`, first)).toBe('Qabul qilindi ✅ Mijoz kontakti sizga yuborildi.');
+    expect(await tapAs(`ld:t:${id}`, first)).toBe('Qabul qilindi ✅ Mijoz bilan Davo ichida yozishing.');
     expect(to(first).some(knowsClient)).toBe(true); // qabul qilgan advokat mijozni ko'radi
     expect(to(user.id).some((m) => String(m.body.text).includes(`adv_${first}`))).toBe(true); // mijoz advokatni ko'radi
     expect(edits()[0].body.reply_markup.inline_keyboard.flat()).toEqual([{ text: '🗂 Kabinet', web_app: { url: 'https://example.test/?v=test&open=cabinet' } }]);

@@ -52,7 +52,7 @@ export interface LawyerTexts {
 
 export const LAWYER_T: Record<Lang, LawyerTexts> = {
   uz: {
-    needUsername: "Ro'yxatga qo'shilish uchun Telegram username kerak (mijozlar sizga shu orqali yozadi). Sozlamalar → Username, keyin /advokat ni qayta yuboring.",
+    needUsername: "Ro'yxatga qo'shilish uchun Telegram username kerak (profilingiz shu orqali topiladi). Sozlamalar → Username, keyin /advokat ni qayta yuboring.",
     area: "Asosiy yo'nalishingizni tanlang. Ismingiz va Telegram username'ingiz ilovadagi «Advokat topish» bo'limida ko'rinadi.",
     region: 'Qaysi hududda ishlaysiz?',
     sent: "Arizangiz qabul qilindi ✅ Tekshirilgach ro'yxatda ko'rinasiz — shu yerga xabar beramiz.",
@@ -60,7 +60,7 @@ export const LAWYER_T: Record<Lang, LawyerTexts> = {
     listed: "Siz allaqachon Davo advokatlar ro'yxatidasiz ✅",
     pending: "Arizangiz ko'rib chiqilmoqda. Natijasini shu yerga yozamiz.",
     wait: 'Arizangiz tasdiqlanmagan. Bir sutkadan keyin qayta topshirishingiz mumkin: /advokat',
-    approved: (gift) => "Siz Davo advokatlar ro'yxatiga qo'shildingiz ✅ Mijozlar sizga Telegram orqali yozadi. Mijozlarning so'rovlari shu botga va kabinetingizga keladi." + (gift ? "\n\n🎁 Sizga 1 oylik Davo PRO sovg'a qilindi." : ''),
+    approved: (gift) => "Siz Davo advokatlar ro'yxatiga qo'shildingiz ✅ Mijozlar sizga Davo ichida yozadi: xabar va so'rovlar kelganda shu bot aytadi, hammasi kabinetingizda turadi." + (gift ? "\n\n🎁 Sizga 1 oylik Davo PRO sovg'a qilindi." : ''),
     waiting: (n) => `Sizni ${n} ta so'rov kutyapti — yuqoridagi xabarlarga qarang.`,
     rejected: "Arizangiz hozircha tasdiqlanmadi. Bir sutkadan keyin qayta topshirishingiz mumkin. Savol bo'lsa: /murojaat",
     delisted: (giftEnded) => `Siz Davo advokatlar ro'yxatidan chiqarildingiz.${giftEnded ? " Sovg'a qilingan PRO oyi ham to'xtatildi." : ''} Savol bo'lsa: /murojaat`,
@@ -94,7 +94,7 @@ export const LAWYER_T: Record<Lang, LawyerTexts> = {
     hidden: "Profilingiz hozir ro'yxatda ko'rinmayapti va unga so'rovlar kelmaydi: ism to'liq emas. Reyestr bo'yicha tasdiqlang — pastdagi tugma bilan Telegram raqamingizni yuboring. Shundan keyin reyestrdagi ismingiz bilan chiqasiz.",
   },
   ru: {
-    needUsername: 'Чтобы попасть в список, нужен username в Telegram (клиенты пишут вам через него). Настройки → Имя пользователя, затем отправьте /advokat ещё раз.',
+    needUsername: 'Чтобы попасть в список, нужен username в Telegram (по нему находится ваш профиль). Настройки → Имя пользователя, затем отправьте /advokat ещё раз.',
     area: 'Выберите основное направление. Ваше имя и username будут видны в разделе «Найти адвоката».',
     region: 'В каком регионе вы работаете?',
     sent: 'Заявка принята ✅ После проверки вы появитесь в списке — сообщим здесь.',
@@ -102,7 +102,7 @@ export const LAWYER_T: Record<Lang, LawyerTexts> = {
     listed: 'Вы уже в списке адвокатов Davo ✅',
     pending: 'Ваша заявка на рассмотрении. Результат сообщим здесь.',
     wait: 'Заявка не подтверждена. Подать повторно можно через сутки: /advokat',
-    approved: (gift) => 'Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Telegram. Запросы клиентов будут приходить в этот бот и в ваш кабинет.' + (gift ? '\n\n🎁 Вам подарен 1 месяц Davo PRO.' : ''),
+    approved: (gift) => 'Вы добавлены в список адвокатов Davo ✅ Клиенты будут писать вам в Davo: о сообщениях и запросах скажет этот бот, всё хранится в вашем кабинете.' + (gift ? '\n\n🎁 Вам подарен 1 месяц Davo PRO.' : ''),
     waiting: (n) => `${n === 1 ? 'Вас ждёт 1 запрос' : `Вас ждут ${n} ${n < 5 ? 'запроса' : 'запросов'}`} — смотрите сообщения выше.`,
     rejected: 'Заявка пока не подтверждена. Подать повторно можно через сутки. Вопросы: /murojaat',
     delisted: (giftEnded) => `Вы исключены из списка адвокатов Davo.${giftEnded ? ' Подаренный месяц PRO тоже отключён.' : ''} Вопросы: /murojaat`,
@@ -136,7 +136,7 @@ export const LAWYER_T: Record<Lang, LawyerTexts> = {
     hidden: 'Сейчас ваш профиль не виден в списке и запросы на него не приходят: имя указано не полностью. Подтвердите профиль по реестру — отправьте свой номер Telegram кнопкой ниже. После этого вы появитесь с именем из реестра.',
   },
   en: {
-    needUsername: 'You need a Telegram username to be listed (clients write to you through it). Settings → Username, then send /advokat again.',
+    needUsername: 'You need a Telegram username to be listed (your profile is found by it). Settings → Username, then send /advokat again.',
     area: 'Choose your main area. Your name and username will be shown in the “Find a lawyer” section.',
     region: 'Which region do you work in?',
     sent: 'Application received ✅ After a check you will appear in the list — we will tell you here.',
@@ -144,7 +144,7 @@ export const LAWYER_T: Record<Lang, LawyerTexts> = {
     listed: 'You are already in the Davo lawyers list ✅',
     pending: 'Your application is being reviewed. We will tell you the result here.',
     wait: 'Your application was not approved. You can apply again in 24 hours: /advokat',
-    approved: (gift) => 'You are now in the Davo lawyers list ✅ Clients will write to you on Telegram. Client requests will arrive in this bot and in your cabinet.' + (gift ? '\n\n🎁 You have 1 month of Davo PRO as a gift.' : ''),
+    approved: (gift) => 'You are now in the Davo lawyers list ✅ Clients will write to you inside Davo: this bot tells you about messages and requests, and everything stays in your cabinet.' + (gift ? '\n\n🎁 You have 1 month of Davo PRO as a gift.' : ''),
     waiting: (n) => `${n} request${n === 1 ? ' is' : 's are'} waiting for you — see the messages above.`,
     rejected: 'Your application is not approved yet. You can apply again in 24 hours. Questions: /murojaat',
     delisted: (giftEnded) => `You have been removed from the Davo lawyers list.${giftEnded ? ' The gifted month of PRO has also ended.' : ''} Questions: /murojaat`,

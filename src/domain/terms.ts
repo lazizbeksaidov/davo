@@ -1,6 +1,6 @@
 // Foydalanish shartlari va maxfiylik matni (manba til — o'zbek; rus va ingliz tarjimasi lug'atda).
 // Matn mahsulot haqiqatda nima qilishiga mos yozilgan — limit yoki saqlash tartibi o'zgarsa, shu fayl ham yangilanishi kerak.
-export const TERMS_UPDATED = '19.12.2026';
+export const TERMS_UPDATED = '22.12.2026';
 
 export const TERMS_TEXT = {
   back: 'Davoga qaytish',
@@ -65,6 +65,7 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       "Anonim statistika: tashriflar va qaysi vosita ochilgani. Bunda savol matni yozilmaydi.",
       "Saytdagi savollaringiz matni saqlanmaydi. Telegram botdagi suhbat javob berish uchun vaqtincha saqlanadi va bir sutkadan keyin o'chiriladi.",
       "Advokatga so'rov qoldirsangiz, so'rov matni saqlanadi; undagi hujjat raqamlari, telefon raqamlari va username'lar saqlashdan oldin yashiriladi.",
+      "Advokat bilan Davo ichidagi yozishmangiz saqlanadi: ilovada uni faqat siz va shu advokat ochadi. Pasport, JShShIR va karta raqamlari saqlashdan oldin yashiriladi, telefon raqami esa yashirilmaydi.",
       // Hudud: src/region.ts (ilova) va src/server/bot-lead-region.ts (bot) — hisobdagi `region` maydoni; so'rov bilan advokatga boradi (leads.ts)
       "Hududingizni tanlasangiz, u hisobingizda saqlanadi va advokatlarni tanlashda ishlatiladi; so'rovingizni olgan advokatlar uni so'rov bilan birga ko'radi.",
       "Yuklangan hujjatlar va ovoz yozuvlari Davo serverida saqlanmaydi.",
@@ -78,6 +79,7 @@ export const TERMS_SECTIONS: { title: string; items: string[] }[] = [
       "Matnda uchragan pasport, JShShIR va karta raqamlari yuborishdan oldin yashiriladi. Ovoz va rasmda buni qilib bo'lmaydi: bunday ma'lumotni aytmang, hujjatdagi raqamlarning ustini yopib yuboring.",
       // 3 — src/server/leads.ts dagi LEAD_BATCH: so'rov bir martada shuncha advokatga boradi (tests/cabinet.test.ts solishtiradi)
       "Advokatga so'rovingiz matni ismingizsiz ro'yxatdagi 3 tagacha advokatga yuboriladi; hech kim javob bermasa, boshqa advokatlarga ham yuborilishi mumkin.",
+      "Advokatga so'rov yuborsangiz yoki yozsangiz, Davo bilan oxirgi suhbatingizdan tayyorlangan qisqa AI xulosa ham unga boradi. Hujjat raqamlari, telefon va username'lar xulosadan yashiriladi; xulosada xato bo'lishi mumkin.",
       "Ismingiz, Telegram username'ingiz va Telegram ID'ingiz faqat so'rovni qabul qilgan advokatga va Davo adminlariga ko'rinadi.",
       // registry.ts reyestrning ochiq qidiruviga raqamni (topilmasa — yozilgan ismni) so'rov sifatida yuboradi
       "Ro'yxatga qo'shilayotgan advokatning telefon raqami (reyestrda topilmasa — u yozgan ism) tekshirish uchun Adliya vazirligi reyestrining ochiq qidiruviga yuboriladi.",

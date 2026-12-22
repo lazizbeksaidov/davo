@@ -108,7 +108,30 @@ const LATE = Symbol('late');
  * Bazaga murojaatni muddat bilan bajaradi. `ok: false` — baza yo'q, tanaffusda yoki muddatida javob bermadi (chaqiruvchi zaxira yo'ldan ketadi).
  * Bazaning mantiqiy xatosi (kvota va uzilishdan boshqa hammasi) avvalgidek tashlanadi.
  */
-async function guarded<T>(what: string, ms: number, run: (d: Firestore) => Promise<T>): Promise<Got<T>> {
+function guarded<T>(what: string, ms: number, run: (d: Firestore) => Promise<T>): Promise<Got<T>> {
+  const p = guard(what, ms, run);
+  keepAlive(p);
+  return p;
+}
+
+/**
+ * Javob yuborilgach Vercel funksiyani muzlatadi: kutilmagan yozuv (statistika) yarim yo'lda qolib, server uyg'onganda muddati «o'tgan» bo'lardi —
+ * hodisa yo'qolar, uzgich esa sog' bazani 30 soniyaga yopardi. waitUntil funksiyani shu yozuv tugaguncha uyg'oq ushlaydi, javobni kechiktirmaydi.
+ * Vercel'dan tashqarida (sinov, mahalliy server) kontekst yo'q — hech narsa qilmaydi.
+ */
+function keepAlive(p: Promise<unknown>): void {
+  const holder = (globalThis as Record<symbol, { get?: () => { waitUntil?: (p: Promise<unknown>) => void } | undefined } | undefined>)[Symbol.for('@vercel/request-context')];
+  try {
+    holder?.get?.()?.waitUntil?.(p.catch(() => {}));
+  } catch {
+    // Yordamchi qadam: ishlamasa ham yozuvning o'zi davom etadi
+  }
+}
+
+/** Taymer belgilangan vaqtdan shuncha kech ishlasa — baza emas, serverning o'zi muzlatilgan edi */
+const FROZEN_MS = 1000;
+
+async function guard<T>(what: string, ms: number, run: (d: Firestore) => Promise<T>): Promise<Got<T>> {
   const d = await getDb();
   if (!d) return { ok: false };
   const started = Date.now();
@@ -137,6 +160,11 @@ async function guarded<T>(what: string, ms: number, run: (d: Firestore) => Promi
     return { ok: false };
   } finally {
     clearTimeout(timer);
+  }
+  // Server orada muzlatilgan (taymer ancha kech ishladi): bu bazaning aybi emas — uzgich ochilmaydi, yozuv orqada tugaydi
+  if (Date.now() - started > wait + FROZEN_MS) {
+    if (probe) openUntil = 0;
+    return { ok: false };
   }
   // Muddat o'tdi. So'rov orqada davom etadi (SDK'ni to'xtatib bo'lmaydi); tez orada javob kelsa — baza sog', uzgich yopiladi.
   const mine = openBreaker(`${what}: ${wait} ms ichida javob yo'q`, warm ? 0 : started + LATE_OK_MS, probe);

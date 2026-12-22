@@ -115,6 +115,37 @@ afterEach(() => {
 });
 
 describe('hisoblagich (incrementWindow)', () => {
+  it("javobdan keyin server muzlatilsa: kech ishlagan taymer «baza javob bermadi» deb olinmaydi, uzgich ochilmaydi", async () => {
+    expect(await S.incrementWindow('a', 600)).toBe(1);
+    h.mode = 'hang';
+    const p = S.incrementWindow('a', 600);
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.setSystemTime(Date.now() + 5 * 60_000); // server 5 daqiqa muzlatildi: soat o'tdi, taymer esa kutib turdi
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await p).toBeNull();
+    expect(S.dbHealthy()).toBe(true);
+    h.mode = 'ok';
+    expect(await S.incrementWindow('b', 600)).toBe(1); // keyingi odam bazasiz qolmaydi
+  });
+
+  it("orqadagi yozuv Vercel'ga aytiladi (waitUntil): funksiya u tugaguncha muzlatilmaydi; kontekst buzuq bo'lsa ham yozuv o'tadi", async () => {
+    const key = Symbol.for('@vercel/request-context');
+    const g = globalThis as Record<symbol, unknown>;
+    const held: Promise<unknown>[] = [];
+    try {
+      g[key] = { get: () => ({ waitUntil: (p: Promise<unknown>) => void held.push(p) }) };
+      void S.recordEvent('bot_text'); // chaqiruvchi kutmaydi
+      expect(held).toHaveLength(1);
+      await held[0];
+      expect(dayTotal(TODAY)).toMatchObject({ events: { bot_text: 1 } });
+      g[key] = { get: () => { throw new Error('buzuq'); } };
+      await S.recordEvent('bot_text');
+      expect(dayTotal(TODAY)).toMatchObject({ events: { bot_text: 2 } });
+    } finally {
+      delete g[key];
+    }
+  });
+
   it("sog' baza: sanaydi, `by` miqdorini qo'shadi, manfiy miqdorni qaytaradi", async () => {
     expect(await S.incrementWindow('a', 600)).toBe(1);
     expect(await S.incrementWindow('a', 600)).toBe(2);

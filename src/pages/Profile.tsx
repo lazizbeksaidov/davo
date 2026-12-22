@@ -90,7 +90,7 @@ export const PROFILE_TEXT: Record<Lang, { guest: string; login: string; plan: st
     upgrade: 'Subscribe',
     general: 'General',
     theme: 'Dark mode',
-    who: 'I am',
+    who: 'Role',
     region: 'My region',
     regionNone: 'Not chosen',
     help: 'Help',

@@ -28,7 +28,7 @@ export function LimitSheet({ tier, onClose, onWrite }: { tier?: Paywall; onClose
           <motion.div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Jonli suhbat vaqti')} className="glass glass-blur outline-none max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[2rem] !bg-cream/90 p-6 md:rounded-[2rem]" initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 className="font-display text-3xl font-bold leading-tight">
-                {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'pro' ? t('Obunadagi 15 daqiqa tugadi') : t('Bepul vaqtingiz tugadi')}
+                {tier === 'busy' ? t('Jonli suhbat hozir band') : tier === 'pro' ? t('Obunadagi jonli suhbat vaqti tugadi') : t('Bepul vaqtingiz tugadi')}
               </h2>
               <button type="button" onClick={onClose} aria-label={t('Yopish')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-sand">
                 <X className="h-6 w-6" />

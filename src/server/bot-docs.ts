@@ -67,7 +67,8 @@ export async function chatDocument(chatId: number, tgId: number, fileId: string,
   const big = tooBig(bytes, mime);
   if (big) return finish(big === 'pages' ? TEXT[lang].pdfPages : TEXT[lang].pdfSize);
   // Urinish pullik chaqiruv oldidan sanaladi (atomar): juda katta yoki boshqa turdagi fayl urinish ham emas
-  if (!(await takeTry(tgId, 'doc', cap))) return overLimit();
+  // Natija bergan tahlillar limitga yetmagan, lekin urinishlar tugagan (xizmat ishlamagan): «limit tugadi, obuna oling» yolg'on bo'lardi
+  if (!(await takeTry(tgId, 'doc', cap))) return finish(TEXT[lang].busy);
   // Umumiy kunlik chegara (sayt bilan bitta hisob) odamning o'z limiti emas: obuna taklif qilinmaydi
   if (!(await budget(tgId, 'analyze', 1, pro))) return finish(TEXT[lang].busy);
   await send(TEXT[lang].reading);

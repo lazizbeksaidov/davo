@@ -1059,10 +1059,6 @@
   "Подписка не продлевается сама, и деньги с вашей карты автоматически не списываются.",
   "The subscription does not renew by itself and no money is taken from your card automatically."
  ],
- "Obunadagi # daqiqa tugadi": [
-  "# мин. по подписке закончились",
-  "Your # subscription minutes are used up"
- ],
  "Obunani Telegram'da yoqish": [
   "Включить подписку в Telegram",
   "Enable subscription in Telegram"
@@ -1878,5 +1874,21 @@
  "Obunangiz bormi? Telegram orqali kiring": [
   "Уже есть подписка? Войдите через Telegram",
   "Already subscribed? Sign in with Telegram"
+ ],
+ "Advokat bilan Davo ichidagi yozishmangiz saqlanadi: ilovada uni faqat siz va shu advokat ochadi. Pasport, JShShIR va karta raqamlari saqlashdan oldin yashiriladi, telefon raqami esa yashirilmaydi.": [
+  "Ваша переписка с адвокатом в Davo сохраняется: в приложении её открываете только вы и этот адвокат. Номера паспорта, ПИНФЛ и карт скрываются перед сохранением, номер телефона — нет.",
+  "Your conversation with a lawyer inside Davo is stored: in the app only you and that lawyer can open it. Passport, PINFL and card numbers are masked before storage; phone numbers are not."
+ ],
+ "Advokatga so'rov yuborsangiz yoki yozsangiz, Davo bilan oxirgi suhbatingizdan tayyorlangan qisqa AI xulosa ham unga boradi. Hujjat raqamlari, telefon va username'lar xulosadan yashiriladi; xulosada xato bo'lishi mumkin.": [
+  "Если вы отправляете запрос адвокату или пишете ему, к нему уходит и краткое ИИ-резюме вашего последнего разговора с Davo. Номера документов, телефоны и username в резюме скрываются; в нём возможны ошибки.",
+  "When you send a request to a lawyer or write to one, a short AI summary of your latest conversation with Davo goes to them too. Document numbers, phone numbers and usernames are masked in the summary; it may contain mistakes."
+ ],
+ "Obunadagi jonli suhbat vaqti tugadi": [
+  "Время живого разговора по подписке закончилось",
+  "Your subscription's live conversation time is used up"
+ ],
+ "Bepul": [
+  "Бесплатно",
+  "Free"
  ]
 }

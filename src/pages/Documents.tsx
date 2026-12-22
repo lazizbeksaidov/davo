@@ -49,7 +49,7 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
         </button>
       )}
 
-      {/* PRO belgisi sarlavha ustida, tavsif esa kartochkaning to'liq enida: belgi sarlavha yonida turganda sarlavha ikki qatorga bo'linardi.
+      {/* Tarif belgisi sarlavha ustida, tavsif esa kartochkaning to'liq enida: belgi sarlavha yonida turganda sarlavha ikki qatorga bo'linardi.
           Ruscha sarlavha uzunroq — shuning uchun o'ng tomonda strelka sarlavha qatorida emas, belgi qatorida */}
       <button type="button" onClick={() => onOpen({ kind: 'analysis', id: 'analysis', values: {} })} className="card block w-full p-4 text-left hover:border-leaf">
         <span className="flex items-center gap-3">
@@ -58,10 +58,12 @@ export function Documents({ draft, onOpen }: { draft?: Workspace; onOpen(ws: Wor
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center justify-between gap-2">
-              <span className="on-gold inline-flex items-center gap-1 rounded-full bg-gold px-2 py-1 text-[0.8rem] leading-none font-bold tracking-wide">
-                {/* Qulf faqat obunasi yo'q odamga: obunachi va adminga to'liq tahlil ochiq (Hisoblash bo'limidagi qoida bilan bir xil) */}
-                {!account?.pro && !account?.admin && <Lock size={12} aria-hidden />} PRO
-              </span>
+              {/* Qisqa tekshiruv obunasiz ham ochiq: qulf qo'yilsa, odam uni yopiq deb o'ylab bosmasdi. Obunachi va adminga — to'liq tahlil (PRO) */}
+              {account?.pro || account?.admin ? (
+                <span className="on-gold inline-flex items-center rounded-full bg-gold px-2 py-1 text-[0.8rem] leading-none font-bold tracking-wide">PRO</span>
+              ) : (
+                <span className="inline-flex items-center rounded-full bg-mint px-2 py-1 text-[0.8rem] leading-none font-bold text-leaf">{t('Bepul')}</span>
+              )}
               <ArrowUpRight size={20} className="shrink-0 text-muted" aria-hidden />
             </span>
             <span className="mt-1 block text-lg leading-tight font-bold">{t('Hujjatni tekshirish')}</span>

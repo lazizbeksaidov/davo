@@ -606,7 +606,9 @@ describe('bot: hujjat tahlili', () => {
     vi.mocked(analyze.analyzeDocument).mockResolvedValue(null);
     for (let i = 0; i < DOC_LIMITS.free + 4; i++) await chatDocument(CHAT, USER, 'F1', 'uz');
     expect(analyze.analyzeDocument).toHaveBeenCalledTimes(DOC_LIMITS.free + 2);
-    expect(texts().at(-1)).toContain('Bugungi hujjat tahlillari tugadi');
+    // Birorta tahlil chiqmagan: «limitingiz tugadi, obuna oling» emas — obuna tugmasisiz halol xabar
+    expect(texts().at(-1)).toContain("Bugun hujjat tahlillari juda ko'p bo'ldi");
+    expect(last().body.reply_markup).toBeUndefined();
   });
 
   it('umumiy kunlik chegara tugagan: halol xabar, obuna tugmasisiz; tahlil chaqirilmaydi va limitga yozilmaydi', async () => {
