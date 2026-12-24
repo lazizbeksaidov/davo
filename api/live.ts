@@ -76,7 +76,7 @@ function soon(work: (Promise<unknown> | null)[]): Promise<unknown> {
 export async function POST(req: Request) {
   // Begona saytdagi sahifa o'z mehmonlarining brauzeri orqali (ularning manzilidan) jonli suhbat vaqtini band qilib qo'ya olmasin
   if (crossSite(req)) return json({ error: 'bad request' }, 400);
-  let body: { action?: string; uid?: string; session?: string; sid?: string; lang?: unknown; connected?: unknown };
+  let body: { action?: string; uid?: string; session?: string; sid?: string; lang?: unknown; connected?: unknown; heard?: unknown };
   try {
     // sendBeacon ham shu yerga keladi (text/plain yoki application/json)
     body = JSON.parse(await req.text());
@@ -103,7 +103,8 @@ export async function POST(req: Request) {
     const sid = openSid(body.sid, owners);
     if (!sid) return json({ error: 'bad sid' }, 400);
     if (!endAllowed(req, tgId, uid)) return tooMany();
-    await timed(releaseVoice(sid, owners, false, body.connected === false)).catch((e) => console.error('live end', String(e).slice(0, 200)));
+    const heard = typeof body.heard === 'number' && body.heard >= 0 ? Math.min(600, Math.round(body.heard)) : undefined;
+    await timed(releaseVoice(sid, owners, false, body.connected === false, heard)).catch((e) => console.error('live end', String(e).slice(0, 200)));
     return new Response(null, { status: 204 });
   }
 
@@ -142,7 +143,10 @@ export async function POST(req: Request) {
   }
   // Bugungi boshlashlar soni yoki shu hisobga bugun berilgan vaqt tugadi: «birozdan keyin» emas — ertaga. Holat 429 bo'lib qoladi
   // (ilovaning eski nusxasi shuni tushunadi), `error: 'starts'` esa yangisiga buni aytadi
-  if (!r.ok && r.reason === 'starts') return json({ error: 'starts' }, 429);
+  if (!r.ok && r.reason === 'starts') {
+    await soon([recordEvent('live_limit', { uid, detail: `${id.tier}_starts` })]); // egasi statistikada ko'rsin
+    return json({ error: 'starts' }, 429);
+  }
   // Mehmonlar uchun umumiy ulush yoki IP chegarasi: kirgan foydalanuvchiga taalluqli emas — kirishni taklif qilamiz
   if (!r.ok && r.reason === 'guest') return json({ error: 'limit', tier: 'guest', left: r.left }, 402);
   if (!r.ok) {

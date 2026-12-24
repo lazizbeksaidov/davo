@@ -3,10 +3,10 @@
 import { api, uid } from '../analytics';
 import { getAccount } from '../account';
 import { maskPII } from '../domain/pii';
+import { IN_RATE, base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat } from './pcm';
 import { StreamSpeaker, type SpeakerConfig } from './speaker';
 
 const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
-const IN_RATE = 16_000;
 const OUT_RATE = 24_000;
 const CHUNK = 1600; // 100 ms
 
@@ -63,59 +63,6 @@ interface Granted {
   tts?: SpeakerConfig | null;
 }
 
-// ---------- sof yordamchi funksiyalar (test qilinadi) ----------
-
-/** Istalgan chastotadagi oqimni 16 kHz ga tushiradi (o'rtacha olish bilan). Qoldiq keyingi bo'lakka o'tadi. */
-export function makeDownsampler(inRate: number, outRate = IN_RATE) {
-  const ratio = inRate / outRate;
-  let carry = new Float32Array(0);
-  return (input: Float32Array): Float32Array => {
-    if (ratio === 1) return input;
-    const buf = new Float32Array(carry.length + input.length);
-    buf.set(carry);
-    buf.set(input, carry.length);
-    const n = Math.floor(buf.length / ratio);
-    const out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const a = Math.floor(i * ratio);
-      const b = Math.max(a + 1, Math.floor((i + 1) * ratio));
-      let sum = 0;
-      for (let j = a; j < b; j++) sum += buf[j];
-      out[i] = sum / (b - a);
-    }
-    carry = buf.slice(Math.floor(n * ratio));
-    return out;
-  };
-}
-
-export function floatToPcm16(f: Float32Array): Int16Array {
-  const out = new Int16Array(f.length);
-  for (let i = 0; i < f.length; i++) {
-    const v = Math.max(-1, Math.min(1, f[i]));
-    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-  }
-  return out;
-}
-
-export function pcm16ToFloat(p: Int16Array): Float32Array {
-  const out = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i++) out[i] = p[i] / 0x8000;
-  return out;
-}
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-export function base64ToBytes(b64: string): Uint8Array {
-  const s = atob(b64);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
-
 // Ketma-ket bosishlar: oldingi boshlash so'rovi javob berib, band qilingan vaqti serverga qaytmaguncha yangisi yuborilmaydi. Aks holda
 // server shu odamga vaqtni ikki marta band qiladi va bepul vaqti to'liq turgan odam birinchi foydalanishdayoq «vaqtingiz tugadi» ni ko'radi
 let lastStart: Promise<unknown> = Promise.resolve();
@@ -153,6 +100,7 @@ export class LiveSession {
   /** "Amaki" ovozi (ElevenLabs). Ulanmasa yoki uzilsa — Gemini'ning o'z ovozi eshittiriladi. */
   private speaker?: StreamSpeaker;
   private debug?: { voice: string; playedSec: number; chunks: number };
+  private heard = 0; // oxirigacha ijro etilgan ovoz (soniya)
 
   constructor(private h: LiveHandlers) {}
 
@@ -191,6 +139,7 @@ export class LiveSession {
       this.outCtx ??= new AC();
       this.micCtx = new AC();
     }
+    this.outCtx.onstatechange = () => this.wakeOutput();
     void this.outCtx.resume();
 
     const acc = getAccount();
@@ -391,9 +340,16 @@ export class LiveSession {
     this.playFloat(pcm16ToFloat(new Int16Array(bytes.buffer, 0, bytes.length >> 1)));
   }
 
+  /** Telefon (mikrofon yoqilganda, qo'ng'iroqda) ovoz chiqishini to'xtatib qo'ysa — qayta yoqadi: aks holda matn chiqadi-yu, ovoz eshitilmaydi */
+  private wakeOutput() {
+    const ctx = this.outCtx;
+    if (ctx && !this.ended && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+  }
+
   /** 24 kHz ovoz bo'lagini navbatga qo'yadi (uzilishsiz ketma-ket ijro) */
   private playFloat(f: Float32Array) {
     if (this.ended || !f.length) return;
+    this.wakeOutput();
     const ctx = this.outCtx!;
     const buf = ctx.createBuffer(1, f.length, OUT_RATE);
     buf.copyToChannel(f as Float32Array<ArrayBuffer>, 0);
@@ -411,6 +367,7 @@ export class LiveSession {
     this.sources.add(src);
     src.onended = () => {
       this.sources.delete(src);
+      this.heard += buf.duration;
       if (!this.sources.size && !this.ended) this.h.onStatus('listening');
     };
   }
@@ -488,7 +445,7 @@ export class LiveSession {
       lastEndAt = Date.now();
       // Ishlatilmagan vaqt qaytarilishi uchun serverga xabar (sahifa yopilayotgan bo'lsa ham yetib boradi)
       // connected: false — suhbat ulanmay tugadi (Gemini ulanmadi, odam bekor qildi): server bunday vaqtni kuniga bir marta to'liq qaytaradi
-      const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session, connected: this.started });
+      const body = JSON.stringify({ action: 'end', sid: this.sid, uid: uid(), session: getAccount()?.session, connected: this.started, heard: Math.round(this.heard) });
       if (!navigator.sendBeacon?.('/api/live', body)) api('/api/live', { method: 'POST', body, keepalive: true }).catch(() => {});
     }
   }

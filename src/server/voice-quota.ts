@@ -39,6 +39,8 @@ export const QUOTA = {
   startsPerDay: { guest: 6, user: 8, pro: 20, gift: 8 },
   // Bitta hisobga bir kunda BERILGAN soniyalar: bir necha hisob umumiy 36 000 soniyani tugatib, zalni «band» qilib qo'ya olmasin
   dayIssuedSec: { guest: 480, user: 600, pro: 1920, gift: 960 },
+  // Shu ulushning yarmi berilgach suhbatlar qisqa bo'ladi: aks holda 20 soniyadan 8 marta gaplashgan obunachi (8 × 240) o'sha kuni yopilib qolardi
+  shortGrantSec: 60,
   // Ulanmagan suhbat (mikrofon rad etildi, Gemini ulanmadi, odam bekor qildi) shu soniya ichida tugasa — kuniga bir marta to'liq qaytadi
   unconnectedRefundSec: 20,
   // Mehmon brauzer ID'sini o'zi tanlaydi, shuning uchun IP bo'yicha ham chegara bor (bitta Wi-Fi'da ko'p odam bo'lishi mumkin)
@@ -183,7 +185,8 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
     // Berilgan tokenlar chegarasi: "boshladi — darhol tugatdi" usuli bilan olingan vaqt ham shu yerda sanaladi
     const cap = capByIssued(own.granted, id, { global: num(g.get('voiceIssued')), ip: ip ? num(ip.get('issued')) : null });
     if (!cap.granted) return refuse(cap.reason!);
-    const granted = Math.min(cap.granted, Math.floor(dayRoom));
+    const short = !id.admin && dayIssued >= QUOTA.dayIssuedSec[kind] / 2;
+    const granted = Math.min(cap.granted, Math.floor(dayRoom), short ? QUOTA.shortGrantSec : Infinity);
     // Admin tokenlari umumiy "berilgan" hisobiga qo'shilmaydi: namoyish oldidagi mashqlar boshqalarning ulushini yemasin
     const issued = id.admin ? 0 : granted;
     const sid = randomUUID();
@@ -200,8 +203,9 @@ export async function reserveVoice(id: Identity, ipKey?: string): Promise<Reserv
  * Suhbat tugadi — ishlatilmagan vaqt egasining hisobiga (va statistikaga) qaytadi; "berilgan" hisoblagichlarga tegilmaydi.
  * `owner` — egasining kaliti yoki kalitlari (ownerKeys). `full = true` faqat server o'zi chaqiradi: token umuman
  * berilmagan (Gemini javob bermadi), shuning uchun boshlash ham, berilgan soniyalar ham to'liq ortga qaytadi.
+ * `heardSec` — brauzer oxirigacha ijro etgan ovoz (faqat nosozlikni aniqlash uchun: 0 bo'lsa, odam yordamchini eshitmagan).
  */
-export async function releaseVoice(sid: string, owner: string | string[], full = false, unconnected = false): Promise<void> {
+export async function releaseVoice(sid: string, owner: string | string[], full = false, unconnected = false, heardSec?: number): Promise<void> {
   const d = await getDb();
   if (!d || !SID_RE.test(sid)) return;
   const owners = Array.isArray(owner) ? owner : [owner];
@@ -223,7 +227,7 @@ export async function releaseVoice(sid: string, owner: string | string[], full =
       grace = u.get('graceDay') !== toshkentDay(now);
     }
     const refund = full || grace ? granted : computeRefund(granted, issuedAt, now);
-    tx.update(ref, { ended: true, usedSec: granted - refund });
+    tx.update(ref, { ended: true, usedSec: granted - refund, ...(heardSec === undefined ? {} : { heardSec }) });
     if (refund <= 0) return;
     const ipId = s.get('ip') as string | null;
     const ipRef = ipId && /^ip_[0-9a-f]+_[\d-]+$/.test(ipId) ? d.doc(`voice/${ipId}`) : null;

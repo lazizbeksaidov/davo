@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeGrant, computeRefund, QUOTA } from '../src/server/voice-quota';
 import { buildLiveSetup } from '../src/server/live';
-import { LiveSession, base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat, resetLiveStarts, type LiveHandlers } from '../src/voice/live';
+import { LiveSession, resetLiveStarts, type LiveHandlers } from '../src/voice/live';
+import { base64ToBytes, bytesToBase64, floatToPcm16, makeDownsampler, pcm16ToFloat } from '../src/voice/pcm';
 import { speak, startRecording, stopSpeaking } from '../src/voice/voice';
 import { useAgent } from '../src/agent/useAgent';
 
@@ -149,7 +150,9 @@ const fresh = () => ({
   beacons: [] as { action: string; sid: string }[],
   recorders: [] as { state: string }[],
   audio: [] as { paused: boolean }[],
-  contexts: [] as { state: string }[],
+  contexts: [] as { state: string; onstatechange: (() => void) | null }[],
+  played: [] as { onended: (() => void) | null }[],
+  resumes: 0,
   listeners: {} as Record<string, (() => void)[]>,
   track: { stop: vi.fn() },
   visibility: 'visible',
@@ -184,9 +187,16 @@ function fakeBrowser() {
       this.sampleRate = o?.sampleRate ?? 48_000;
       env.contexts.push(this);
     }
-    resume = async () => {};
+    resume = async () => void (env.resumes++, (this.state = 'running'));
     close = async () => void (this.state = 'closed');
     createMediaStreamSource = () => ({ connect() {} });
+    onstatechange: (() => void) | null = null;
+    createBuffer = (_: number, n: number, rate: number) => ({ duration: n / rate, copyToChannel() {} });
+    createBufferSource = () => {
+      const src = { buffer: null, connect() {}, start() {}, stop() {}, onended: null as (() => void) | null };
+      env.played.push(src);
+      return src;
+    };
     createGain = () => ({ gain: { value: 1 }, connect: (x: unknown) => x });
     createAnalyser = () => ({ fftSize: 0, getByteTimeDomainData: (buf: Uint8Array) => buf.fill(env.micLevel) });
   }
@@ -418,6 +428,27 @@ describe('brauzerdagi ovoz holati', () => {
       gemini().drop();
       expect(second.log.at(-1)).toBe('end:error');
       expect(env.beacons.map((b) => b.sid)).toEqual(['sid-1', 'sid-2']);
+    });
+    it("telefon ovoz chiqishini to'xtatib qo'ysa — o'zi qayta yoqiladi; «end» odam necha soniya ovoz eshitganini aytadi", async () => {
+      const { live } = watch();
+      const result = outcome(live.start());
+      await tick();
+      await connectGemini();
+      expect(await result).toBe('ok');
+      const out = env.contexts[0];
+      out.state = 'interrupted'; // iPhone: mikrofon yoqildi yoki qo'ng'iroq keldi
+      out.onstatechange?.();
+      expect(out.state).toBe('running');
+      out.state = 'suspended'; // hodisasiz to'xtagan bo'lsa ham keyingi ovoz bo'lagi uyg'otadi
+      const audio = btoa(String.fromCharCode(...new Uint8Array(48_000))); // 1 soniya
+      for (let i = 0; i < 3; i++) gemini().say({ serverContent: { modelTurn: { parts: [{ inlineData: { data: audio } }] } } });
+      expect(out.state).toBe('running');
+      env.played.slice(0, 2).forEach((s) => s.onended?.()); // uchinchisi ulgurmadi
+      live.stop('user');
+      expect(env.beacons.at(-1)).toMatchObject({ action: 'end', connected: true, heard: 2 });
+      const n = env.resumes;
+      out.onstatechange?.(); // tugagan suhbat ovozni qayta yoqmaydi
+      expect(env.resumes).toBe(n);
     });
   });
 

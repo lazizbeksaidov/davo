@@ -293,6 +293,22 @@ describe('halol foydalanish', () => {
     expect(doc('voice/tg_90').used).toBe(20);
   });
 
+  it("obunachi qisqa-qisqa gaplashsa ham kuni yopilmaydi: 20 soniyadan 20 marta (ilgari 8 martadan keyin «ertaga» chiqardi), berilgan soniyalar chegarasi esa o'sha", async () => {
+    await h.db.doc('accounts/398').set({ plan: 'pro', proUntil: T0 + 30 * 86_400_000, liveLimitSec: 1200 });
+    const id = (await V.identify(398, undefined))!;
+    const grants: number[] = [];
+    for (let i = 0; i < Q.startsPerDay.pro; i++) {
+      const r = granted(await V.reserveVoice(id));
+      grants.push(r.granted);
+      pass(20);
+      await V.releaseVoice(r.sid, 'tg_398', false, false, i ? 18 : 0);
+      expect(doc(`voiceSessions/${r.sid}`)).toMatchObject({ usedSec: 20, heardSec: i ? 18 : 0 });
+    }
+    expect(grants).toEqual([...Array(4).fill(240), ...Array(16).fill(60)]);
+    expect(grants.reduce((a, b) => a + b)).toBeLessThanOrEqual(Q.dayIssuedSec.pro);
+    expect(await V.reserveVoice(id)).toMatchObject({ ok: false, reason: 'starts' });
+  });
+
   it("bitta hisob kuniga cheklangan soniya oladi: bir necha PRO hisob umumiy chegarani tugatib, zalni «band» qila olmaydi", async () => {
     // Advokat sifatida ro'yxatdan o'tganga tasdiqsiz berilgan PRO (to'lanmagan) va to'lagan obunachi
     for (let i = 0; i < 4; i++) await h.db.doc(`accounts/${300 + i}`).set({ plan: 'pro', proUntil: T0 + 30 * 86_400_000, lawyerGift: true });
@@ -458,14 +474,15 @@ describe('/api/live', () => {
     await h.db.doc('accounts/505').set({ plan: 'pro', proUntil: T0 + 30 * 86_400_000, paidTotal: 29_000 });
     const session = makeSession(505);
     const codes: (number | string | undefined)[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 21; i++) {
       const r = await start({ session }, '10.9.0.3', { 'x-davo-session': session });
       codes.push(r.status === 200 ? 200 : r.error);
       pass(30);
-      if (r.sid) await post({ action: 'end', sid: r.sid, session }, '10.9.0.3');
+      if (r.sid) await post({ action: 'end', sid: r.sid, session, heard: 12.4 }, '10.9.0.3');
+      pass(60);
     }
-    // To'lagan obunachi: kuniga 1920 soniyalik token (8 × 240) — to'qqizinchi boshlashda kunlik chegara
-    expect(codes).toEqual([...Array(8).fill(200), 'starts']);
+    // To'lagan obunachi: kuniga 20 ta boshlash (jami 1920 soniyalik token: 4 × 240, keyin 60 dan) — yigirma birinchisida kunlik chegara
+    expect(codes).toEqual([...Array(20).fill(200), 'starts']);
     const res = await post({ action: 'start', session }, '10.9.0.3', { 'x-davo-session': session });
     expect([res.status, await res.json()]).toEqual([429, { error: 'starts' }]);
   });
